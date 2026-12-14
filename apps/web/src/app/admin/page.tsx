@@ -7,6 +7,7 @@ import {
   AlertOctagon,
   BadgeCheck,
   Download,
+  LogOut,
   RefreshCw,
   Settings,
   ShieldCheck,
@@ -82,6 +83,8 @@ interface AdminOverview {
   };
 }
 
+type AdminTab = 'live' | 'kyc' | 'safety' | 'payouts' | 'settings';
+
 const DEFAULT_APP_NAME = process.env.NEXT_PUBLIC_APP_NAME || 'Webtooliner';
 
 export default function AdminDashboardPage() {
@@ -90,6 +93,7 @@ export default function AdminDashboardPage() {
   const [password, setPassword] = useState('');
   const [appName, setAppName] = useState(DEFAULT_APP_NAME);
   const [data, setData] = useState<AdminOverview | null>(null);
+  const [tab, setTab] = useState<AdminTab>('live');
   const [statusMsg, setStatusMsg] = useState<string | null>(null);
 
   const [audioRate, setAudioRate] = useState('10');
@@ -141,6 +145,12 @@ export default function AdminDashboardPage() {
     }
   }
 
+  function adminLogout() {
+    localStorage.removeItem('app_admin_token');
+    setAdminToken(null);
+    setData(null);
+  }
+
   async function runAction(fn: () => Promise<unknown>, msg: string) {
     if (!adminToken) return;
     await fn();
@@ -165,163 +175,204 @@ export default function AdminDashboardPage() {
 
   if (!adminToken || !data) {
     return (
-      <main className="mx-auto flex min-h-screen max-w-md flex-col justify-center bg-[#111318] px-6">
-        <div className="rounded-2xl border border-white/10 bg-[#181b22] p-8">
-          <div className="flex items-center gap-2 text-[#2dd4bf]">
+      <main className="mx-auto flex min-h-screen max-w-md flex-col justify-center px-6">
+        <div className="rounded-3xl border border-white/10 bg-[#13101b] p-8 shadow-2xl">
+          <div className="flex items-center gap-2.5 text-[#2ee6b8]">
             <ShieldCheck className="h-5 w-5" />
             <h1 className="text-xl font-bold text-white">{appName} Operations Desk</h1>
           </div>
-          <p className="mt-2 text-xs text-[#a8a1ba]">
-            Monitor active calls, approve female host KYC, process payouts, and enforce 24h UGC safety.
+          <p className="mt-2 text-xs leading-relaxed text-[#9d95b3]">
+            Monitor active calls, review female host KYC, process UPI payouts, and enforce 24-hour safety moderation.
           </p>
           <form onSubmit={handleLogin} className="mt-6 space-y-4">
-            <input
-              type="email"
-              required
-              value={email}
-              onChange={(e) => setEmail(e.target.value)}
-              className="w-full rounded-xl bg-[#0f1116] px-4 py-2.5 text-sm ring-1 ring-white/15"
-            />
-            <input
-              type="password"
-              required
-              placeholder="Admin password"
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-              className="w-full rounded-xl bg-[#0f1116] px-4 py-2.5 text-sm ring-1 ring-white/15"
-            />
+            <div>
+              <label className="block text-xs font-medium text-[#9d95b3]">Admin email</label>
+              <input
+                type="email"
+                required
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+                className="mt-1.5 w-full rounded-xl bg-[#0a080f] px-4 py-2.5 text-sm text-white ring-1 ring-white/15 focus:ring-[#ff5e3a]"
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-medium text-[#9d95b3]">Password</label>
+              <input
+                type="password"
+                required
+                placeholder="Enter admin password"
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                className="mt-1.5 w-full rounded-xl bg-[#0a080f] px-4 py-2.5 text-sm text-white ring-1 ring-white/15 focus:ring-[#ff5e3a]"
+              />
+            </div>
             {statusMsg && <p className="text-xs text-red-400">{statusMsg}</p>}
-            <button type="submit" className="w-full rounded-xl bg-[#ff6b4a] py-2.5 text-sm font-semibold text-white">
-              Sign In to Admin
+            <button
+              type="submit"
+              className="w-full rounded-xl bg-[#ff5e3a] py-2.5 text-sm font-semibold text-white hover:bg-[#ff704f]"
+            >
+              Sign in to desk
             </button>
           </form>
-          <Link href="/" className="mt-4 inline-block text-xs text-[#a8a1ba] hover:text-white">
-            Return to Web App
+          <Link href="/" className="mt-5 inline-block text-xs text-[#9d95b3] hover:text-white">
+            Return to {appName}
           </Link>
         </div>
       </main>
     );
   }
 
+  const pendingKycCount = data.kycQueue.filter((k) => k.status === 'PENDING').length;
+  const openReportsCount = data.reports.filter((r) => r.status === 'OPEN').length;
+  const pendingPayoutsCount = data.payouts.filter((p) => p.status === 'PENDING').length;
+
   return (
-    <div className="min-h-screen bg-[#111318] px-4 py-6 text-[#f7f5fa] sm:px-8">
+    <div className="min-h-screen bg-[#0c0e13] px-4 py-6 text-[#faf8ff] sm:px-8">
       <div className="mx-auto max-w-6xl space-y-6">
         {/* Header */}
-        <header className="flex flex-wrap items-center justify-between gap-4 border-b border-white/10 pb-4">
+        <header className="flex flex-wrap items-center justify-between gap-4 border-b border-white/10 pb-5">
           <div>
-            <h1 className="text-xl font-bold">{appName} Admin Control Desk</h1>
-            <p className="text-xs text-[#a8a1ba]">Live moderation, host KYC, coin pricing & GST/TDS ledger</p>
+            <h1 className="text-xl font-bold tracking-tight">{appName} Control Desk</h1>
+            <p className="text-xs text-[#9d95b3]">Live call safety, host verification, coin rates & GST/TDS ledger</p>
           </div>
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             <button
               onClick={() => loadOverview(adminToken)}
-              className="flex items-center gap-1.5 rounded-xl bg-[#1c2029] px-3 py-2 text-xs font-medium hover:bg-white/10"
+              className="flex items-center gap-1.5 rounded-xl bg-[#161922] px-3.5 py-2 text-xs font-medium ring-1 ring-white/10 hover:bg-white/10"
             >
               <RefreshCw className="h-3.5 w-3.5" />
               Refresh
             </button>
             <button
               onClick={downloadCsv}
-              className="flex items-center gap-1.5 rounded-xl bg-[#2dd4bf]/15 px-3 py-2 text-xs font-semibold text-[#2dd4bf]"
+              className="flex items-center gap-1.5 rounded-xl bg-[#2ee6b8]/15 px-3.5 py-2 text-xs font-semibold text-[#2ee6b8]"
             >
               <Download className="h-3.5 w-3.5" />
-              Export Finance CSV
+              Export CSV
             </button>
-            <Link href="/" className="rounded-xl bg-[#1c2029] px-3 py-2 text-xs text-[#a8a1ba] hover:text-white">
-              Consumer App
+            <Link
+              href="/"
+              className="rounded-xl bg-[#161922] px-3.5 py-2 text-xs text-[#9d95b3] ring-1 ring-white/10 hover:text-white"
+            >
+              Open app
             </Link>
+            <button
+              onClick={adminLogout}
+              className="rounded-xl bg-[#161922] p-2 text-[#9d95b3] ring-1 ring-white/10 hover:text-white"
+              title="Logout"
+            >
+              <LogOut className="h-4 w-4" />
+            </button>
           </div>
         </header>
 
         {statusMsg && (
-          <div className="rounded-xl border border-[#2dd4bf]/30 bg-[#2dd4bf]/10 px-4 py-2.5 text-xs text-[#2dd4bf]">
+          <div className="rounded-xl border border-[#2ee6b8]/30 bg-[#2ee6b8]/10 px-4 py-2.5 text-xs font-medium text-[#2ee6b8]">
             {statusMsg}
           </div>
         )}
 
-        {/* KPI Grid */}
+        {/* KPI Strip */}
         <section className="grid grid-cols-2 gap-3 sm:grid-cols-5">
           {[
-            { label: 'Total Users', value: data.kpis.totalUsers },
-            { label: 'Online Boys', value: data.kpis.onlineBoys },
-            { label: 'Online Hosts', value: data.kpis.onlineHosts },
-            { label: 'Active Calls', value: data.kpis.activeCallsCount },
-            {
-              label: 'Gross Revenue (Incl. GST)',
-              value: `₹${(data.kpis.totalRevenuePaise / 100).toFixed(0)}`,
-            },
+            { label: 'Total users', value: data.kpis.totalUsers },
+            { label: 'Online callers', value: data.kpis.onlineBoys },
+            { label: 'Online hosts', value: data.kpis.onlineHosts },
+            { label: 'Active calls', value: data.kpis.activeCallsCount },
+            { label: 'Revenue (incl. GST)', value: `₹${(data.kpis.totalRevenuePaise / 100).toFixed(0)}` },
           ].map((k) => (
-            <div key={k.label} className="rounded-2xl border border-white/10 bg-[#181b22] p-4">
-              <p className="text-xs text-[#a8a1ba]">{k.label}</p>
+            <div key={k.label} className="rounded-2xl border border-white/10 bg-[#14171f] p-4">
+              <p className="text-xs text-[#9d95b3]">{k.label}</p>
               <p className="mt-1 text-2xl font-bold tabular-nums">{k.value}</p>
             </div>
           ))}
         </section>
 
-        {/* Active Calls + Kill Switch */}
-        <section className="rounded-2xl border border-white/10 bg-[#181b22] p-5">
-          <h2 className="mb-3 flex items-center gap-2 text-sm font-semibold">
-            <Activity className="h-4 w-4 text-[#ff6b4a]" />
-            Active Calls Monitor & Kill-Switch
-          </h2>
-          {data.activeCalls.length === 0 ? (
-            <p className="text-xs text-[#a8a1ba]">No live calls at this moment.</p>
-          ) : (
-            <div className="space-y-2">
-              {data.activeCalls.map((c) => (
-                <div
-                  key={c.id}
-                  className="flex flex-wrap items-center justify-between gap-3 rounded-xl bg-[#111318] px-4 py-3 text-xs"
-                >
-                  <div>
-                    <span className="font-semibold text-white">
-                      {c.caller_nickname} ({c.caller_handle})
-                    </span>{' '}
-                    →{' '}
-                    <span className="font-semibold text-[#2dd4bf]">
-                      {c.callee_nickname} ({c.callee_handle})
-                    </span>
-                    <p className="text-[#a8a1ba]">
-                      {c.call_type} • {c.language.toUpperCase()} • {c.duration_seconds}s • {c.coins_charged} coins
-                    </p>
-                  </div>
-                  <button
-                    onClick={() =>
-                      runAction(
-                        () => apiFetch(`/api/admin/calls/${c.id}/kill`, { method: 'POST' }, adminToken),
-                        `Call ${c.id.slice(0, 8)} force-terminated`
-                      )
-                    }
-                    className="flex items-center gap-1.5 rounded-lg bg-red-600 px-3 py-1.5 font-semibold text-white hover:bg-red-500"
-                  >
-                    <AlertOctagon className="h-3.5 w-3.5" />
-                    Force Kill Call
-                  </button>
-                </div>
-              ))}
-            </div>
-          )}
-        </section>
+        {/* Clean Operational Tabs */}
+        <nav className="flex flex-wrap gap-2 border-b border-white/10 pb-3">
+          {[
+            { key: 'live', label: `Live calls (${data.activeCalls.length})` },
+            { key: 'kyc', label: `Host KYC (${pendingKycCount})` },
+            { key: 'safety', label: `Reports & Appeals (${openReportsCount})` },
+            { key: 'payouts', label: `Payouts (${pendingPayoutsCount})` },
+            { key: 'settings', label: 'Pricing & Commission' },
+          ].map((t) => (
+            <button
+              key={t.key}
+              onClick={() => setTab(t.key as AdminTab)}
+              className={`rounded-full px-4 py-2 text-xs font-semibold transition ${
+                tab === t.key ? 'bg-[#ff5e3a] text-white' : 'bg-[#14171f] text-[#9d95b3] hover:text-white'
+              }`}
+            >
+              {t.label}
+            </button>
+          ))}
+        </nav>
 
-        {/* Two-column Ops Grid */}
-        <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
-          {/* Female KYC Verification Queue */}
-          <section className="rounded-2xl border border-white/10 bg-[#181b22] p-5">
-            <h2 className="mb-3 flex items-center gap-2 text-sm font-semibold">
-              <BadgeCheck className="h-4 w-4 text-[#2dd4bf]" />
-              Female Host KYC Queue
+        {/* Tab Content */}
+        {tab === 'live' && (
+          <section className="rounded-2xl border border-white/10 bg-[#14171f] p-5">
+            <h2 className="mb-4 flex items-center gap-2 text-sm font-semibold">
+              <Activity className="h-4 w-4 text-[#ff5e3a]" />
+              Active Calls & Emergency Kill-Switch
             </h2>
-            <div className="space-y-3 text-xs">
+            {data.activeCalls.length === 0 ? (
+              <p className="text-xs text-[#9d95b3]">No live calls active right now.</p>
+            ) : (
+              <div className="space-y-2.5">
+                {data.activeCalls.map((c) => (
+                  <div
+                    key={c.id}
+                    className="flex flex-wrap items-center justify-between gap-3 rounded-xl bg-[#0c0e13] px-4 py-3 text-xs"
+                  >
+                    <div>
+                      <span className="font-semibold text-white">
+                        {c.caller_nickname} ({c.caller_handle})
+                      </span>{' '}
+                      →{' '}
+                      <span className="font-semibold text-[#2ee6b8]">
+                        {c.callee_nickname} ({c.callee_handle})
+                      </span>
+                      <p className="mt-0.5 text-[#9d95b3] tabular-nums">
+                        {c.call_type} · {c.language.toUpperCase()} · {c.duration_seconds}s · {c.coins_charged} coins
+                      </p>
+                    </div>
+                    <button
+                      onClick={() =>
+                        runAction(
+                          () => apiFetch(`/api/admin/calls/${c.id}/kill`, { method: 'POST' }, adminToken),
+                          `Call ${c.id.slice(0, 8)} terminated`
+                        )
+                      }
+                      className="flex items-center gap-1.5 rounded-lg bg-red-600 px-3.5 py-2 font-semibold text-white hover:bg-red-500"
+                    >
+                      <AlertOctagon className="h-3.5 w-3.5" />
+                      Force kill
+                    </button>
+                  </div>
+                ))}
+              </div>
+            )}
+          </section>
+        )}
+
+        {tab === 'kyc' && (
+          <section className="rounded-2xl border border-white/10 bg-[#14171f] p-5">
+            <h2 className="mb-4 flex items-center gap-2 text-sm font-semibold">
+              <BadgeCheck className="h-4 w-4 text-[#2ee6b8]" />
+              Female Listener Verification Queue
+            </h2>
+            <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
               {data.kycQueue.map((k) => (
-                <div key={k.id} className="rounded-xl bg-[#111318] p-3.5">
+                <div key={k.id} className="rounded-xl bg-[#0c0e13] p-4 text-xs">
                   <div className="flex items-center justify-between">
-                    <span className="font-semibold">
+                    <span className="font-semibold text-white">
                       {k.nickname} ({k.public_handle})
                     </span>
-                    <span className="rounded-full bg-white/10 px-2 py-0.5 text-[10px]">{k.status}</span>
+                    <span className="rounded-full bg-white/10 px-2.5 py-0.5 text-[10px]">{k.status}</span>
                   </div>
-                  <p className="mt-1 text-[#a8a1ba]">
-                    UPI: {k.upi_id} • PAN: {k.pan_number || 'Not provided (20% TDS)'}
+                  <p className="mt-1.5 text-[#9d95b3]">
+                    UPI: {k.upi_id} · PAN: {k.pan_number || 'Missing (20% TDS)'}
                   </p>
                   {k.status === 'PENDING' && (
                     <div className="mt-3 flex gap-2">
@@ -337,9 +388,9 @@ export default function AdminDashboardPage() {
                             `Approved host ${k.nickname}`
                           )
                         }
-                        className="rounded-lg bg-[#2dd4bf] px-3 py-1.5 font-semibold text-[#0f0d15]"
+                        className="rounded-lg bg-[#2ee6b8] px-3 py-1.5 font-semibold text-[#0a080f]"
                       >
-                        Approve Host
+                        Approve host
                       </button>
                       <button
                         onClick={() =>
@@ -353,7 +404,7 @@ export default function AdminDashboardPage() {
                             `Rejected KYC for ${k.nickname}`
                           )
                         }
-                        className="rounded-lg bg-red-600/20 px-3 py-1.5 font-semibold text-red-300"
+                        className="rounded-lg bg-red-500/20 px-3 py-1.5 font-semibold text-red-300"
                       >
                         Reject
                       </button>
@@ -363,25 +414,84 @@ export default function AdminDashboardPage() {
               ))}
             </div>
           </section>
+        )}
 
-          {/* Payout Requests */}
-          <section className="rounded-2xl border border-white/10 bg-[#181b22] p-5">
-            <h2 className="mb-3 flex items-center gap-2 text-sm font-semibold">
-              <Wallet className="h-4 w-4 text-[#f5b731]" />
+        {tab === 'safety' && (
+          <section className="rounded-2xl border border-white/10 bg-[#14171f] p-5">
+            <h2 className="mb-4 text-sm font-semibold">Safety Reports (24h SLA)</h2>
+            <div className="space-y-3 text-xs">
+              {data.reports.length === 0 && <p className="text-[#9d95b3]">No safety reports logged.</p>}
+              {data.reports.map((r) => (
+                <div key={r.id} className="rounded-xl bg-[#0c0e13] p-4">
+                  <div className="flex items-center justify-between">
+                    <span className="font-semibold">
+                      {r.reported_nickname} (Trust {r.reported_trust_score})
+                    </span>
+                    <span className="rounded-full bg-white/10 px-2.5 py-0.5 text-[10px]">{r.status}</span>
+                  </div>
+                  <p className="mt-1 text-[#9d95b3]">
+                    {r.reason} {r.details ? `— ${r.details}` : ''}
+                  </p>
+                  {r.status === 'OPEN' && (
+                    <div className="mt-3 flex gap-2">
+                      <button
+                        onClick={() =>
+                          runAction(
+                            () =>
+                              apiFetch(
+                                `/api/admin/reports/${r.id}/resolve`,
+                                { method: 'POST', body: JSON.stringify({ action: 'STRIKE_25' }) },
+                                adminToken
+                              ),
+                            'Deducted 25 trust points'
+                          )
+                        }
+                        className="rounded-lg bg-amber-500/20 px-3 py-1.5 font-semibold text-amber-300"
+                      >
+                        Strike (-25)
+                      </button>
+                      <button
+                        onClick={() =>
+                          runAction(
+                            () =>
+                              apiFetch(
+                                `/api/admin/reports/${r.id}/resolve`,
+                                { method: 'POST', body: JSON.stringify({ action: 'BAN_USER' }) },
+                                adminToken
+                              ),
+                            'User suspended'
+                          )
+                        }
+                        className="rounded-lg bg-red-600 px-3 py-1.5 font-semibold text-white"
+                      >
+                        Suspend user
+                      </button>
+                    </div>
+                  )}
+                </div>
+              ))}
+            </div>
+          </section>
+        )}
+
+        {tab === 'payouts' && (
+          <section className="rounded-2xl border border-white/10 bg-[#14171f] p-5">
+            <h2 className="mb-4 flex items-center gap-2 text-sm font-semibold">
+              <Wallet className="h-4 w-4 text-[#f2b84b]" />
               Host Payout Requests (RazorpayX / UPI)
             </h2>
             <div className="space-y-3 text-xs">
-              {data.payouts.length === 0 && <p className="text-[#a8a1ba]">No payout requests yet.</p>}
+              {data.payouts.length === 0 && <p className="text-[#9d95b3]">No payout requests yet.</p>}
               {data.payouts.map((p) => (
-                <div key={p.id} className="rounded-xl bg-[#111318] p-3.5">
+                <div key={p.id} className="rounded-xl bg-[#0c0e13] p-4">
                   <div className="flex items-center justify-between">
                     <span className="font-semibold">
                       {p.nickname} → {p.upi_id}
                     </span>
-                    <span className="rounded-full bg-white/10 px-2 py-0.5 text-[10px]">{p.status}</span>
+                    <span className="rounded-full bg-white/10 px-2.5 py-0.5 text-[10px]">{p.status}</span>
                   </div>
-                  <p className="mt-1 text-[#a8a1ba] tabular-nums">
-                    Gross ₹{(p.gross_paise / 100).toFixed(0)} | TDS ₹{(p.tds_paise / 100).toFixed(0)} | Net ₹
+                  <p className="mt-1 text-[#9d95b3] tabular-nums">
+                    Gross ₹{(p.gross_paise / 100).toFixed(0)} · TDS ₹{(p.tds_paise / 100).toFixed(0)} · Net ₹
                     {(p.net_paise / 100).toFixed(0)}
                   </p>
                   {p.status === 'PENDING' && (
@@ -398,9 +508,9 @@ export default function AdminDashboardPage() {
                             'Payout marked paid'
                           )
                         }
-                        className="rounded-lg bg-[#f5b731] px-3 py-1.5 font-semibold text-[#0f0d15]"
+                        className="rounded-lg bg-[#f2b84b] px-3 py-1.5 font-semibold text-[#0a080f]"
                       >
-                        Mark Paid
+                        Mark paid
                       </button>
                       <button
                         onClick={() =>
@@ -411,10 +521,10 @@ export default function AdminDashboardPage() {
                                 { method: 'POST', body: JSON.stringify({ status: 'REJECTED' }) },
                                 adminToken
                               ),
-                            'Payout rejected & refunded to host wallet'
+                            'Payout rejected and refunded to host wallet'
                           )
                         }
-                        className="rounded-lg bg-red-600/20 px-3 py-1.5 font-semibold text-red-300"
+                        className="rounded-lg bg-red-500/20 px-3 py-1.5 font-semibold text-red-300"
                       >
                         Reject
                       </button>
@@ -424,69 +534,13 @@ export default function AdminDashboardPage() {
               ))}
             </div>
           </section>
+        )}
 
-          {/* UGC Reports & Appeals */}
-          <section className="rounded-2xl border border-white/10 bg-[#181b22] p-5">
-            <h2 className="mb-3 text-sm font-semibold">Safety Reports (24h SLA)</h2>
-            <div className="space-y-3 text-xs">
-              {data.reports.length === 0 && <p className="text-[#a8a1ba]">No safety reports.</p>}
-              {data.reports.map((r) => (
-                <div key={r.id} className="rounded-xl bg-[#111318] p-3.5">
-                  <div className="flex items-center justify-between">
-                    <span className="font-semibold">
-                      {r.reported_nickname} (Trust {r.reported_trust_score})
-                    </span>
-                    <span className="rounded-full bg-white/10 px-2 py-0.5 text-[10px]">{r.status}</span>
-                  </div>
-                  <p className="mt-1 text-[#a8a1ba]">
-                    Reason: {r.reason} {r.details ? `— ${r.details}` : ''}
-                  </p>
-                  {r.status === 'OPEN' && (
-                    <div className="mt-3 flex gap-2">
-                      <button
-                        onClick={() =>
-                          runAction(
-                            () =>
-                              apiFetch(
-                                `/api/admin/reports/${r.id}/resolve`,
-                                { method: 'POST', body: JSON.stringify({ action: 'STRIKE_25' }) },
-                                adminToken
-                              ),
-                            'Deducted 25 trust score'
-                          )
-                        }
-                        className="rounded-lg bg-amber-500/20 px-3 py-1.5 font-semibold text-amber-300"
-                      >
-                        Strike (-25)
-                      </button>
-                      <button
-                        onClick={() =>
-                          runAction(
-                            () =>
-                              apiFetch(
-                                `/api/admin/reports/${r.id}/resolve`,
-                                { method: 'POST', body: JSON.stringify({ action: 'BAN_USER' }) },
-                                adminToken
-                              ),
-                            'User banned'
-                          )
-                        }
-                        className="rounded-lg bg-red-600 px-3 py-1.5 font-semibold text-white"
-                      >
-                        Ban User
-                      </button>
-                    </div>
-                  )}
-                </div>
-              ))}
-            </div>
-          </section>
-
-          {/* Dynamic Pricing & Commission Controls */}
-          <section className="rounded-2xl border border-white/10 bg-[#181b22] p-5">
-            <h2 className="mb-3 flex items-center gap-2 text-sm font-semibold">
-              <Settings className="h-4 w-4 text-[#a8a1ba]" />
-              Dynamic Pricing & Commission Rules
+        {tab === 'settings' && (
+          <section className="max-w-xl rounded-2xl border border-white/10 bg-[#14171f] p-6">
+            <h2 className="mb-4 flex items-center gap-2 text-sm font-semibold">
+              <Settings className="h-4 w-4 text-[#9d95b3]" />
+              Pricing & Host Commission Settings
             </h2>
             <form
               onSubmit={(e) => {
@@ -506,52 +560,52 @@ export default function AdminDashboardPage() {
                       },
                       adminToken
                     ),
-                  'Platform rates updated!'
+                  'Platform rates saved'
                 );
               }}
-              className="grid grid-cols-2 gap-3 text-xs"
+              className="grid grid-cols-2 gap-4 text-xs"
             >
               <div>
-                <label className="text-[#a8a1ba]">Audio Coins / min</label>
+                <label className="text-[#9d95b3]">Audio coins / min</label>
                 <input
                   value={audioRate}
                   onChange={(e) => setAudioRate(e.target.value)}
-                  className="mt-1 w-full rounded-xl bg-[#111318] px-3 py-2 ring-1 ring-white/15 tabular-nums"
+                  className="mt-1.5 w-full rounded-xl bg-[#0c0e13] px-3 py-2.5 ring-1 ring-white/15 tabular-nums"
                 />
               </div>
               <div>
-                <label className="text-[#a8a1ba]">Video Coins / min</label>
+                <label className="text-[#9d95b3]">Video coins / min</label>
                 <input
                   value={videoRate}
                   onChange={(e) => setVideoRate(e.target.value)}
-                  className="mt-1 w-full rounded-xl bg-[#111318] px-3 py-2 ring-1 ring-white/15 tabular-nums"
+                  className="mt-1.5 w-full rounded-xl bg-[#0c0e13] px-3 py-2.5 ring-1 ring-white/15 tabular-nums"
                 />
               </div>
               <div>
-                <label className="text-[#a8a1ba]">Host Revenue Share (%)</label>
+                <label className="text-[#9d95b3]">Host share (%)</label>
                 <input
                   value={hostShare}
                   onChange={(e) => setHostShare(e.target.value)}
-                  className="mt-1 w-full rounded-xl bg-[#111318] px-3 py-2 ring-1 ring-white/15 tabular-nums"
+                  className="mt-1.5 w-full rounded-xl bg-[#0c0e13] px-3 py-2.5 ring-1 ring-white/15 tabular-nums"
                 />
               </div>
               <div>
-                <label className="text-[#a8a1ba]">Free Vibe Check (sec)</label>
+                <label className="text-[#9d95b3]">Free vibe check (sec)</label>
                 <input
                   value={vibeSec}
                   onChange={(e) => setVibeSec(e.target.value)}
-                  className="mt-1 w-full rounded-xl bg-[#111318] px-3 py-2 ring-1 ring-white/15 tabular-nums"
+                  className="mt-1.5 w-full rounded-xl bg-[#0c0e13] px-3 py-2.5 ring-1 ring-white/15 tabular-nums"
                 />
               </div>
               <button
                 type="submit"
-                className="col-span-2 mt-2 rounded-xl bg-[#ff6b4a] py-2.5 font-semibold text-white"
+                className="col-span-2 mt-2 rounded-xl bg-[#ff5e3a] py-2.5 font-semibold text-white hover:bg-[#ff704f]"
               >
-                Save Pricing Rules
+                Save pricing rules
               </button>
             </form>
           </section>
-        </div>
+        )}
       </div>
     </div>
   );
