@@ -66,7 +66,22 @@ export async function processCallHeartbeat(
     if (call.caller_id !== params.actorUserId && call.callee_id !== params.actorUserId) {
       throw new Error('Not a participant in this call');
     }
-    if (call.status !== 'ACTIVE' && call.status !== 'RINGING') {
+    if (call.status === 'RINGING') {
+      const caller = await tx.queryOne<UserRow>('SELECT * FROM users WHERE id = $1', [call.caller_id]);
+      return {
+        callId: call.id,
+        durationSeconds: 0,
+        billableSeconds: 0,
+        inFreeVibeCheck: true,
+        darkScreenPaused: false,
+        coinsChargedThisTick: 0,
+        totalCoinsCharged: 0,
+        callerCoinBalance: Number(caller?.coin_balance ?? 0),
+        hostEarnedPaiseTotal: call.host_earned_paise,
+        shouldTerminate: false,
+      };
+    }
+    if (call.status !== 'ACTIVE') {
       const caller = await tx.queryOne<UserRow>('SELECT * FROM users WHERE id = $1', [call.caller_id]);
       return {
         callId: call.id,
@@ -102,9 +117,8 @@ export async function processCallHeartbeat(
     const callerPays = caller.gender === 'MALE';
     const ratePerMin = call.call_type === 'VIDEO' ? settings.videoCoinsPerMin : settings.audioCoinsPerMin;
 
-    // Number of started 60s minutes past the free vibe check window
-    const requiredMinutesBilled = newBillableSeconds > 0 ? Math.ceil(newBillableSeconds / 60) : 0;
-    const expectedTotalCoins = callerPays ? requiredMinutesBilled * ratePerMin : 0;
+    // Exact per-second billing past the free vibe check window (e.g., 120 coins/min = 2 coins/sec)
+    const expectedTotalCoins = callerPays ? Math.floor((newBillableSeconds * ratePerMin) / 60) : 0;
     const coinsDueThisTick = Math.max(0, expectedTotalCoins - call.coins_charged);
 
     let coinsChargedThisTick = 0;

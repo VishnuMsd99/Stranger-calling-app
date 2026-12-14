@@ -51,12 +51,19 @@ const GIFTS = [
 ];
 
 export default function ActiveCallStage({ session, me, token, socket, onBalanceChange, onCallEnded }: Props) {
-  const [elapsedSeconds, setElapsedSeconds] = useState(0);
-  const [inFreeVibeCheck, setInFreeVibeCheck] = useState(true);
+  const [callAccepted, setCallAccepted] = useState(
+    !session.isInitiator || session.callStatus === 'ACTIVE'
+  );
+  const [elapsedSeconds, setElapsedSeconds] = useState(session.durationSeconds ?? 0);
+  const [inFreeVibeCheck, setInFreeVibeCheck] = useState(
+    (session.durationSeconds ?? 0) <= session.freeVibeCheckSeconds
+  );
   const [darkScreenPaused, setDarkScreenPaused] = useState(false);
-  const [coinsSpent, setCoinsSpent] = useState(0);
+  const [remainingCoins, setRemainingCoins] = useState(me.coinBalance);
+  const [sessionEarnedPaise, setSessionEarnedPaise] = useState(0);
 
   const [muted, setMuted] = useState(false);
+  const mutedRef = useRef(false);
   const [camOff, setCamOff] = useState(session.callType === 'AUDIO');
   const [myRevealConsent, setMyRevealConsent] = useState(false);
   const [mutuallyRevealed, setMutuallyRevealed] = useState(false);
@@ -88,10 +95,70 @@ export default function ActiveCallStage({ session, me, token, socket, onBalanceC
   const pendingReadyRef = useRef(false);
   const pendingOfferRef = useRef<RTCSessionDescriptionInit | null>(null);
   const pendingIceRef = useRef<RTCIceCandidateInit[]>([]);
+  const wakeLockRef = useRef<{ release: () => Promise<void> } | null>(null);
 
   useEffect(() => {
     darkPausedRef.current = darkScreenPaused;
   }, [darkScreenPaused]);
+
+  // Keep screen awake + active MediaSession + recover audio/mic when returning from background/lock
+  useEffect(() => {
+    let active = true;
+
+    async function acquireWakeLock() {
+      try {
+        const nav = navigator as Navigator & {
+          wakeLock?: { request: (type: 'screen') => Promise<{ release: () => Promise<void> }> };
+        };
+        if (nav.wakeLock && active) {
+          wakeLockRef.current = await nav.wakeLock.request('screen');
+        }
+      } catch {
+        // WakeLock unsupported or denied on this browser
+      }
+    }
+
+    acquireWakeLock();
+
+    if (typeof navigator !== 'undefined' && 'mediaSession' in navigator) {
+      try {
+        navigator.mediaSession.metadata = new MediaMetadata({
+          title: `Call with ${session.peer.nickname}`,
+          artist: 'Live Encrypted Call',
+        });
+        navigator.mediaSession.playbackState = 'playing';
+      } catch {
+        // Ignore unsupported MediaSession metadata
+      }
+    }
+
+    const handleVisibility = () => {
+      if (document.visibilityState === 'visible') {
+        acquireWakeLock();
+        localStreamRef.current?.getAudioTracks().forEach((t) => {
+          t.enabled = !mutedRef.current;
+        });
+        lkRoomRef.current?.localParticipant.setMicrophoneEnabled(!mutedRef.current).catch(() => undefined);
+        remoteVideoRef.current?.play().catch(() => undefined);
+        remoteAudioRef.current?.play().catch(() => undefined);
+      }
+    };
+
+    document.addEventListener('visibilitychange', handleVisibility);
+    return () => {
+      active = false;
+      document.removeEventListener('visibilitychange', handleVisibility);
+      wakeLockRef.current?.release().catch(() => undefined);
+      wakeLockRef.current = null;
+      if (typeof navigator !== 'undefined' && 'mediaSession' in navigator) {
+        try {
+          navigator.mediaSession.playbackState = 'none';
+        } catch {
+          // Ignore
+        }
+      }
+    };
+  }, [session.peer.nickname]);
 
   // Fetch Icebreaker prompt cards
   useEffect(() => {
@@ -403,6 +470,31 @@ export default function ActiveCallStage({ session, me, token, socket, onBalanceC
       if (data.callId === session.callId) setActiveCard(data.card);
     };
 
+    const onAccepted = (data: { callId: string }) => {
+      if (data.callId === session.callId) {
+        setCallAccepted(true);
+        setElapsedSeconds(0);
+      }
+    };
+
+    const onTick = (data: {
+      callId: string;
+      durationSeconds: number;
+      inFreeVibeCheck: boolean;
+      callerCoinBalance: number;
+      hostEarnedPaiseTotal: number;
+    }) => {
+      if (data.callId !== session.callId) return;
+      setCallAccepted(true);
+      setElapsedSeconds(data.durationSeconds);
+      setInFreeVibeCheck(data.inFreeVibeCheck);
+      setRemainingCoins(data.callerCoinBalance);
+      setSessionEarnedPaise(data.hostEarnedPaiseTotal);
+      if (me.gender === 'MALE') {
+        onBalanceChange(data.callerCoinBalance);
+      }
+    };
+
     const onEnded = (data: { callId: string; reason?: string }) => {
       if (data.callId === session.callId) {
         onCallEnded(data.reason);
@@ -411,6 +503,8 @@ export default function ActiveCallStage({ session, me, token, socket, onBalanceC
 
     socket.on('webrtc:ready', onReady);
     socket.on('webrtc:signal', onSignal);
+    socket.on('call:accepted', onAccepted);
+    socket.on('call:tick', onTick);
     socket.on('call:reveal-updated', onReveal);
     socket.on('call:chat-message', onChat);
     socket.on('call:gift-received', onGift);
@@ -421,6 +515,8 @@ export default function ActiveCallStage({ session, me, token, socket, onBalanceC
     return () => {
       socket.off('webrtc:ready', onReady);
       socket.off('webrtc:signal', onSignal);
+      socket.off('call:accepted', onAccepted);
+      socket.off('call:tick', onTick);
       socket.off('call:reveal-updated', onReveal);
       socket.off('call:chat-message', onChat);
       socket.off('call:gift-received', onGift);
@@ -428,17 +524,21 @@ export default function ActiveCallStage({ session, me, token, socket, onBalanceC
       socket.off('call:ended', onEnded);
       socket.off('call:force-ended', onEnded);
     };
-  }, [socket, session.callId, session.peer.id, onCallEnded]);
+  }, [socket, session.callId, session.peer.id, session.isInitiator, me.gender, onBalanceChange, onCallEnded]);
 
-  // 1-second UI stopwatch + 15-second billing heartbeat (caller only drives billing ticks)
+  // 1-second UI stopwatch (starts only after peer accepts) + 5-second authoritative billing & timer sync
   useEffect(() => {
+    if (!callAccepted) return;
+
+    const coinsPerSec = Math.max(1, Math.round((session.ratePerMin ?? 120) / 60));
+
     const timer = setInterval(() => {
       setElapsedSeconds((prev) => {
         const next = prev + 1;
-        if (next <= session.freeVibeCheckSeconds) {
-          setInFreeVibeCheck(true);
-        } else {
-          setInFreeVibeCheck(false);
+        const free = next <= session.freeVibeCheckSeconds;
+        setInFreeVibeCheck(free);
+        if (!free && !darkPausedRef.current && me.gender === 'MALE') {
+          setRemainingCoins((bal) => Math.max(0, bal - coinsPerSec));
         }
         return next;
       });
@@ -448,9 +548,11 @@ export default function ActiveCallStage({ session, me, token, socket, onBalanceC
       if (!session.isInitiator) return;
       try {
         const res = await apiFetch<{
+          durationSeconds: number;
           inFreeVibeCheck: boolean;
           totalCoinsCharged: number;
           callerCoinBalance: number;
+          hostEarnedPaiseTotal: number;
           shouldTerminate: boolean;
           terminateReason?: string;
         }>(
@@ -458,28 +560,42 @@ export default function ActiveCallStage({ session, me, token, socket, onBalanceC
           {
             method: 'POST',
             body: JSON.stringify({
-              deltaSeconds: 15,
+              deltaSeconds: 5,
               isDarkScreenPaused: darkPausedRef.current,
             }),
           },
           token
         );
+        setElapsedSeconds(res.durationSeconds);
         setInFreeVibeCheck(res.inFreeVibeCheck);
-        setCoinsSpent(res.totalCoinsCharged);
-        onBalanceChange(res.callerCoinBalance);
+        setRemainingCoins(res.callerCoinBalance);
+        setSessionEarnedPaise(res.hostEarnedPaiseTotal);
+        if (me.gender === 'MALE') {
+          onBalanceChange(res.callerCoinBalance);
+        }
         if (res.shouldTerminate) {
           onCallEnded(res.terminateReason);
         }
       } catch {
         // Ignore transient network blip
       }
-    }, 15000);
+    }, 5000);
 
     return () => {
       clearInterval(timer);
       clearInterval(heartbeat);
     };
-  }, [session, token, onBalanceChange, onCallEnded]);
+  }, [
+    callAccepted,
+    session.callId,
+    session.isInitiator,
+    session.freeVibeCheckSeconds,
+    session.ratePerMin,
+    me.gender,
+    token,
+    onBalanceChange,
+    onCallEnded,
+  ]);
 
   // Anti-Dark-Screen Guard: sample remote video brightness every 3 seconds
   useEffect(() => {
@@ -507,6 +623,7 @@ export default function ActiveCallStage({ session, me, token, socket, onBalanceC
 
   function toggleMute() {
     const next = !muted;
+    mutedRef.current = next;
     setMuted(next);
     localStreamRef.current?.getAudioTracks().forEach((t) => {
       t.enabled = !next;
@@ -627,13 +744,21 @@ export default function ActiveCallStage({ session, me, token, socket, onBalanceC
         </div>
 
         <div className="flex items-center gap-1.5 sm:gap-2">
-          {inFreeVibeCheck ? (
+          {!callAccepted ? (
+            <span className="rounded-full bg-amber-500/15 px-2.5 py-1 text-[11px] font-semibold text-amber-300 sm:px-3 sm:text-xs">
+              Ringing...
+            </span>
+          ) : inFreeVibeCheck ? (
             <span className="rounded-full bg-[#2dd4bf]/15 px-2.5 py-1 text-[11px] font-semibold text-[#2dd4bf] tabular-nums sm:px-3 sm:text-xs">
               Free {vibeRemaining}s
             </span>
-          ) : (
+          ) : me.gender === 'MALE' ? (
             <span className="rounded-full bg-[#f5b731]/15 px-2.5 py-1 text-[11px] font-semibold text-[#f5b731] tabular-nums sm:px-3 sm:text-xs">
-              {coinsSpent}c
+              Bal: {remainingCoins}c
+            </span>
+          ) : (
+            <span className="rounded-full bg-[#2dd4bf]/15 px-2.5 py-1 text-[11px] font-semibold text-[#2dd4bf] tabular-nums sm:px-3 sm:text-xs">
+              +₹{(sessionEarnedPaise / 100).toFixed(2)}
             </span>
           )}
           <span className="rounded-full bg-white/10 px-2.5 py-1 text-[11px] font-medium tabular-nums sm:px-3 sm:text-xs">

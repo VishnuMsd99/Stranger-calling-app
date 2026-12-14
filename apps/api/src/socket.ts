@@ -61,8 +61,16 @@ export function initSocketServer(httpServer: http.Server): SocketIOServer {
       });
     });
 
-    socket.on('call:accept', (data: { callId: string; callerId: string }) => {
-      emitToUser(data.callerId, 'call:accepted', { callId: data.callId, calleeId: userId });
+    socket.on('call:accept', async (data: { callId: string; callerId: string }) => {
+      const now = new Date().toISOString();
+      await db
+        .execute(
+          "UPDATE calls SET status = 'ACTIVE', started_at = $1, duration_seconds = 0 WHERE id = $2 AND status = 'RINGING'",
+          [now, data.callId]
+        )
+        .catch(() => undefined);
+      emitToUser(data.callerId, 'call:accepted', { callId: data.callId, calleeId: userId, startedAt: now });
+      emitToUser(userId, 'call:accepted', { callId: data.callId, calleeId: userId, startedAt: now });
     });
 
     socket.on('call:reject', async (data: { callId: string; callerId: string }) => {

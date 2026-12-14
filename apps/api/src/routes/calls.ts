@@ -44,12 +44,14 @@ async function createCallRecord(params: {
   const roomName = `room_${callId.slice(0, 12)}`;
   const now = new Date().toISOString();
 
+  const initialStatus = params.matchMode === 'DIRECT' ? 'RINGING' : 'ACTIVE';
+
   await db.withTransaction(async (tx) => {
     await tx.execute(
       `INSERT INTO calls (
         id, caller_id, callee_id, call_type, match_mode, language, room_name, status, started_at
-      ) VALUES ($1, $2, $3, $4, $5, $6, $7, 'ACTIVE', $8)`,
-      [callId, params.caller.id, params.callee.id, params.callType, params.matchMode, params.language, roomName, now]
+      ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)`,
+      [callId, params.caller.id, params.callee.id, params.callType, params.matchMode, params.language, roomName, initialStatus, now]
     );
     await tx.execute('UPDATE users SET is_busy = 1 WHERE id IN ($1, $2)', [params.caller.id, params.callee.id]);
   });
@@ -85,6 +87,7 @@ callsRouter.get('/incoming', requireUser, async (req: AuthenticatedRequest, res)
     return;
   }
   const settings = await getPlatformSettings();
+  const ratePerMin = call.call_type === 'VIDEO' ? settings.videoCoinsPerMin : settings.audioCoinsPerMin;
   const media = await createMediaSession(call.room_name, me.id, me.nickname);
   res.json({
     call: {
@@ -96,6 +99,9 @@ callsRouter.get('/incoming', requireUser, async (req: AuthenticatedRequest, res)
       peer: toPublicProfile(peerRow),
       media,
       freeVibeCheckSeconds: settings.freeVibeCheckSeconds,
+      ratePerMin,
+      callStatus: call.status,
+      durationSeconds: call.duration_seconds,
       isInitiator: call.caller_id === me.id,
     },
   });
@@ -138,11 +144,11 @@ callsRouter.post('/start', requireUser, async (req: AuthenticatedRequest, res) =
     }
 
     const settings = await getPlatformSettings();
-    const minNeeded = body.callType === 'VIDEO' ? settings.videoCoinsPerMin : settings.audioCoinsPerMin;
-    if (caller.gender === 'MALE' && caller.coin_balance < minNeeded) {
+    const ratePerMin = body.callType === 'VIDEO' ? settings.videoCoinsPerMin : settings.audioCoinsPerMin;
+    if (caller.gender === 'MALE' && caller.coin_balance < Math.ceil(ratePerMin / 60)) {
       res.status(402).json({
-        error: `You need at least ${minNeeded} coins to continue past the ${settings.freeVibeCheckSeconds}s free Vibe Check.`,
-        requiredCoins: minNeeded,
+        error: `You need at least ${Math.ceil(ratePerMin / 60)} coins to start a call.`,
+        requiredCoins: Math.ceil(ratePerMin / 60),
       });
       return;
     }
@@ -164,6 +170,9 @@ callsRouter.post('/start', requireUser, async (req: AuthenticatedRequest, res) =
       peer: toPublicProfile(caller),
       media: calleeMedia,
       freeVibeCheckSeconds: settings.freeVibeCheckSeconds,
+      ratePerMin,
+      callStatus: 'RINGING',
+      durationSeconds: 0,
     });
 
     res.json({
@@ -173,6 +182,9 @@ callsRouter.post('/start', requireUser, async (req: AuthenticatedRequest, res) =
       peer: toPublicProfile(callee),
       media: callerMedia,
       freeVibeCheckSeconds: settings.freeVibeCheckSeconds,
+      ratePerMin,
+      callStatus: 'RINGING',
+      durationSeconds: 0,
     });
   } catch (err) {
     res.status(400).json({ error: err instanceof Error ? err.message : 'Failed to start call' });
@@ -248,6 +260,7 @@ callsRouter.post('/roulette/join', requireUser, async (req: AuthenticatedRequest
 
     const seekerMedia = seeker.id === caller.id ? callerMedia : calleeMedia;
     const peerMedia = seeker.id === caller.id ? calleeMedia : callerMedia;
+    const ratePerMin = body.callType === 'VIDEO' ? settings.videoCoinsPerMin : settings.audioCoinsPerMin;
 
     emitToUser(peerRow.id, 'roulette:matched', {
       callId,
@@ -257,6 +270,9 @@ callsRouter.post('/roulette/join', requireUser, async (req: AuthenticatedRequest
       peer: toPublicProfile(seeker),
       media: peerMedia,
       freeVibeCheckSeconds: settings.freeVibeCheckSeconds,
+      ratePerMin,
+      callStatus: 'ACTIVE',
+      durationSeconds: 0,
     });
 
     res.json({
@@ -267,6 +283,9 @@ callsRouter.post('/roulette/join', requireUser, async (req: AuthenticatedRequest
       peer: toPublicProfile(peerRow),
       media: seekerMedia,
       freeVibeCheckSeconds: settings.freeVibeCheckSeconds,
+      ratePerMin,
+      callStatus: 'ACTIVE',
+      durationSeconds: 0,
     });
   } catch (err) {
     res.status(400).json({ error: err instanceof Error ? err.message : 'Matchmaking error' });
@@ -278,12 +297,29 @@ callsRouter.post('/roulette/leave', requireUser, (req: AuthenticatedRequest, res
   res.json({ left: true });
 });
 
-// 15s Heartbeat Coin Billing + 15s Free Vibe Check + Anti-Dark-Screen Auto-Pause
+// Callee accepts ringing call (resets timer anchor to 0 for both devices)
+callsRouter.post('/:callId/accept', requireUser, async (req: AuthenticatedRequest, res) => {
+  const call = await db.queryOne<CallRow>('SELECT * FROM calls WHERE id = $1', [String(req.params.callId)]);
+  if (!call) {
+    res.status(404).json({ error: 'Call not found' });
+    return;
+  }
+  const now = new Date().toISOString();
+  await db.execute(
+    "UPDATE calls SET status = 'ACTIVE', started_at = $1, duration_seconds = 0 WHERE id = $2 AND status = 'RINGING'",
+    [now, call.id]
+  );
+  emitToUser(call.caller_id, 'call:accepted', { callId: call.id, calleeId: req.user!.id, startedAt: now });
+  emitToUser(call.callee_id, 'call:accepted', { callId: call.id, calleeId: req.user!.id, startedAt: now });
+  res.json({ accepted: true, callId: call.id, startedAt: now });
+});
+
+// 5s Heartbeat Coin Billing + 15s Free Vibe Check + Anti-Dark-Screen Auto-Pause + Timer Sync
 callsRouter.post('/:callId/heartbeat', requireUser, async (req: AuthenticatedRequest, res) => {
   try {
     const body = z
       .object({
-        deltaSeconds: z.number().int().min(1).max(60).default(15),
+        deltaSeconds: z.number().int().min(1).max(60).default(5),
         isDarkScreenPaused: z.boolean().optional(),
       })
       .parse(req.body);
@@ -295,9 +331,20 @@ callsRouter.post('/:callId/heartbeat', requireUser, async (req: AuthenticatedReq
       isDarkScreenPaused: body.isDarkScreenPaused,
     });
 
-    if (result.shouldTerminate) {
-      const call = await db.queryOne<CallRow>('SELECT * FROM calls WHERE id = $1', [result.callId]);
-      if (call) {
+    const call = await db.queryOne<CallRow>('SELECT * FROM calls WHERE id = $1', [result.callId]);
+    if (call) {
+      const tickPayload = {
+        callId: call.id,
+        durationSeconds: result.durationSeconds,
+        inFreeVibeCheck: result.inFreeVibeCheck,
+        totalCoinsCharged: result.totalCoinsCharged,
+        callerCoinBalance: result.callerCoinBalance,
+        hostEarnedPaiseTotal: result.hostEarnedPaiseTotal,
+      };
+      emitToUser(call.caller_id, 'call:tick', tickPayload);
+      emitToUser(call.callee_id, 'call:tick', tickPayload);
+
+      if (result.shouldTerminate) {
         emitToUser(call.caller_id, 'call:force-ended', { callId: call.id, reason: result.terminateReason });
         emitToUser(call.callee_id, 'call:force-ended', { callId: call.id, reason: result.terminateReason });
       }

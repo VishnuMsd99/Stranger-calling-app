@@ -68,6 +68,9 @@ export interface ActiveCallSession {
   peer: PublicProfile;
   media: MediaSessionInfo;
   freeVibeCheckSeconds: number;
+  ratePerMin?: number;
+  callStatus?: 'RINGING' | 'ACTIVE' | 'ENDED' | 'KILLED';
+  durationSeconds?: number;
   isInitiator: boolean;
 }
 

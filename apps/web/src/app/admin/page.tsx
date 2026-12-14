@@ -96,8 +96,8 @@ export default function AdminDashboardPage() {
   const [tab, setTab] = useState<AdminTab>('live');
   const [statusMsg, setStatusMsg] = useState<string | null>(null);
 
-  const [audioRate, setAudioRate] = useState('10');
-  const [videoRate, setVideoRate] = useState('40');
+  const [audioRate, setAudioRate] = useState('120');
+  const [videoRate, setVideoRate] = useState('120');
   const [hostShare, setHostShare] = useState('45');
   const [vibeSec, setVibeSec] = useState('15');
 

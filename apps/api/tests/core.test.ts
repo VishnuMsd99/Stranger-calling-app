@@ -45,7 +45,7 @@ test('OTP login creates masked handle without exposing phone in PublicProfile', 
   await database.close();
 });
 
-test('15s Free Vibe Check, Dark-Screen Auto-Pause, and Atomic Coin Billing', async () => {
+test('15s Free Vibe Check, Dark-Screen Auto-Pause, and Per-Second Coin Billing (2c/sec)', async () => {
   const database = await setupMemoryDb();
   const callId = crypto.randomUUID();
   const now = new Date().toISOString();
@@ -74,47 +74,40 @@ test('15s Free Vibe Check, Dark-Screen Auto-Pause, and Atomic Coin Billing', asy
   assert.equal(tickDark.coinsChargedThisTick, 0);
   assert.equal(tickDark.callerCoinBalance, 120);
 
-  // Next 15 seconds active video -> crosses 15s grace -> bills 1 video min (40 coins) + credits host!
+  // Next 15 seconds active video -> 15s * 2 coins/sec = 30 coins deducted -> 90 remaining!
   const tick2 = await processCallHeartbeat(
     { callId, actorUserId: 'user-caller-1', deltaSeconds: 15, isDarkScreenPaused: false },
     database
   );
   assert.equal(tick2.inFreeVibeCheck, false);
-  assert.equal(tick2.coinsChargedThisTick, 40);
-  assert.equal(tick2.callerCoinBalance, 80);
-  assert.equal(tick2.hostEarnedPaiseTotal, 1800); // 40 coins * 100 paise * 45% = 1800 paise (₹18)
+  assert.equal(tick2.coinsChargedThisTick, 30);
+  assert.equal(tick2.callerCoinBalance, 90);
+  assert.equal(tick2.hostEarnedPaiseTotal, 149); // round(30 * 11 * 45 / 100) = 149 paise
 
-  // Fast-forward another 120s (2 mins = 80 coins) -> leaves 0 coins
+  // Next 45 seconds -> 45s * 2 coins/sec = 90 coins -> 0 remaining!
   const tick3 = await processCallHeartbeat(
-    { callId, actorUserId: 'user-caller-1', deltaSeconds: 60, isDarkScreenPaused: false },
+    { callId, actorUserId: 'user-caller-1', deltaSeconds: 45, isDarkScreenPaused: false },
     database
   );
-  assert.equal(tick3.coinsChargedThisTick, 40);
-  assert.equal(tick3.callerCoinBalance, 40);
+  assert.equal(tick3.coinsChargedThisTick, 90);
+  assert.equal(tick3.callerCoinBalance, 0);
 
+  // Next 5 seconds -> insufficient coins -> terminates call!
   const tick4 = await processCallHeartbeat(
-    { callId, actorUserId: 'user-caller-1', deltaSeconds: 60, isDarkScreenPaused: false },
+    { callId, actorUserId: 'user-caller-1', deltaSeconds: 5, isDarkScreenPaused: false },
     database
   );
-  assert.equal(tick4.coinsChargedThisTick, 40);
-  assert.equal(tick4.callerCoinBalance, 0);
-
-  // Next minute -> insufficient coins -> terminates call!
-  const tick5 = await processCallHeartbeat(
-    { callId, actorUserId: 'user-caller-1', deltaSeconds: 60, isDarkScreenPaused: false },
-    database
-  );
-  assert.equal(tick5.shouldTerminate, true);
-  assert.equal(tick5.terminateReason, 'INSUFFICIENT_COINS');
+  assert.equal(tick4.shouldTerminate, true);
+  assert.equal(tick4.terminateReason, 'INSUFFICIENT_COINS');
 
   await database.close();
 });
 
-test('Web Coin Order checkout credits wallet once (idempotent)', async () => {
+test('Web Coin Order checkout (₹98 = 900 coins) credits wallet once (idempotent)', async () => {
   const database = await setupMemoryDb();
   const order = await createWebCoinOrder('user-caller-1', 'pack-popular', database);
-  assert.equal(order.coinsToCredit, 150); // 120 + 30 bonus
-  assert.equal(order.amountPaise, 9900);
+  assert.equal(order.coinsToCredit, 900);
+  assert.equal(order.amountPaise, 9800);
 
   const firstVerify = await confirmCoinOrder(
     {
@@ -125,8 +118,8 @@ test('Web Coin Order checkout credits wallet once (idempotent)', async () => {
     },
     database
   );
-  assert.equal(firstVerify.coinsAdded, 150);
-  assert.equal(firstVerify.coinBalance, 270); // 120 + 150
+  assert.equal(firstVerify.coinsAdded, 900);
+  assert.equal(firstVerify.coinBalance, 1020); // 120 + 900
 
   // Repeat verification must not double-credit!
   const secondVerify = await confirmCoinOrder(
@@ -139,7 +132,7 @@ test('Web Coin Order checkout credits wallet once (idempotent)', async () => {
     database
   );
   assert.equal(secondVerify.alreadyPaid, true);
-  assert.equal(secondVerify.coinBalance, 270);
+  assert.equal(secondVerify.coinBalance, 1020);
 
   await database.close();
 });

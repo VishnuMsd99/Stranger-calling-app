@@ -860,12 +860,15 @@ export default function HomePage() {
                 Decline
               </button>
               <button
-                onClick={() => {
+                onClick={async () => {
                   socketRef.current?.emit('call:accept', {
                     callId: incomingCall.callId,
                     callerId: incomingCall.peer.id,
                   });
-                  setActiveCall(incomingCall);
+                  await apiFetch(`/api/calls/${incomingCall.callId}/accept`, { method: 'POST' }, token).catch(
+                    () => undefined
+                  );
+                  setActiveCall({ ...incomingCall, callStatus: 'ACTIVE', durationSeconds: 0 });
                   setIncomingCall(null);
                 }}
                 className="rounded-xl bg-[#2ee6b8] px-5 py-2 text-xs font-bold text-[#0a080f]"
