@@ -64,6 +64,8 @@ export default function ActiveCallStage({ session, me, token, socket, onBalanceC
   const [needsPlayTap, setNeedsPlayTap] = useState(false);
 
   const [chatOpen, setChatOpen] = useState(false);
+  const [showIcebreaker, setShowIcebreaker] = useState(true);
+  const [videoCover, setVideoCover] = useState(false);
   const [chatInput, setChatInput] = useState('');
   const [messages, setMessages] = useState<ChatItem[]>([]);
   const [icebreakers, setIcebreakers] = useState<IcebreakerCard[]>([]);
@@ -190,11 +192,15 @@ export default function ActiveCallStage({ session, me, token, socket, onBalanceC
             if (remoteVideoRef.current.srcObject !== rStream) {
               remoteVideoRef.current.srcObject = rStream;
             }
+            remoteVideoRef.current.muted = false;
+            remoteVideoRef.current.volume = 1;
             remoteVideoRef.current.play().catch(() => setNeedsPlayTap(true));
           } else if (remoteAudioRef.current) {
             if (remoteAudioRef.current.srcObject !== rStream) {
               remoteAudioRef.current.srcObject = rStream;
             }
+            remoteAudioRef.current.muted = false;
+            remoteAudioRef.current.volume = 1;
             remoteAudioRef.current.play().catch(() => setNeedsPlayTap(true));
           }
           setMediaStatus('Connected');
@@ -225,14 +231,19 @@ export default function ActiveCallStage({ session, me, token, socket, onBalanceC
           }
         };
 
+        const audioConstraints = {
+          echoCancellation: true,
+          noiseSuppression: true,
+          autoGainControl: true,
+        };
         const constraints = {
-          audio: true,
-          video: session.callType === 'VIDEO' ? { facingMode: 'user', width: 640, height: 480 } : false,
+          audio: audioConstraints,
+          video: session.callType === 'VIDEO' ? { facingMode: 'user', width: { ideal: 1280 }, height: { ideal: 720 } } : false,
         };
         // Fallback to audio-only if camera is already in use by another browser tab on the same PC
         let stream = await navigator.mediaDevices.getUserMedia(constraints).catch(() => null);
         if (!stream && session.callType === 'VIDEO') {
-          stream = await navigator.mediaDevices.getUserMedia({ audio: true, video: false }).catch(() => null);
+          stream = await navigator.mediaDevices.getUserMedia({ audio: audioConstraints, video: false }).catch(() => null);
         }
         if (cancelled) {
           stream?.getTracks().forEach((t) => t.stop());
@@ -639,7 +650,7 @@ export default function ActiveCallStage({ session, me, token, socket, onBalanceC
       </div>
 
       {/* Main Stage */}
-      <div className="relative flex flex-1 flex-col items-center justify-center overflow-hidden p-4">
+      <div className="relative flex flex-1 flex-col items-center justify-center overflow-hidden bg-black">
         {needsPlayTap && (
           <button
             onClick={() => {
@@ -647,21 +658,28 @@ export default function ActiveCallStage({ session, me, token, socket, onBalanceC
               remoteAudioRef.current?.play().catch(() => undefined);
               setNeedsPlayTap(false);
             }}
-            className="mb-3 rounded-full bg-[#2dd4bf] px-4 py-2 text-xs font-bold text-[#0f0d15] shadow-lg"
+            className="absolute top-4 z-30 rounded-full bg-[#2dd4bf] px-4 py-2 text-xs font-bold text-[#0f0d15] shadow-lg"
           >
             Tap to Enable Sound & Video
           </button>
         )}
         {session.callType === 'VIDEO' ? (
-          <div className="relative h-full w-full max-w-3xl overflow-hidden rounded-3xl border border-white/10 bg-[#191624]">
+          <div className="relative h-full w-full overflow-hidden bg-[#0b0911]">
             <video
               ref={remoteVideoRef}
               autoPlay
               playsInline
-              className={`h-full w-full object-cover transition duration-500 ${
-                mutuallyRevealed ? 'blur-0' : 'blur-2xl scale-105'
-              }`}
+              className={`h-full w-full transition duration-500 ${
+                videoCover ? 'object-cover' : 'object-contain'
+              } ${mutuallyRevealed ? 'blur-0' : 'blur-2xl scale-105'}`}
             />
+
+            <button
+              onClick={() => setVideoCover((v) => !v)}
+              className="absolute right-4 top-4 z-20 rounded-full bg-black/60 px-3 py-1.5 text-[11px] font-medium text-white/90 ring-1 ring-white/20 backdrop-blur hover:bg-black/80"
+            >
+              {videoCover ? 'Fit Full Video' : 'Fill Screen'}
+            </button>
 
             {!mutuallyRevealed && (
               <div className="absolute inset-0 flex flex-col items-center justify-center bg-black/35 p-6 text-center">
@@ -697,11 +715,11 @@ export default function ActiveCallStage({ session, me, token, socket, onBalanceC
               autoPlay
               muted
               playsInline
-              className="absolute bottom-4 right-4 h-36 w-28 rounded-2xl border border-white/20 bg-black object-cover shadow-xl"
+              className="absolute bottom-4 right-4 z-20 h-36 w-28 rounded-2xl border border-white/20 bg-black object-cover shadow-xl sm:h-44 sm:w-32"
             />
           </div>
         ) : (
-          <div className="flex flex-col items-center text-center">
+          <div className="flex flex-col items-center p-4 text-center">
             <div className="relative flex h-36 w-36 items-center justify-center rounded-full bg-gradient-to-br from-[#ff6b4a]/30 to-[#f5b731]/20 ring-2 ring-[#ff6b4a]/40">
               <span className="text-4xl font-bold">{session.peer.nickname.slice(0, 2).toUpperCase()}</span>
             </div>
@@ -712,21 +730,35 @@ export default function ActiveCallStage({ session, me, token, socket, onBalanceC
           </div>
         )}
 
-        {/* AI Icebreaker Card */}
-        {activeCard && (
-          <div className="mt-4 w-full max-w-xl rounded-2xl border border-[#2dd4bf]/25 bg-[#191624]/95 p-4">
+        {/* Floating AI Icebreaker Card (does not shrink video height) */}
+        {activeCard && showIcebreaker && (
+          <div className="absolute bottom-4 left-4 z-20 w-72 max-w-[calc(100%-9rem)] rounded-2xl border border-[#2dd4bf]/25 bg-[#191624]/85 p-3 backdrop-blur-md sm:w-80">
             <div className="flex items-center justify-between">
-              <span className="flex items-center gap-1.5 text-xs font-semibold text-[#2dd4bf]">
+              <span className="flex items-center gap-1.5 text-[11px] font-semibold text-[#2dd4bf]">
                 <Sparkles className="h-3.5 w-3.5" />
-                Icebreaker Wingman
+                Icebreaker
               </span>
-              <button onClick={nextIcebreaker} className="text-xs font-medium text-[#a8a1ba] hover:text-white">
-                Next card
-              </button>
+              <div className="flex items-center gap-2">
+                <button onClick={nextIcebreaker} className="text-[11px] font-medium text-[#d4cee3] hover:text-white">
+                  Next
+                </button>
+                <button onClick={() => setShowIcebreaker(false)} className="text-[11px] text-[#a8a1ba] hover:text-white">
+                  Hide
+                </button>
+              </div>
             </div>
-            <p className="mt-2 text-sm font-medium">{activeCard.text}</p>
-            <p className="mt-1 text-xs text-[#a8a1ba]">{activeCard.malayalam}</p>
+            <p className="mt-1.5 text-xs font-medium leading-snug">{activeCard.text}</p>
+            <p className="mt-0.5 text-[11px] text-[#a8a1ba]">{activeCard.malayalam}</p>
           </div>
+        )}
+        {!showIcebreaker && activeCard && (
+          <button
+            onClick={() => setShowIcebreaker(true)}
+            className="absolute bottom-4 left-4 z-20 flex items-center gap-1.5 rounded-full bg-[#191624]/85 px-3 py-1.5 text-xs font-medium text-[#2dd4bf] ring-1 ring-[#2dd4bf]/30 backdrop-blur"
+          >
+            <Sparkles className="h-3.5 w-3.5" />
+            Icebreaker
+          </button>
         )}
 
         {/* Slide-up Chat & Gifts Drawer */}
