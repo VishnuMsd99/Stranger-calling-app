@@ -536,15 +536,15 @@ export default function HomePage() {
   if (!token || !me) {
     return (
       <div className="min-h-screen">
-        <header className="mx-auto flex max-w-6xl items-center justify-between px-6 py-5">
+        <header className="mx-auto flex max-w-6xl items-center justify-between px-4 py-4 sm:px-6 sm:py-5">
           <div className="flex items-center gap-2.5">
             <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-[#ff5e3a] text-sm font-bold text-white">
               {appName.slice(0, 1).toUpperCase()}
             </div>
             <span className="text-base font-bold tracking-tight text-white">{appName}</span>
           </div>
-          <nav className="flex items-center gap-5 text-xs font-medium text-[#9d95b3]">
-            <Link href="/delete-account" className="hover:text-white">
+          <nav className="flex items-center gap-3 text-xs font-medium text-[#9d95b3] sm:gap-5">
+            <Link href="/delete-account" className="hidden hover:text-white sm:inline">
               Account deletion
             </Link>
             <Link href="/admin" className="rounded-full bg-[#1b1726] px-3.5 py-1.5 text-white ring-1 ring-white/10 hover:bg-[#252035]">
@@ -553,18 +553,18 @@ export default function HomePage() {
           </nav>
         </header>
 
-        <main className="mx-auto grid max-w-6xl grid-cols-1 items-center gap-12 px-6 pb-16 pt-4 lg:grid-cols-12 lg:pt-10">
-          {/* Left Stage: Editorial Value + Live Booth Preview */}
-          <section className="space-y-8 lg:col-span-7">
-            <div className="space-y-4">
+        <main className="mx-auto grid max-w-6xl grid-cols-1 items-center gap-8 px-4 pb-12 pt-2 sm:gap-12 sm:px-6 sm:pb-16 lg:grid-cols-12 lg:pt-10">
+          {/* Left Stage on desktop, below login card on mobile */}
+          <section className="order-2 space-y-6 lg:order-1 lg:col-span-7 lg:space-y-8">
+            <div className="space-y-3 sm:space-y-4">
               <span className="inline-flex items-center gap-2 rounded-full bg-[#1b1726] px-3.5 py-1.5 text-xs font-medium text-[#2ee6b8] ring-1 ring-[#2ee6b8]/20">
                 <Lock className="h-3.5 w-3.5" />
                 18+ Anonymous Voice & Video Rooms
               </span>
-              <h1 className="max-w-xl text-4xl font-bold leading-[1.12] tracking-[-0.03em] text-white sm:text-5xl">
+              <h1 className="max-w-xl text-2xl font-bold leading-[1.15] tracking-[-0.03em] text-white sm:text-5xl">
                 Real conversations in Malayalam & Indian languages without sharing your number.
               </h1>
-              <p className="max-w-lg text-base leading-relaxed text-[#9d95b3]">
+              <p className="max-w-lg text-sm leading-relaxed text-[#9d95b3] sm:text-base">
                 Match by language and mood in seconds. Start with a 15-second free Vibe Check, keep video softly blurred
                 until both sides agree to reveal, and talk inside an encrypted booth.
               </p>
@@ -609,9 +609,9 @@ export default function HomePage() {
             </div>
           </section>
 
-          {/* Right Stage: Focused Auth Sheet */}
-          <section className="lg:col-span-5">
-            <div className="rounded-3xl border border-white/10 bg-[#13101b] p-7 shadow-2xl">
+          {/* Right Stage on desktop, first screen on mobile */}
+          <section className="order-1 lg:order-2 lg:col-span-5">
+            <div className="rounded-3xl border border-white/10 bg-[#13101b] p-5 shadow-2xl sm:p-7">
               <h2 className="text-xl font-bold tracking-tight text-white">Join {appName}</h2>
               <p className="mt-1 text-xs text-[#9d95b3]">
                 Your phone number is strictly private and never shown to strangers.

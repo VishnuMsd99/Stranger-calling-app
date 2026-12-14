@@ -1,4 +1,4 @@
-import type { Metadata } from 'next';
+import type { Metadata, Viewport } from 'next';
 import { Noto_Sans_Malayalam, Plus_Jakarta_Sans } from 'next/font/google';
 import Script from 'next/script';
 import './globals.css';
@@ -17,10 +17,22 @@ const malayalam = Noto_Sans_Malayalam({
 
 const APP_NAME = process.env.NEXT_PUBLIC_APP_NAME || 'Webtooliner';
 
+export const viewport: Viewport = {
+  width: 'device-width',
+  initialScale: 1,
+  viewportFit: 'cover',
+  themeColor: '#0a080f',
+};
+
 export const metadata: Metadata = {
   title: `${APP_NAME} — Anonymous Voice & Video Friend Discovery`,
   description:
     'Connect safely with strangers across Malayalam and Indian languages via anonymous audio, Blur-to-Reveal video, and real-time chat.',
+  appleWebApp: {
+    capable: true,
+    statusBarStyle: 'black-translucent',
+    title: APP_NAME,
+  },
 };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {

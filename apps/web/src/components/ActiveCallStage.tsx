@@ -610,41 +610,42 @@ export default function ActiveCallStage({ session, me, token, socket, onBalanceC
       <audio ref={remoteAudioRef} autoPlay />
 
       {/* Top Status & Safety Strip */}
-      <div className="flex items-center justify-between border-b border-white/10 bg-[#14111d]/90 px-4 py-3 backdrop-blur">
-        <div className="flex items-center gap-3">
-          <div className="flex h-10 w-10 items-center justify-center rounded-full bg-[#ff6b4a]/20 text-sm font-semibold text-[#ff6b4a]">
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-white/10 bg-[#14111d]/90 px-3 py-2.5 backdrop-blur sm:px-4 sm:py-3">
+        <div className="flex min-w-0 items-center gap-2.5">
+          <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[#ff6b4a]/20 text-xs font-semibold text-[#ff6b4a] sm:h-10 sm:w-10 sm:text-sm">
             {session.peer.nickname.slice(0, 2).toUpperCase()}
           </div>
-          <div>
-            <div className="flex items-center gap-2">
-              <span className="font-semibold">{session.peer.nickname}</span>
-              <span className="rounded-full bg-white/10 px-2 py-0.5 text-xs text-[#a8a1ba]">
+          <div className="min-w-0">
+            <div className="flex items-center gap-1.5">
+              <span className="truncate text-sm font-semibold sm:text-base">{session.peer.nickname}</span>
+              <span className="hidden rounded-full bg-white/10 px-2 py-0.5 text-xs text-[#a8a1ba] sm:inline">
                 {session.peer.publicHandle}
               </span>
             </div>
-            <p className="text-xs text-[#a8a1ba]">{mediaStatus}</p>
+            <p className="truncate text-[11px] text-[#a8a1ba] sm:text-xs">{mediaStatus}</p>
           </div>
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-1.5 sm:gap-2">
           {inFreeVibeCheck ? (
-            <span className="rounded-full bg-[#2dd4bf]/15 px-3 py-1 text-xs font-semibold text-[#2dd4bf] tabular-nums">
-              Free Vibe Check: {vibeRemaining}s
+            <span className="rounded-full bg-[#2dd4bf]/15 px-2.5 py-1 text-[11px] font-semibold text-[#2dd4bf] tabular-nums sm:px-3 sm:text-xs">
+              Free {vibeRemaining}s
             </span>
           ) : (
-            <span className="rounded-full bg-[#f5b731]/15 px-3 py-1 text-xs font-semibold text-[#f5b731] tabular-nums">
-              {coinsSpent} coins used
+            <span className="rounded-full bg-[#f5b731]/15 px-2.5 py-1 text-[11px] font-semibold text-[#f5b731] tabular-nums sm:px-3 sm:text-xs">
+              {coinsSpent}c
             </span>
           )}
-          <span className="rounded-full bg-white/10 px-3 py-1 text-xs font-medium tabular-nums">
+          <span className="rounded-full bg-white/10 px-2.5 py-1 text-[11px] font-medium tabular-nums sm:px-3 sm:text-xs">
             {mm}:{ss}
           </span>
           <button
             onClick={() => setReportOpen(true)}
-            className="flex items-center gap-1.5 rounded-full bg-red-500/20 px-3 py-1.5 text-xs font-semibold text-red-300 hover:bg-red-500/30"
+            className="flex items-center gap-1 rounded-full bg-red-500/20 px-2.5 py-1.5 text-[11px] font-semibold text-red-300 hover:bg-red-500/30 sm:gap-1.5 sm:px-3 sm:text-xs"
           >
             <ShieldAlert className="h-3.5 w-3.5" />
-            Report & Block
+            <span>Report</span>
+            <span className="hidden sm:inline">&amp; Block</span>
           </button>
         </div>
       </div>
@@ -676,7 +677,7 @@ export default function ActiveCallStage({ session, me, token, socket, onBalanceC
 
             <button
               onClick={() => setVideoCover((v) => !v)}
-              className="absolute right-4 top-4 z-20 rounded-full bg-black/60 px-3 py-1.5 text-[11px] font-medium text-white/90 ring-1 ring-white/20 backdrop-blur hover:bg-black/80"
+              className="absolute left-3 top-3 z-20 rounded-full bg-black/60 px-3 py-1.5 text-[11px] font-medium text-white/90 ring-1 ring-white/20 backdrop-blur hover:bg-black/80 sm:left-auto sm:right-4 sm:top-4"
             >
               {videoCover ? 'Fit Full Video' : 'Fill Screen'}
             </button>
@@ -709,13 +710,13 @@ export default function ActiveCallStage({ session, me, token, socket, onBalanceC
               </div>
             )}
 
-            {/* Self PiP */}
+            {/* Self PiP: top-right on mobile so bottom stays clear for Blur/Icebreaker */}
             <video
               ref={localVideoRef}
               autoPlay
               muted
               playsInline
-              className="absolute bottom-4 right-4 z-20 h-36 w-28 rounded-2xl border border-white/20 bg-black object-cover shadow-xl sm:h-44 sm:w-32"
+              className="absolute right-3 top-3 z-20 h-32 w-24 rounded-2xl border border-white/20 bg-black object-cover shadow-xl sm:bottom-4 sm:right-4 sm:top-auto sm:h-44 sm:w-32"
             />
           </div>
         ) : (
@@ -730,9 +731,9 @@ export default function ActiveCallStage({ session, me, token, socket, onBalanceC
           </div>
         )}
 
-        {/* Floating AI Icebreaker Card (does not shrink video height) */}
+        {/* Floating AI Icebreaker Card (mobile bottom-full-width, desktop bottom-left) */}
         {activeCard && showIcebreaker && (
-          <div className="absolute bottom-4 left-4 z-20 w-72 max-w-[calc(100%-9rem)] rounded-2xl border border-[#2dd4bf]/25 bg-[#191624]/85 p-3 backdrop-blur-md sm:w-80">
+          <div className="absolute inset-x-3 bottom-3 z-20 rounded-2xl border border-[#2dd4bf]/25 bg-[#191624]/85 p-3 backdrop-blur-md sm:inset-x-auto sm:bottom-4 sm:left-4 sm:w-80">
             <div className="flex items-center justify-between">
               <span className="flex items-center gap-1.5 text-[11px] font-semibold text-[#2dd4bf]">
                 <Sparkles className="h-3.5 w-3.5" />
@@ -763,7 +764,7 @@ export default function ActiveCallStage({ session, me, token, socket, onBalanceC
 
         {/* Slide-up Chat & Gifts Drawer */}
         {chatOpen && (
-          <div className="absolute bottom-4 right-4 z-20 flex h-96 w-80 flex-col rounded-2xl border border-white/15 bg-[#191624] shadow-2xl">
+          <div className="absolute inset-x-3 bottom-3 z-30 flex h-80 flex-col rounded-2xl border border-white/15 bg-[#191624] shadow-2xl sm:inset-x-auto sm:bottom-4 sm:right-4 sm:h-96 sm:w-80">
             <div className="flex items-center justify-between border-b border-white/10 px-4 py-2.5">
               <span className="text-sm font-semibold">Live Chat & Gifts</span>
               <button onClick={() => setChatOpen(false)} className="text-xs text-[#a8a1ba] hover:text-white">
