@@ -1,6 +1,7 @@
 {
   "name": "stranger-calling-platform",
   "version": "1.0.0",
+  "main": "server.js",
   "private": true,
   "engines": {
     "node": ">=22.14.0"
@@ -15,7 +16,7 @@
     "dev:web": "npm run dev --workspace=apps/web",
     "build": "npm run build --workspace=apps/api && npm run build --workspace=apps/web",
     "postinstall": "npm run build",
-    "start": "node apps/api/dist/index.js",
+    "start": "node server.js",
     "test": "npm test --workspace=apps/api"
   },
   "devDependencies": {
