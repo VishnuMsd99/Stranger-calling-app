@@ -130,38 +130,30 @@ export default function ActiveCallStage({ session, me, token, socket, onBalanceC
         }
 
         // Local WebRTC P2P Relay fallback via Socket.IO
-        const constraints = {
-          audio: true,
-          video: session.callType === 'VIDEO' ? { facingMode: 'user', width: 640, height: 480 } : false,
-        };
-        const stream = await navigator.mediaDevices.getUserMedia(constraints).catch(() => null);
-        if (cancelled) {
-          stream?.getTracks().forEach((t) => t.stop());
-          return;
-        }
-        if (stream) {
-          localStreamRef.current = stream;
-          if (localVideoRef.current && session.callType === 'VIDEO') {
-            localVideoRef.current.srcObject = stream;
-          }
-        }
-
         const pc = new RTCPeerConnection({
-          iceServers: [{ urls: 'stun:stun.l.google.com:19302' }],
+          iceServers: [
+            { urls: 'stun:stun.l.google.com:19302' },
+            { urls: 'stun:stun1.l.google.com:19302' },
+          ],
         });
         pcRef.current = pc;
-
-        stream?.getTracks().forEach((track) => pc.addTrack(track, stream));
 
         pc.ontrack = (event) => {
           const [remoteStream] = event.streams;
           if (!remoteStream) return;
           if (session.callType === 'VIDEO' && remoteVideoRef.current) {
             remoteVideoRef.current.srcObject = remoteStream;
+            remoteVideoRef.current.play().catch(() => undefined);
           } else if (remoteAudioRef.current) {
             remoteAudioRef.current.srcObject = remoteStream;
+            remoteAudioRef.current.play().catch(() => undefined);
           }
           setMediaStatus('Connected');
+        };
+
+        pc.onconnectionstatechange = () => {
+          if (pc.connectionState === 'connected') setMediaStatus('Connected');
+          else if (pc.connectionState === 'failed') setMediaStatus('Connection failed (NAT/firewall)');
         };
 
         pc.onicecandidate = (event) => {
@@ -174,6 +166,33 @@ export default function ActiveCallStage({ session, me, token, socket, onBalanceC
           }
         };
 
+        const constraints = {
+          audio: true,
+          video: session.callType === 'VIDEO' ? { facingMode: 'user', width: 640, height: 480 } : false,
+        };
+        // Fallback to audio-only if camera is already in use by another browser tab on the same PC
+        let stream = await navigator.mediaDevices.getUserMedia(constraints).catch(() => null);
+        if (!stream && session.callType === 'VIDEO') {
+          stream = await navigator.mediaDevices.getUserMedia({ audio: true, video: false }).catch(() => null);
+        }
+        if (cancelled) {
+          stream?.getTracks().forEach((t) => t.stop());
+          return;
+        }
+        if (stream) {
+          localStreamRef.current = stream;
+          if (localVideoRef.current && session.callType === 'VIDEO' && stream.getVideoTracks().length > 0) {
+            localVideoRef.current.srcObject = stream;
+          }
+          stream.getTracks().forEach((track) => pc.addTrack(track, stream));
+        } else {
+          // Ensure receive-only transceivers exist so remote video/audio can still be received
+          pc.addTransceiver('audio', { direction: 'recvonly' });
+          if (session.callType === 'VIDEO') {
+            pc.addTransceiver('video', { direction: 'recvonly' });
+          }
+        }
+
         if (session.isInitiator && socket) {
           const offer = await pc.createOffer();
           await pc.setLocalDescription(offer);
@@ -182,8 +201,14 @@ export default function ActiveCallStage({ session, me, token, socket, onBalanceC
             callId: session.callId,
             signal: { type: 'offer', sdp: offer },
           });
+        } else if (socket) {
+          // Callee notifies initiator that peer connection is mounted and ready for offer
+          socket.emit('webrtc:ready', {
+            toUserId: session.peer.id,
+            callId: session.callId,
+          });
         }
-        setMediaStatus(stream ? 'Ringing / Connecting...' : 'Mic/Cam unavailable — chat & timer active');
+        setMediaStatus(stream ? 'Connecting peer...' : 'Receive-only mode (cam/mic busy)');
       } catch {
         setMediaStatus('Call active (Audio/Chat ready)');
       }
@@ -202,6 +227,18 @@ export default function ActiveCallStage({ session, me, token, socket, onBalanceC
   // Socket events for WebRTC signaling, chat, gifts, reveal, icebreakers, force-end
   useEffect(() => {
     if (!socket) return;
+
+    const onReady = async (data: { callId: string }) => {
+      if (data.callId !== session.callId || !session.isInitiator || !pcRef.current) return;
+      const pc = pcRef.current;
+      const offer = await pc.createOffer();
+      await pc.setLocalDescription(offer);
+      socket.emit('webrtc:signal', {
+        toUserId: session.peer.id,
+        callId: session.callId,
+        signal: { type: 'offer', sdp: offer },
+      });
+    };
 
     const onSignal = async (data: { callId: string; signal: { type: string; sdp?: RTCSessionDescriptionInit; candidate?: RTCIceCandidateInit } }) => {
       if (data.callId !== session.callId || !pcRef.current) return;
@@ -258,6 +295,7 @@ export default function ActiveCallStage({ session, me, token, socket, onBalanceC
       }
     };
 
+    socket.on('webrtc:ready', onReady);
     socket.on('webrtc:signal', onSignal);
     socket.on('call:reveal-updated', onReveal);
     socket.on('call:chat-message', onChat);
@@ -267,6 +305,7 @@ export default function ActiveCallStage({ session, me, token, socket, onBalanceC
     socket.on('call:force-ended', onEnded);
 
     return () => {
+      socket.off('webrtc:ready', onReady);
       socket.off('webrtc:signal', onSignal);
       socket.off('call:reveal-updated', onReveal);
       socket.off('call:chat-message', onChat);

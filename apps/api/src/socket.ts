@@ -46,6 +46,13 @@ export function initSocketServer(httpServer: http.Server): SocketIOServer {
     await db.execute('UPDATE users SET is_online = 1 WHERE id = $1', [userId]).catch(() => undefined);
 
     // WebRTC Signaling Relay for local browser Web MVP testing (LiveKit handles production SFU)
+    socket.on('webrtc:ready', (data: { toUserId: string; callId: string }) => {
+      emitToUser(data.toUserId, 'webrtc:ready', {
+        fromUserId: userId,
+        callId: data.callId,
+      });
+    });
+
     socket.on('webrtc:signal', (data: { toUserId: string; callId: string; signal: unknown }) => {
       emitToUser(data.toUserId, 'webrtc:signal', {
         fromUserId: userId,
