@@ -58,6 +58,7 @@ export interface MediaSessionInfo {
   roomName: string;
   livekitUrl: string | null;
   token: string | null;
+  iceServers?: RTCIceServer[];
 }
 
 export interface ActiveCallSession {

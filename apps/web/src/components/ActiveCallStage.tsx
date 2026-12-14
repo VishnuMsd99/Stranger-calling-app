@@ -61,6 +61,7 @@ export default function ActiveCallStage({ session, me, token, socket, onBalanceC
   const [myRevealConsent, setMyRevealConsent] = useState(false);
   const [mutuallyRevealed, setMutuallyRevealed] = useState(false);
   const [mediaStatus, setMediaStatus] = useState('Connecting media...');
+  const [needsPlayTap, setNeedsPlayTap] = useState(false);
 
   const [chatOpen, setChatOpen] = useState(false);
   const [chatInput, setChatInput] = useState('');
@@ -77,9 +78,14 @@ export default function ActiveCallStage({ session, me, token, socket, onBalanceC
   const remoteVideoRef = useRef<HTMLVideoElement | null>(null);
   const remoteAudioRef = useRef<HTMLAudioElement | null>(null);
   const localStreamRef = useRef<MediaStream | null>(null);
+  const remoteStreamRef = useRef<MediaStream | null>(null);
   const pcRef = useRef<RTCPeerConnection | null>(null);
   const lkRoomRef = useRef<Room | null>(null);
   const darkPausedRef = useRef(false);
+  const localMediaReadyRef = useRef(false);
+  const pendingReadyRef = useRef(false);
+  const pendingOfferRef = useRef<RTCSessionDescriptionInit | null>(null);
+  const pendingIceRef = useRef<RTCIceCandidateInit[]>([]);
 
   useEffect(() => {
     darkPausedRef.current = darkScreenPaused;
@@ -98,6 +104,42 @@ export default function ActiveCallStage({ session, me, token, socket, onBalanceC
   // Connect media (LiveKit SFU in production OR WebRTC P2P Socket.IO relay locally)
   useEffect(() => {
     let cancelled = false;
+    localMediaReadyRef.current = false;
+    pendingReadyRef.current = false;
+    pendingOfferRef.current = null;
+    pendingIceRef.current = [];
+    remoteStreamRef.current = new MediaStream();
+
+    async function flushPendingIce(pc: RTCPeerConnection) {
+      while (pendingIceRef.current.length > 0) {
+        const cand = pendingIceRef.current.shift()!;
+        await pc.addIceCandidate(new RTCIceCandidate(cand)).catch(() => undefined);
+      }
+    }
+
+    async function acceptOfferAndReply(pc: RTCPeerConnection, offer: RTCSessionDescriptionInit) {
+      await pc.setRemoteDescription(new RTCSessionDescription(offer));
+      await flushPendingIce(pc);
+      const answer = await pc.createAnswer();
+      await pc.setLocalDescription(answer);
+      socket?.emit('webrtc:signal', {
+        toUserId: session.peer.id,
+        callId: session.callId,
+        signal: { type: 'answer', sdp: answer },
+      });
+    }
+
+    async function sendOffer(pc: RTCPeerConnection) {
+      if (!socket) return;
+      if (pc.signalingState !== 'stable') return;
+      const offer = await pc.createOffer();
+      await pc.setLocalDescription(offer);
+      socket.emit('webrtc:signal', {
+        toUserId: session.peer.id,
+        callId: session.callId,
+        signal: { type: 'offer', sdp: offer },
+      });
+    }
 
     async function startMedia() {
       try {
@@ -129,31 +171,48 @@ export default function ActiveCallStage({ session, me, token, socket, onBalanceC
           return;
         }
 
-        // Local WebRTC P2P Relay fallback via Socket.IO
-        const pc = new RTCPeerConnection({
-          iceServers: [
-            { urls: 'stun:stun.l.google.com:19302' },
-            { urls: 'stun:stun1.l.google.com:19302' },
-          ],
-        });
+        // WebRTC P2P Relay with configured STUN + TURN servers
+        const iceServers = session.media.iceServers?.length
+          ? session.media.iceServers
+          : [{ urls: 'stun:stun.l.google.com:19302' }, { urls: 'stun:stun1.l.google.com:19302' }];
+
+        const pc = new RTCPeerConnection({ iceServers });
         pcRef.current = pc;
 
         pc.ontrack = (event) => {
-          const [remoteStream] = event.streams;
-          if (!remoteStream) return;
+          const rStream = remoteStreamRef.current ?? new MediaStream();
+          remoteStreamRef.current = rStream;
+          if (!rStream.getTracks().some((t) => t.id === event.track.id)) {
+            rStream.addTrack(event.track);
+          }
+
           if (session.callType === 'VIDEO' && remoteVideoRef.current) {
-            remoteVideoRef.current.srcObject = remoteStream;
-            remoteVideoRef.current.play().catch(() => undefined);
+            if (remoteVideoRef.current.srcObject !== rStream) {
+              remoteVideoRef.current.srcObject = rStream;
+            }
+            remoteVideoRef.current.play().catch(() => setNeedsPlayTap(true));
           } else if (remoteAudioRef.current) {
-            remoteAudioRef.current.srcObject = remoteStream;
-            remoteAudioRef.current.play().catch(() => undefined);
+            if (remoteAudioRef.current.srcObject !== rStream) {
+              remoteAudioRef.current.srcObject = rStream;
+            }
+            remoteAudioRef.current.play().catch(() => setNeedsPlayTap(true));
           }
           setMediaStatus('Connected');
         };
 
+        pc.oniceconnectionstatechange = () => {
+          if (pc.iceConnectionState === 'connected' || pc.iceConnectionState === 'completed') {
+            setMediaStatus('Connected');
+          } else if (pc.iceConnectionState === 'checking') {
+            setMediaStatus('Connecting network...');
+          } else if (pc.iceConnectionState === 'failed' || pc.iceConnectionState === 'disconnected') {
+            setMediaStatus('NAT blocked — configure TURN or LiveKit Cloud');
+          }
+        };
+
         pc.onconnectionstatechange = () => {
           if (pc.connectionState === 'connected') setMediaStatus('Connected');
-          else if (pc.connectionState === 'failed') setMediaStatus('Connection failed (NAT/firewall)');
+          else if (pc.connectionState === 'failed') setMediaStatus('Connection failed — configure TURN or LiveKit Cloud');
         };
 
         pc.onicecandidate = (event) => {
@@ -186,29 +245,30 @@ export default function ActiveCallStage({ session, me, token, socket, onBalanceC
           }
           stream.getTracks().forEach((track) => pc.addTrack(track, stream));
         } else {
-          // Ensure receive-only transceivers exist so remote video/audio can still be received
           pc.addTransceiver('audio', { direction: 'recvonly' });
           if (session.callType === 'VIDEO') {
             pc.addTransceiver('video', { direction: 'recvonly' });
           }
         }
 
-        if (session.isInitiator && socket) {
-          const offer = await pc.createOffer();
-          await pc.setLocalDescription(offer);
-          socket.emit('webrtc:signal', {
-            toUserId: session.peer.id,
-            callId: session.callId,
-            signal: { type: 'offer', sdp: offer },
-          });
-        } else if (socket) {
-          // Callee notifies initiator that peer connection is mounted and ready for offer
-          socket.emit('webrtc:ready', {
-            toUserId: session.peer.id,
-            callId: session.callId,
-          });
-        }
+        localMediaReadyRef.current = true;
         setMediaStatus(stream ? 'Connecting peer...' : 'Receive-only mode (cam/mic busy)');
+
+        if (session.isInitiator && socket) {
+          pendingReadyRef.current = false;
+          await sendOffer(pc);
+        } else if (socket) {
+          if (pendingOfferRef.current) {
+            const bufferedOffer = pendingOfferRef.current;
+            pendingOfferRef.current = null;
+            await acceptOfferAndReply(pc, bufferedOffer);
+          } else {
+            socket.emit('webrtc:ready', {
+              toUserId: session.peer.id,
+              callId: session.callId,
+            });
+          }
+        }
       } catch {
         setMediaStatus('Call active (Audio/Chat ready)');
       }
@@ -218,19 +278,41 @@ export default function ActiveCallStage({ session, me, token, socket, onBalanceC
 
     return () => {
       cancelled = true;
+      localMediaReadyRef.current = false;
       localStreamRef.current?.getTracks().forEach((t) => t.stop());
       pcRef.current?.close();
+      pcRef.current = null;
       lkRoomRef.current?.disconnect();
+      lkRoomRef.current = null;
     };
-  }, [session, socket]);
+  }, [
+    session.callId,
+    session.roomName,
+    session.callType,
+    session.isInitiator,
+    session.peer.id,
+    session.media.mode,
+    session.media.livekitUrl,
+    session.media.token,
+    socket,
+  ]);
 
   // Socket events for WebRTC signaling, chat, gifts, reveal, icebreakers, force-end
   useEffect(() => {
     if (!socket) return;
 
     const onReady = async (data: { callId: string }) => {
-      if (data.callId !== session.callId || !session.isInitiator || !pcRef.current) return;
+      if (data.callId !== session.callId || !session.isInitiator) return;
+      if (!localMediaReadyRef.current || !pcRef.current) {
+        pendingReadyRef.current = true;
+        return;
+      }
       const pc = pcRef.current;
+      // Only send a fresh offer if we haven't connected yet
+      if (pc.iceConnectionState === 'connected' || pc.iceConnectionState === 'completed') return;
+      if (pc.signalingState === 'have-local-offer') {
+        await pc.setLocalDescription({ type: 'rollback' }).catch(() => undefined);
+      }
       const offer = await pc.createOffer();
       await pc.setLocalDescription(offer);
       socket.emit('webrtc:signal', {
@@ -240,11 +322,22 @@ export default function ActiveCallStage({ session, me, token, socket, onBalanceC
       });
     };
 
-    const onSignal = async (data: { callId: string; signal: { type: string; sdp?: RTCSessionDescriptionInit; candidate?: RTCIceCandidateInit } }) => {
-      if (data.callId !== session.callId || !pcRef.current) return;
+    const onSignal = async (data: {
+      callId: string;
+      signal: { type: string; sdp?: RTCSessionDescriptionInit; candidate?: RTCIceCandidateInit };
+    }) => {
+      if (data.callId !== session.callId) return;
       const pc = pcRef.current;
       if (data.signal.type === 'offer' && data.signal.sdp) {
+        if (!localMediaReadyRef.current || !pc) {
+          pendingOfferRef.current = data.signal.sdp;
+          return;
+        }
         await pc.setRemoteDescription(new RTCSessionDescription(data.signal.sdp));
+        while (pendingIceRef.current.length > 0) {
+          const cand = pendingIceRef.current.shift()!;
+          await pc.addIceCandidate(new RTCIceCandidate(cand)).catch(() => undefined);
+        }
         const answer = await pc.createAnswer();
         await pc.setLocalDescription(answer);
         socket.emit('webrtc:signal', {
@@ -252,10 +345,20 @@ export default function ActiveCallStage({ session, me, token, socket, onBalanceC
           callId: session.callId,
           signal: { type: 'answer', sdp: answer },
         });
-      } else if (data.signal.type === 'answer' && data.signal.sdp) {
-        await pc.setRemoteDescription(new RTCSessionDescription(data.signal.sdp));
+      } else if (data.signal.type === 'answer' && data.signal.sdp && pc) {
+        if (pc.signalingState === 'have-local-offer') {
+          await pc.setRemoteDescription(new RTCSessionDescription(data.signal.sdp));
+          while (pendingIceRef.current.length > 0) {
+            const cand = pendingIceRef.current.shift()!;
+            await pc.addIceCandidate(new RTCIceCandidate(cand)).catch(() => undefined);
+          }
+        }
       } else if (data.signal.type === 'ice' && data.signal.candidate) {
-        await pc.addIceCandidate(new RTCIceCandidate(data.signal.candidate)).catch(() => undefined);
+        if (!pc || !pc.remoteDescription) {
+          pendingIceRef.current.push(data.signal.candidate);
+        } else {
+          await pc.addIceCandidate(new RTCIceCandidate(data.signal.candidate)).catch(() => undefined);
+        }
       }
     };
 
@@ -537,6 +640,18 @@ export default function ActiveCallStage({ session, me, token, socket, onBalanceC
 
       {/* Main Stage */}
       <div className="relative flex flex-1 flex-col items-center justify-center overflow-hidden p-4">
+        {needsPlayTap && (
+          <button
+            onClick={() => {
+              remoteVideoRef.current?.play().catch(() => undefined);
+              remoteAudioRef.current?.play().catch(() => undefined);
+              setNeedsPlayTap(false);
+            }}
+            className="mb-3 rounded-full bg-[#2dd4bf] px-4 py-2 text-xs font-bold text-[#0f0d15] shadow-lg"
+          >
+            Tap to Enable Sound & Video
+          </button>
+        )}
         {session.callType === 'VIDEO' ? (
           <div className="relative h-full w-full max-w-3xl overflow-hidden rounded-3xl border border-white/10 bg-[#191624]">
             <video
