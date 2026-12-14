@@ -1107,8 +1107,12 @@ export default function HomePage() {
                   <p className="mt-1 text-4xl font-bold text-[#f2b84b] tabular-nums">{me.coinBalance} Coins</p>
                 </div>
                 <div className="text-xs text-[#9d95b3] sm:text-right">
-                  <p>Audio: {rates.audioCoinsPerMin} coins / min</p>
-                  <p className="mt-0.5">Video: {rates.videoCoinsPerMin} coins / min</p>
+                  <p>
+                    Audio: {rates.audioCoinsPerMin}c/min ({(rates.audioCoinsPerMin / 60).toFixed(0)}c/sec)
+                  </p>
+                  <p className="mt-0.5">
+                    Video: {rates.videoCoinsPerMin}c/min ({(rates.videoCoinsPerMin / 60).toFixed(0)}c/sec)
+                  </p>
                   <p className="mt-0.5 text-[#2ee6b8]">First {rates.freeVibeCheckSeconds}s always free</p>
                 </div>
               </section>
@@ -1135,7 +1139,9 @@ export default function HomePage() {
                           )}
                         </div>
                         <p className="mt-1 text-xs text-[#f2b84b] tabular-nums">
-                          {p.coins} + {p.bonusCoins} bonus = {p.totalCoins} coins
+                          {p.bonusCoins > 0
+                            ? `${p.coins} + ${p.bonusCoins} bonus = ${p.totalCoins} coins`
+                            : `${p.totalCoins} coins`}
                         </p>
                       </div>
                       <button

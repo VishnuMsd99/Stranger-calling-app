@@ -103,11 +103,11 @@ test('15s Free Vibe Check, Dark-Screen Auto-Pause, and Per-Second Coin Billing (
   await database.close();
 });
 
-test('Web Coin Order checkout (₹98 = 900 coins) credits wallet once (idempotent)', async () => {
+test('Web Coin Order checkout (₹99 = 900 coins) credits wallet once (idempotent)', async () => {
   const database = await setupMemoryDb();
   const order = await createWebCoinOrder('user-caller-1', 'pack-popular', database);
   assert.equal(order.coinsToCredit, 900);
-  assert.equal(order.amountPaise, 9800);
+  assert.equal(order.amountPaise, 9900);
 
   const firstVerify = await confirmCoinOrder(
     {

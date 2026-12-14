@@ -41,9 +41,9 @@ export async function seedDatabase(database: AppDatabase): Promise<void> {
 
   const packs = [
     { id: 'pack-starter', title: 'Starter Pack', coins: 450, bonus_coins: 0, price_inr_paise: 4900, play_sku: 'stranger_coins_450' },
-    { id: 'pack-popular', title: 'Popular Pack', coins: 900, bonus_coins: 0, price_inr_paise: 9800, play_sku: 'stranger_coins_900' },
-    { id: 'pack-value', title: 'Super Talker', coins: 2400, bonus_coins: 0, price_inr_paise: 24900, play_sku: 'stranger_coins_2400' },
-    { id: 'pack-vip', title: 'Royal Club', coins: 5000, bonus_coins: 0, price_inr_paise: 49900, play_sku: 'stranger_coins_5000' },
+    { id: 'pack-popular', title: 'Popular Pack', coins: 900, bonus_coins: 0, price_inr_paise: 9900, play_sku: 'stranger_coins_900' },
+    { id: 'pack-value', title: 'Super Talker', coins: 2250, bonus_coins: 150, price_inr_paise: 24900, play_sku: 'stranger_coins_2400' },
+    { id: 'pack-vip', title: 'Royal Club', coins: 4500, bonus_coins: 500, price_inr_paise: 49900, play_sku: 'stranger_coins_5000' },
   ];
 
   for (const pack of packs) {
