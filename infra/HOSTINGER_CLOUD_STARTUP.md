@@ -17,8 +17,9 @@ Because Cloud Startup does not allow Docker or custom UDP ports (`50000–60000`
 6. Add **Environment Variables** in Hostinger hPanel:
    - `NODE_ENV` = `production`
    - `SERVE_WEB` = `true`
+   - `APP_NAME` = `Webtooliner` *(change anytime to rename the brand)*
    - `JWT_SECRET` = `<any-long-random-string>`
-   - `ADMIN_EMAIL` = `admin@koode.app`
+   - `ADMIN_EMAIL` = `admin@webtooliner.com`
    - `ADMIN_PASSWORD` = `<your-strong-admin-password>`
    - `OTP_PROVIDER` = `dev` *(for testing with OTP `123456` before DLT SMS is ready)*
    - `ALLOW_DEMO_LOGIN` = `true` *(optional: keeps quick test buttons active during beta testing; set `false` before public launch!)*

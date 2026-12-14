@@ -7,9 +7,9 @@ dotenv.config();
 export const config = {
   nodeEnv: process.env.NODE_ENV || 'development',
   port: Number(process.env.PORT || 4000),
-  appName: process.env.APP_NAME || 'Koode',
+  appName: process.env.APP_NAME || 'Webtooliner',
   jwtSecret: process.env.JWT_SECRET || 'dev-only-secret-change-in-production-32chars',
-  adminEmail: process.env.ADMIN_EMAIL || 'admin@koode.app',
+  adminEmail: process.env.ADMIN_EMAIL || 'admin@webtooliner.com',
   adminPassword: process.env.ADMIN_PASSWORD || 'ChangeMeStrongAdminPass!123',
   corsOrigin: process.env.CORS_ORIGIN || '*',
   allowDemoLogin: process.env.ALLOW_DEMO_LOGIN === 'true' || process.env.NODE_ENV !== 'production',
@@ -27,5 +27,5 @@ export const config = {
   razorpayKeySecret: process.env.RAZORPAY_KEY_SECRET || '',
   razorpayWebhookSecret: process.env.RAZORPAY_WEBHOOK_SECRET || '',
   razorpayXAccountNumber: process.env.RAZORPAYX_ACCOUNT_NUMBER || '',
-  googlePlayPackageName: process.env.GOOGLE_PLAY_PACKAGE_NAME || 'com.koode.app',
+  googlePlayPackageName: process.env.GOOGLE_PLAY_PACKAGE_NAME || 'com.webtooliner.strangercall',
 };

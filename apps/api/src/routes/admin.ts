@@ -323,6 +323,6 @@ adminRouter.get('/finance/export', requireAdmin, async (_req, res) => {
   }
 
   res.setHeader('Content-Type', 'text/csv; charset=utf-8');
-  res.setHeader('Content-Disposition', 'attachment; filename="koode-finance-ledger.csv"');
+  res.setHeader('Content-Disposition', 'attachment; filename="finance-ledger.csv"');
   res.send(lines.join('\n'));
 });

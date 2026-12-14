@@ -26,10 +26,10 @@ export async function seedDatabase(database: AppDatabase): Promise<void> {
   }
 
   const packs = [
-    { id: 'pack-starter', title: 'Starter Pack', coins: 50, bonus_coins: 10, price_inr_paise: 4900, play_sku: 'koode_coins_50' },
-    { id: 'pack-popular', title: 'Late Night Pack', coins: 120, bonus_coins: 30, price_inr_paise: 9900, play_sku: 'koode_coins_120' },
-    { id: 'pack-value', title: 'Super Talker', coins: 300, bonus_coins: 80, price_inr_paise: 24900, play_sku: 'koode_coins_300' },
-    { id: 'pack-vip', title: 'Royal Club', coins: 700, bonus_coins: 250, price_inr_paise: 49900, play_sku: 'koode_coins_700' },
+    { id: 'pack-starter', title: 'Starter Pack', coins: 50, bonus_coins: 10, price_inr_paise: 4900, play_sku: 'stranger_coins_50' },
+    { id: 'pack-popular', title: 'Late Night Pack', coins: 120, bonus_coins: 30, price_inr_paise: 9900, play_sku: 'stranger_coins_120' },
+    { id: 'pack-value', title: 'Super Talker', coins: 300, bonus_coins: 80, price_inr_paise: 24900, play_sku: 'stranger_coins_300' },
+    { id: 'pack-vip', title: 'Royal Club', coins: 700, bonus_coins: 250, price_inr_paise: 49900, play_sku: 'stranger_coins_700' },
   ];
 
   for (const pack of packs) {
@@ -51,7 +51,7 @@ export async function seedDatabase(database: AppDatabase): Promise<void> {
       id: 'user-admin-1',
       phone: '+919000000000',
       public_handle: 'ADMIN-01',
-      nickname: 'Koode Ops',
+      nickname: 'Platform Ops',
       gender: 'FEMALE',
       role: 'ADMIN',
       languages: JSON.stringify(['ml', 'en', 'hi']),

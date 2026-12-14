@@ -56,7 +56,10 @@ declare global {
   }
 }
 
-export default function KoodeHomePage() {
+const DEFAULT_APP_NAME = process.env.NEXT_PUBLIC_APP_NAME || 'Webtooliner';
+
+export default function HomePage() {
+  const [appName, setAppName] = useState(DEFAULT_APP_NAME);
   const [token, setToken] = useState<string | null>(null);
   const [me, setMe] = useState<SelfProfile | null>(null);
   const [tab, setTab] = useState<TabKey>('discover');
@@ -106,12 +109,13 @@ export default function KoodeHomePage() {
   const refreshProfileAndData = useCallback(async (authToken: string) => {
     const [meRes, metaRes, hostsRes, packsRes, walletRes] = await Promise.all([
       apiFetch<{ user: SelfProfile }>('/api/auth/me', {}, authToken),
-      apiFetch<{ languages: LanguageMeta[]; moods: string[]; rates: typeof rates }>('/api/discovery/meta'),
+      apiFetch<{ appName?: string; languages: LanguageMeta[]; moods: string[]; rates: typeof rates }>('/api/discovery/meta'),
       apiFetch<{ hosts: PublicProfile[] }>('/api/discovery/hosts', {}, authToken),
       apiFetch<{ packs: CoinPack[] }>('/api/wallet/packs'),
       apiFetch<WalletSummary>('/api/wallet/summary', {}, authToken),
     ]);
     setMe(meRes.user);
+    if (metaRes.appName) setAppName(metaRes.appName);
     setLanguages(metaRes.languages);
     setMoods(metaRes.moods);
     setRates(metaRes.rates);
@@ -122,16 +126,17 @@ export default function KoodeHomePage() {
 
   // Load saved session
   useEffect(() => {
-    const saved = localStorage.getItem('koode_token');
+    const saved = localStorage.getItem('app_auth_token');
     if (saved) {
       setToken(saved);
       refreshProfileAndData(saved).catch(() => {
-        localStorage.removeItem('koode_token');
+        localStorage.removeItem('app_auth_token');
         setToken(null);
       });
     } else {
-      apiFetch<{ languages: LanguageMeta[]; moods: string[]; rates: typeof rates }>('/api/discovery/meta')
+      apiFetch<{ appName?: string; languages: LanguageMeta[]; moods: string[]; rates: typeof rates }>('/api/discovery/meta')
         .then((m) => {
+          if (m.appName) setAppName(m.appName);
           setLanguages(m.languages);
           setMoods(m.moods);
           setRates(m.rates);
@@ -198,7 +203,7 @@ export default function KoodeHomePage() {
           confirm18Plus,
         }),
       });
-      localStorage.setItem('koode_token', res.token);
+      localStorage.setItem('app_auth_token', res.token);
       setToken(res.token);
       await refreshProfileAndData(res.token);
     } catch (err) {
@@ -212,7 +217,7 @@ export default function KoodeHomePage() {
         method: 'POST',
         body: JSON.stringify({ userId }),
       });
-      localStorage.setItem('koode_token', res.token);
+      localStorage.setItem('app_auth_token', res.token);
       setToken(res.token);
       await refreshProfileAndData(res.token);
     } catch (err) {
@@ -221,7 +226,7 @@ export default function KoodeHomePage() {
   }
 
   function logout() {
-    localStorage.removeItem('koode_token');
+    localStorage.removeItem('app_auth_token');
     setToken(null);
     setMe(null);
     setActiveCall(null);
@@ -303,7 +308,7 @@ export default function KoodeHomePage() {
           key: order.razorpayKeyId,
           amount: order.amountPaise,
           currency: 'INR',
-          name: 'Koode Coins',
+          name: `${appName} Coins`,
           description: `${pack.title} (${order.coinsToCredit} coins)`,
           order_id: order.providerOrderId,
           handler: async (resp: { razorpay_payment_id: string; razorpay_signature: string }) => {
@@ -392,7 +397,7 @@ export default function KoodeHomePage() {
   function playDemoVoiceIntro(hostName: string) {
     if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
       const utter = new SpeechSynthesisUtterance(
-        `Hi, I am ${hostName} on Koode. Looking forward to a fun, respectful chat with you.`
+        `Hi, I am ${hostName} on ${appName}. Looking forward to a fun, respectful chat with you.`
       );
       utter.rate = 0.98;
       window.speechSynthesis.cancel();
@@ -402,7 +407,7 @@ export default function KoodeHomePage() {
   }
 
   async function handleDeleteOwnAccount() {
-    if (!token || !confirm('Permanently delete your Koode account and profile?')) return;
+    if (!token || !confirm(`Permanently delete your ${appName} account and profile?`)) return;
     await apiFetch('/api/auth/account', { method: 'DELETE' }, token);
     logout();
     notify('Your account has been deleted.');
@@ -525,7 +530,7 @@ export default function KoodeHomePage() {
                 type="submit"
                 className="w-full rounded-xl bg-[#ff6b4a] py-3 text-sm font-semibold text-white hover:bg-[#ff5733]"
               >
-                Verify & Enter Koode
+                Verify & Enter {appName}
               </button>
             </form>
           )}
@@ -575,7 +580,9 @@ export default function KoodeHomePage() {
       {/* Top Bar */}
       <header className="sticky top-0 z-30 flex items-center justify-between border-b border-white/10 bg-[#0f0d15]/90 px-4 py-3 backdrop-blur">
         <div className="flex items-center gap-2.5">
-          <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-[#ff6b4a] font-bold text-white">K</div>
+          <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-[#ff6b4a] font-bold text-white">
+            {appName.slice(0, 1).toUpperCase()}
+          </div>
           <div>
             <div className="flex items-center gap-1.5 text-sm font-semibold">
               <span>{me.nickname}</span>

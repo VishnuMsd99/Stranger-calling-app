@@ -82,10 +82,13 @@ interface AdminOverview {
   };
 }
 
+const DEFAULT_APP_NAME = process.env.NEXT_PUBLIC_APP_NAME || 'Webtooliner';
+
 export default function AdminDashboardPage() {
   const [adminToken, setAdminToken] = useState<string | null>(null);
-  const [email, setEmail] = useState('admin@koode.app');
-  const [password, setPassword] = useState('ChangeMeStrongAdminPass!123');
+  const [email, setEmail] = useState('admin@webtooliner.com');
+  const [password, setPassword] = useState('');
+  const [appName, setAppName] = useState(DEFAULT_APP_NAME);
   const [data, setData] = useState<AdminOverview | null>(null);
   const [statusMsg, setStatusMsg] = useState<string | null>(null);
 
@@ -95,7 +98,11 @@ export default function AdminDashboardPage() {
   const [vibeSec, setVibeSec] = useState('15');
 
   const loadOverview = useCallback(async (tok: string) => {
-    const res = await apiFetch<AdminOverview>('/api/admin/overview', {}, tok);
+    const [res, meta] = await Promise.all([
+      apiFetch<AdminOverview>('/api/admin/overview', {}, tok),
+      apiFetch<{ appName?: string }>('/api/discovery/meta').catch(() => ({ appName: DEFAULT_APP_NAME })),
+    ]);
+    if (meta.appName) setAppName(meta.appName);
     setData(res);
     setAudioRate(String(res.settings.audioCoinsPerMin));
     setVideoRate(String(res.settings.videoCoinsPerMin));
@@ -104,14 +111,19 @@ export default function AdminDashboardPage() {
   }, []);
 
   useEffect(() => {
-    const saved = localStorage.getItem('koode_admin_token');
+    const saved = localStorage.getItem('app_admin_token');
     if (saved) {
       setAdminToken(saved);
       loadOverview(saved).catch(() => {
-        localStorage.removeItem('koode_admin_token');
+        localStorage.removeItem('app_admin_token');
         setAdminToken(null);
       });
     }
+    apiFetch<{ appName?: string }>('/api/discovery/meta')
+      .then((m) => {
+        if (m.appName) setAppName(m.appName);
+      })
+      .catch(() => undefined);
   }, [loadOverview]);
 
   async function handleLogin(e: React.FormEvent) {
@@ -121,7 +133,7 @@ export default function AdminDashboardPage() {
         method: 'POST',
         body: JSON.stringify({ email, password }),
       });
-      localStorage.setItem('koode_admin_token', res.token);
+      localStorage.setItem('app_admin_token', res.token);
       setAdminToken(res.token);
       await loadOverview(res.token);
     } catch (err) {
@@ -146,7 +158,7 @@ export default function AdminDashboardPage() {
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = 'koode-finance-ledger.csv';
+    a.download = 'finance-ledger.csv';
     a.click();
     URL.revokeObjectURL(url);
   }
@@ -157,7 +169,7 @@ export default function AdminDashboardPage() {
         <div className="rounded-2xl border border-white/10 bg-[#181b22] p-8">
           <div className="flex items-center gap-2 text-[#2dd4bf]">
             <ShieldCheck className="h-5 w-5" />
-            <h1 className="text-xl font-bold text-white">Koode Operations Desk</h1>
+            <h1 className="text-xl font-bold text-white">{appName} Operations Desk</h1>
           </div>
           <p className="mt-2 text-xs text-[#a8a1ba]">
             Monitor active calls, approve female host KYC, process payouts, and enforce 24h UGC safety.
@@ -173,6 +185,7 @@ export default function AdminDashboardPage() {
             <input
               type="password"
               required
+              placeholder="Admin password"
               value={password}
               onChange={(e) => setPassword(e.target.value)}
               className="w-full rounded-xl bg-[#0f1116] px-4 py-2.5 text-sm ring-1 ring-white/15"
@@ -196,7 +209,7 @@ export default function AdminDashboardPage() {
         {/* Header */}
         <header className="flex flex-wrap items-center justify-between gap-4 border-b border-white/10 pb-4">
           <div>
-            <h1 className="text-xl font-bold">Koode Admin Control Desk</h1>
+            <h1 className="text-xl font-bold">{appName} Admin Control Desk</h1>
             <p className="text-xs text-[#a8a1ba]">Live moderation, host KYC, coin pricing & GST/TDS ledger</p>
           </div>
           <div className="flex items-center gap-2">

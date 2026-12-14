@@ -1,5 +1,6 @@
 import { Router } from 'express';
 import { z } from 'zod';
+import { config } from '../config';
 import { db } from '../db/adapter';
 import { AuthenticatedRequest, requireUser } from '../middleware/auth';
 import { getPlatformSettings } from '../services/settings';
@@ -21,6 +22,7 @@ export const MOOD_TAGS = ['Chill Talk', 'Late Night Talk', 'Movies & Music', 'Ad
 discoveryRouter.get('/meta', async (_req, res) => {
   const settings = await getPlatformSettings();
   res.json({
+    appName: config.appName,
     languages: SUPPORTED_LANGUAGES,
     moods: MOOD_TAGS,
     rates: {

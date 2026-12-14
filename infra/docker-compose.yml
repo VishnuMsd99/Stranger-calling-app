@@ -3,14 +3,14 @@ services:
     image: postgres:16-alpine
     restart: unless-stopped
     environment:
-      POSTGRES_DB: koode
-      POSTGRES_USER: koode
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-koode_secret_change_me}
+      POSTGRES_DB: strangercall
+      POSTGRES_USER: strangercall
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-strangercall_secret_change_me}
     volumes:
       - pg_data:/var/lib/postgresql/data
       - ../apps/api/src/db/schema.sql:/docker-entrypoint-initdb.d/001_schema.sql:ro
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U koode"]
+      test: ["CMD-SHELL", "pg_isready -U strangercall"]
       interval: 10s
       timeout: 5s
       retries: 5
@@ -43,7 +43,7 @@ services:
       NODE_ENV: production
       PORT: 4000
       SERVE_WEB: "false"
-      DATABASE_URL: postgresql://koode:${POSTGRES_PASSWORD:-koode_secret_change_me}@postgres:5432/koode
+      DATABASE_URL: postgresql://strangercall:${POSTGRES_PASSWORD:-strangercall_secret_change_me}@postgres:5432/strangercall
       REDIS_URL: redis://redis:6379
     ports:
       - "127.0.0.1:4000:4000"

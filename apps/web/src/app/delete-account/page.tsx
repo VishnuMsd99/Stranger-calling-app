@@ -5,6 +5,8 @@ import Link from 'next/link';
 import { CheckCircle2, Trash2 } from 'lucide-react';
 import { apiFetch } from '@/lib/api';
 
+const DEFAULT_APP_NAME = process.env.NEXT_PUBLIC_APP_NAME || 'Webtooliner';
+
 export default function DeleteAccountPublicPage() {
   const [phoneOrHandle, setPhoneOrHandle] = useState('');
   const [reason, setReason] = useState('');
@@ -30,11 +32,11 @@ export default function DeleteAccountPublicPage() {
       <div className="rounded-3xl border border-white/10 bg-[#191624] p-8">
         <div className="flex items-center gap-3 text-[#ff6b4a]">
           <Trash2 className="h-6 w-6" />
-          <h1 className="text-2xl font-bold text-white">Koode Account & Data Deletion</h1>
+          <h1 className="text-2xl font-bold text-white">{DEFAULT_APP_NAME} Account & Data Deletion</h1>
         </div>
         <p className="mt-3 text-sm leading-relaxed text-[#a8a1ba]">
-          In accordance with Google Play Data Safety guidelines, you can delete your account directly inside the Koode
-          mobile app under Profile Settings, or submit a deletion request below without reinstalling the app.
+          In accordance with Google Play Data Safety guidelines, you can delete your account directly inside the{' '}
+          {DEFAULT_APP_NAME} mobile app under Profile Settings, or submit a deletion request below without reinstalling the app.
         </p>
 
         {submitted ? (
@@ -81,7 +83,7 @@ export default function DeleteAccountPublicPage() {
           <p>Data deleted: Profile, nickname, bio, voice intro, call metadata, and online presence.</p>
           <p className="mt-1">Retained only as required by Indian tax law: GST/TDS payment invoice logs.</p>
           <Link href="/" className="mt-4 inline-block text-[#ff6b4a] hover:underline">
-            Back to Koode App
+            Back to {DEFAULT_APP_NAME} App
           </Link>
         </div>
       </div>

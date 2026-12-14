@@ -15,8 +15,10 @@ const malayalam = Noto_Sans_Malayalam({
   weight: ['400', '500', '600', '700'],
 });
 
+const APP_NAME = process.env.NEXT_PUBLIC_APP_NAME || 'Webtooliner';
+
 export const metadata: Metadata = {
-  title: 'Koode — Anonymous Voice & Video Friend Discovery',
+  title: `${APP_NAME} — Anonymous Voice & Video Friend Discovery`,
   description:
     'Connect safely with strangers across Malayalam and Indian languages via anonymous audio, Blur-to-Reveal video, and real-time chat.',
 };

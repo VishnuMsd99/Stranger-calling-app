@@ -41,7 +41,7 @@ async function createCallRecord(params: {
   language: string;
 }) {
   const callId = crypto.randomUUID();
-  const roomName = `koode_${callId.slice(0, 12)}`;
+  const roomName = `room_${callId.slice(0, 12)}`;
   const now = new Date().toISOString();
 
   await db.withTransaction(async (tx) => {

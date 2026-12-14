@@ -1,4 +1,4 @@
-# Koode VPS Deployment Guide (Ubuntu 22.04 / 24.04)
+# VPS Deployment Guide (Ubuntu 22.04 / 24.04)
 
 ## 1. Recommended Minimum VPS Specs
 - **Testing / Soft Launch:** 2 vCPU, 4 GB RAM, 40 GB SSD, 1 Gbps Port
