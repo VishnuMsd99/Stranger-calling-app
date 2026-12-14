@@ -1,0 +1,244 @@
+import crypto from 'node:crypto';
+import { config } from '../config';
+import { AppDatabase, db } from '../db/adapter';
+import { getPlatformSettings } from './settings';
+
+export interface CoinPackRow {
+  id: string;
+  title: string;
+  coins: number;
+  bonus_coins: number;
+  price_inr_paise: number;
+  play_sku: string;
+  is_active: number;
+}
+
+export interface PaymentOrderRow {
+  id: string;
+  user_id: string;
+  pack_id: string;
+  provider: 'RAZORPAY' | 'GOOGLE_PLAY' | 'DEV_TEST';
+  provider_order_id: string;
+  provider_payment_id: string | null;
+  amount_inr_paise: number;
+  gst_inr_paise: number;
+  coins_credited: number;
+  status: 'CREATED' | 'PAID' | 'FAILED';
+  reported_to_google_at: string | null;
+  created_at: string;
+}
+
+export function isRazorpayConfigured(): boolean {
+  return Boolean(config.razorpayKeyId && config.razorpayKeySecret);
+}
+
+export function verifyRazorpayPaymentSignature(orderId: string, paymentId: string, signature: string): boolean {
+  if (!config.razorpayKeySecret) return false;
+  const expected = crypto
+    .createHmac('sha256', config.razorpayKeySecret)
+    .update(`${orderId}|${paymentId}`)
+    .digest('hex');
+  return crypto.timingSafeEqual(Buffer.from(expected), Buffer.from(signature));
+}
+
+export async function createWebCoinOrder(
+  userId: string,
+  packId: string,
+  database: AppDatabase = db
+): Promise<{
+  orderId: string;
+  provider: 'RAZORPAY' | 'DEV_TEST';
+  providerOrderId: string;
+  amountPaise: number;
+  gstPaise: number;
+  currency: 'INR';
+  razorpayKeyId: string | null;
+  coinsToCredit: number;
+}> {
+  const pack = await database.queryOne<CoinPackRow>('SELECT * FROM coin_packs WHERE id = $1 AND is_active = 1', [
+    packId,
+  ]);
+  if (!pack) throw new Error('Coin pack not found or inactive');
+
+  const settings = await getPlatformSettings(database);
+  // Extract GST component (18% inclusive in pack MRP)
+  const gstPaise = Math.round((pack.price_inr_paise * settings.gstPercent) / (100 + settings.gstPercent));
+  const coinsToCredit = pack.coins + pack.bonus_coins;
+  const orderId = crypto.randomUUID();
+  const now = new Date().toISOString();
+
+  let provider: 'RAZORPAY' | 'DEV_TEST' = 'DEV_TEST';
+  let providerOrderId = `order_dev_${crypto.randomBytes(6).toString('hex')}`;
+
+  if (isRazorpayConfigured()) {
+    const auth = Buffer.from(`${config.razorpayKeyId}:${config.razorpayKeySecret}`).toString('base64');
+    const resp = await fetch('https://api.razorpay.com/v1/orders', {
+      method: 'POST',
+      headers: {
+        Authorization: `Basic ${auth}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({
+        amount: pack.price_inr_paise,
+        currency: 'INR',
+        receipt: orderId,
+        notes: { userId, packId: pack.id, coins: String(coinsToCredit) },
+      }),
+    });
+    if (!resp.ok) {
+      const errText = await resp.text();
+      throw new Error(`Razorpay order creation failed: ${errText}`);
+    }
+    const rzpOrder = (await resp.json()) as { id: string };
+    provider = 'RAZORPAY';
+    providerOrderId = rzpOrder.id;
+  }
+
+  await database.execute(
+    `INSERT INTO payment_orders (
+      id, user_id, pack_id, provider, provider_order_id, amount_inr_paise, gst_inr_paise, coins_credited, status, created_at
+    ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, 'CREATED', $9)`,
+    [orderId, userId, pack.id, provider, providerOrderId, pack.price_inr_paise, gstPaise, coinsToCredit, now]
+  );
+
+  return {
+    orderId,
+    provider,
+    providerOrderId,
+    amountPaise: pack.price_inr_paise,
+    gstPaise,
+    currency: 'INR',
+    razorpayKeyId: isRazorpayConfigured() ? config.razorpayKeyId : null,
+    coinsToCredit,
+  };
+}
+
+export async function confirmCoinOrder(
+  params: {
+    userId: string;
+    orderId: string;
+    providerOrderId: string;
+    providerPaymentId: string;
+    signature?: string;
+  },
+  database: AppDatabase = db
+): Promise<{ coinBalance: number; coinsAdded: number; alreadyPaid: boolean }> {
+  const now = new Date().toISOString();
+
+  return database.withTransaction(async (tx) => {
+    const order = await tx.queryOne<PaymentOrderRow>('SELECT * FROM payment_orders WHERE id = $1', [params.orderId]);
+    if (!order || order.user_id !== params.userId) {
+      throw new Error('Payment order not found');
+    }
+    if (order.status === 'PAID') {
+      const user = await tx.queryOne<{ coin_balance: number }>('SELECT coin_balance FROM users WHERE id = $1', [
+        params.userId,
+      ]);
+      return { coinBalance: Number(user?.coin_balance ?? 0), coinsAdded: 0, alreadyPaid: true };
+    }
+
+    if (order.provider === 'RAZORPAY') {
+      if (!params.signature || !verifyRazorpayPaymentSignature(order.provider_order_id, params.providerPaymentId, params.signature)) {
+        throw new Error('Invalid Razorpay payment signature');
+      }
+    }
+
+    await tx.execute(
+      `UPDATE payment_orders SET status = 'PAID', provider_payment_id = $1 WHERE id = $2`,
+      [params.providerPaymentId, order.id]
+    );
+
+    await tx.execute('UPDATE users SET coin_balance = coin_balance + $1 WHERE id = $2', [
+      order.coins_credited,
+      params.userId,
+    ]);
+
+    await tx.execute(
+      `INSERT INTO wallet_transactions (id, user_id, ledger_type, tx_type, amount, reference_id, description, created_at)
+       VALUES ($1, $2, 'COIN', 'PURCHASE', $3, $4, $5, $6)`,
+      [
+        crypto.randomUUID(),
+        params.userId,
+        order.coins_credited,
+        order.id,
+        `Coin recharge via ${order.provider}`,
+        now,
+      ]
+    );
+
+    const updated = await tx.queryOne<{ coin_balance: number }>('SELECT coin_balance FROM users WHERE id = $1', [
+      params.userId,
+    ]);
+    return { coinBalance: Number(updated?.coin_balance ?? 0), coinsAdded: order.coins_credited, alreadyPaid: false };
+  });
+}
+
+/**
+ * Records a verified Google Play Billing (or India Alternative Billing) purchase from the Flutter Android app.
+ * Note: In production, call Google Play Developer API `purchases.products.get` with your service account
+ * before crediting coins.
+ */
+export async function recordGooglePlayPurchase(
+  params: {
+    userId: string;
+    packId: string;
+    purchaseToken: string;
+    isAlternativeBilling?: boolean;
+  },
+  database: AppDatabase = db
+): Promise<{ coinBalance: number; coinsAdded: number }> {
+  const pack = await database.queryOne<CoinPackRow>('SELECT * FROM coin_packs WHERE id = $1 AND is_active = 1', [
+    params.packId,
+  ]);
+  if (!pack) throw new Error('Coin pack not found');
+
+  const settings = await getPlatformSettings(database);
+  const gstPaise = Math.round((pack.price_inr_paise * settings.gstPercent) / (100 + settings.gstPercent));
+  const coinsToCredit = pack.coins + pack.bonus_coins;
+  const now = new Date().toISOString();
+
+  return database.withTransaction(async (tx) => {
+    const duplicate = await tx.queryOne<{ id: string }>(
+      "SELECT id FROM payment_orders WHERE provider = 'GOOGLE_PLAY' AND provider_payment_id = $1",
+      [params.purchaseToken]
+    );
+    if (duplicate) {
+      const user = await tx.queryOne<{ coin_balance: number }>('SELECT coin_balance FROM users WHERE id = $1', [
+        params.userId,
+      ]);
+      return { coinBalance: Number(user?.coin_balance ?? 0), coinsAdded: 0 };
+    }
+
+    const orderId = crypto.randomUUID();
+    await tx.execute(
+      `INSERT INTO payment_orders (
+        id, user_id, pack_id, provider, provider_order_id, provider_payment_id,
+        amount_inr_paise, gst_inr_paise, coins_credited, status, reported_to_google_at, created_at
+      ) VALUES ($1, $2, $3, 'GOOGLE_PLAY', $4, $5, $6, $7, $8, 'PAID', $9, $10)`,
+      [
+        orderId,
+        params.userId,
+        pack.id,
+        pack.play_sku,
+        params.purchaseToken,
+        pack.price_inr_paise,
+        gstPaise,
+        coinsToCredit,
+        params.isAlternativeBilling ? now : null,
+        now,
+      ]
+    );
+
+    await tx.execute('UPDATE users SET coin_balance = coin_balance + $1 WHERE id = $2', [coinsToCredit, params.userId]);
+    await tx.execute(
+      `INSERT INTO wallet_transactions (id, user_id, ledger_type, tx_type, amount, reference_id, description, created_at)
+       VALUES ($1, $2, 'COIN', 'PURCHASE', $3, $4, 'Coin purchase via Google Play Billing', $5)`,
+      [crypto.randomUUID(), params.userId, coinsToCredit, orderId, now]
+    );
+
+    const updated = await tx.queryOne<{ coin_balance: number }>('SELECT coin_balance FROM users WHERE id = $1', [
+      params.userId,
+    ]);
+    return { coinBalance: Number(updated?.coin_balance ?? 0), coinsAdded: coinsToCredit };
+  });
+}

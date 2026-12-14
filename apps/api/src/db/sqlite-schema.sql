@@ -1,0 +1,176 @@
+PRAGMA foreign_keys = ON;
+
+CREATE TABLE IF NOT EXISTS users (
+  id TEXT PRIMARY KEY,
+  phone TEXT UNIQUE NOT NULL,
+  public_handle TEXT UNIQUE NOT NULL,
+  nickname TEXT NOT NULL,
+  gender TEXT NOT NULL CHECK (gender IN ('MALE', 'FEMALE')),
+  role TEXT NOT NULL DEFAULT 'CALLER' CHECK (role IN ('CALLER', 'HOST', 'ADMIN')),
+  languages TEXT NOT NULL DEFAULT '["ml","en"]',
+  moods TEXT NOT NULL DEFAULT '["Chill Talk"]',
+  avatar_id TEXT NOT NULL DEFAULT 'avatar-1',
+  bio TEXT NOT NULL DEFAULT '',
+  voice_intro_url TEXT,
+  is_verified_host INTEGER NOT NULL DEFAULT 0,
+  kyc_status TEXT NOT NULL DEFAULT 'NONE' CHECK (kyc_status IN ('NONE', 'PENDING', 'APPROVED', 'REJECTED')),
+  coin_balance INTEGER NOT NULL DEFAULT 0,
+  host_earnings_paise INTEGER NOT NULL DEFAULT 0,
+  trust_score INTEGER NOT NULL DEFAULT 100,
+  is_online INTEGER NOT NULL DEFAULT 0,
+  is_busy INTEGER NOT NULL DEFAULT 0,
+  is_banned INTEGER NOT NULL DEFAULT 0,
+  terms_accepted_at TEXT,
+  is_18_plus_confirmed INTEGER NOT NULL DEFAULT 0,
+  deleted_at TEXT,
+  created_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS otp_codes (
+  phone TEXT PRIMARY KEY,
+  code_hash TEXT NOT NULL,
+  expires_at TEXT NOT NULL,
+  attempts INTEGER NOT NULL DEFAULT 0,
+  created_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS host_verifications (
+  id TEXT PRIMARY KEY,
+  user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  selfie_media_url TEXT NOT NULL,
+  voice_sample_url TEXT NOT NULL,
+  pan_number TEXT,
+  upi_id TEXT NOT NULL,
+  status TEXT NOT NULL DEFAULT 'PENDING' CHECK (status IN ('PENDING', 'APPROVED', 'REJECTED')),
+  reviewer_notes TEXT,
+  reviewed_at TEXT,
+  created_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS user_blocks (
+  blocker_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  blocked_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  created_at TEXT NOT NULL,
+  PRIMARY KEY (blocker_id, blocked_id)
+);
+
+CREATE TABLE IF NOT EXISTS coin_packs (
+  id TEXT PRIMARY KEY,
+  title TEXT NOT NULL,
+  coins INTEGER NOT NULL,
+  bonus_coins INTEGER NOT NULL DEFAULT 0,
+  price_inr_paise INTEGER NOT NULL,
+  play_sku TEXT NOT NULL,
+  is_active INTEGER NOT NULL DEFAULT 1
+);
+
+CREATE TABLE IF NOT EXISTS payment_orders (
+  id TEXT PRIMARY KEY,
+  user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  pack_id TEXT NOT NULL REFERENCES coin_packs(id),
+  provider TEXT NOT NULL CHECK (provider IN ('RAZORPAY', 'GOOGLE_PLAY', 'DEV_TEST')),
+  provider_order_id TEXT NOT NULL,
+  provider_payment_id TEXT,
+  amount_inr_paise INTEGER NOT NULL,
+  gst_inr_paise INTEGER NOT NULL,
+  coins_credited INTEGER NOT NULL,
+  status TEXT NOT NULL DEFAULT 'CREATED' CHECK (status IN ('CREATED', 'PAID', 'FAILED')),
+  reported_to_google_at TEXT,
+  created_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS wallet_transactions (
+  id TEXT PRIMARY KEY,
+  user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  ledger_type TEXT NOT NULL CHECK (ledger_type IN ('COIN', 'HOST_EARNING')),
+  tx_type TEXT NOT NULL,
+  amount INTEGER NOT NULL,
+  reference_id TEXT,
+  description TEXT NOT NULL,
+  created_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS payout_requests (
+  id TEXT PRIMARY KEY,
+  host_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  gross_paise INTEGER NOT NULL,
+  tds_paise INTEGER NOT NULL,
+  net_paise INTEGER NOT NULL,
+  pan_provided INTEGER NOT NULL DEFAULT 0,
+  upi_id TEXT NOT NULL,
+  status TEXT NOT NULL DEFAULT 'PENDING' CHECK (status IN ('PENDING', 'PAID', 'REJECTED')),
+  provider_payout_id TEXT,
+  created_at TEXT NOT NULL,
+  processed_at TEXT
+);
+
+CREATE TABLE IF NOT EXISTS calls (
+  id TEXT PRIMARY KEY,
+  caller_id TEXT NOT NULL REFERENCES users(id),
+  callee_id TEXT NOT NULL REFERENCES users(id),
+  call_type TEXT NOT NULL CHECK (call_type IN ('AUDIO', 'VIDEO')),
+  match_mode TEXT NOT NULL CHECK (match_mode IN ('ROULETTE', 'DIRECT')),
+  language TEXT NOT NULL,
+  room_name TEXT NOT NULL,
+  status TEXT NOT NULL DEFAULT 'RINGING' CHECK (status IN ('RINGING', 'ACTIVE', 'ENDED', 'KILLED')),
+  started_at TEXT NOT NULL,
+  billing_started_at TEXT,
+  ended_at TEXT,
+  duration_seconds INTEGER NOT NULL DEFAULT 0,
+  billable_seconds INTEGER NOT NULL DEFAULT 0,
+  dark_screen_paused_seconds INTEGER NOT NULL DEFAULT 0,
+  coins_charged INTEGER NOT NULL DEFAULT 0,
+  host_earned_paise INTEGER NOT NULL DEFAULT 0,
+  caller_reveal_consent INTEGER NOT NULL DEFAULT 0,
+  callee_reveal_consent INTEGER NOT NULL DEFAULT 0,
+  end_reason TEXT
+);
+
+CREATE TABLE IF NOT EXISTS chat_messages (
+  id TEXT PRIMARY KEY,
+  call_id TEXT,
+  sender_id TEXT NOT NULL REFERENCES users(id),
+  receiver_id TEXT NOT NULL REFERENCES users(id),
+  message_type TEXT NOT NULL DEFAULT 'TEXT' CHECK (message_type IN ('TEXT', 'GIFT', 'ICEBREAKER')),
+  content TEXT NOT NULL,
+  gift_coins INTEGER NOT NULL DEFAULT 0,
+  created_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS reports (
+  id TEXT PRIMARY KEY,
+  reporter_id TEXT NOT NULL REFERENCES users(id),
+  reported_user_id TEXT NOT NULL REFERENCES users(id),
+  call_id TEXT,
+  reason TEXT NOT NULL,
+  details TEXT NOT NULL DEFAULT '',
+  status TEXT NOT NULL DEFAULT 'OPEN' CHECK (status IN ('OPEN', 'ACTIONED', 'DISMISSED')),
+  admin_action TEXT,
+  created_at TEXT NOT NULL,
+  resolved_at TEXT
+);
+
+CREATE TABLE IF NOT EXISTS appeals (
+  id TEXT PRIMARY KEY,
+  user_id TEXT NOT NULL REFERENCES users(id),
+  report_id TEXT,
+  message TEXT NOT NULL,
+  status TEXT NOT NULL DEFAULT 'OPEN' CHECK (status IN ('OPEN', 'APPROVED', 'REJECTED')),
+  admin_response TEXT,
+  created_at TEXT NOT NULL,
+  resolved_at TEXT
+);
+
+CREATE TABLE IF NOT EXISTS deletion_requests (
+  id TEXT PRIMARY KEY,
+  phone_or_handle TEXT NOT NULL,
+  reason TEXT NOT NULL DEFAULT '',
+  status TEXT NOT NULL DEFAULT 'RECEIVED',
+  created_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS app_settings (
+  key TEXT PRIMARY KEY,
+  value TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+);

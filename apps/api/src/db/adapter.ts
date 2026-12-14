@@ -1,0 +1,160 @@
+import fs from 'node:fs';
+import path from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
+import { Pool, PoolClient } from 'pg';
+import { config } from '../config';
+
+export interface DbRunner {
+  query<T = Record<string, unknown>>(sql: string, params?: unknown[]): Promise<T[]>;
+  queryOne<T = Record<string, unknown>>(sql: string, params?: unknown[]): Promise<T | null>;
+  execute(sql: string, params?: unknown[]): Promise<{ changes: number }>;
+}
+
+/**
+ * Converts PostgreSQL-style positional placeholders ($1, $2, ...) into SQLite `?`
+ * placeholders while duplicating bound parameters if an index appears more than once.
+ */
+function convertPgToSqlite(sql: string, params: unknown[] = []): { sql: string; params: unknown[] } {
+  const mappedParams: unknown[] = [];
+  const convertedSql = sql.replace(/\$(\d+)/g, (_match, idxStr: string) => {
+    const idx = Number(idxStr) - 1;
+    if (idx < 0 || idx >= params.length) {
+      throw new Error(`Missing SQL parameter $${idxStr}`);
+    }
+    mappedParams.push(params[idx]);
+    return '?';
+  });
+  return { sql: convertedSql, params: mappedParams };
+}
+
+class SqliteRunner implements DbRunner {
+  constructor(private readonly db: DatabaseSync) {}
+
+  async query<T = Record<string, unknown>>(sql: string, params: unknown[] = []): Promise<T[]> {
+    const converted = convertPgToSqlite(sql, params);
+    const stmt = this.db.prepare(converted.sql);
+    return stmt.all(...(converted.params as (string | number | null | Uint8Array)[])) as T[];
+  }
+
+  async queryOne<T = Record<string, unknown>>(sql: string, params: unknown[] = []): Promise<T | null> {
+    const rows = await this.query<T>(sql, params);
+    return rows[0] ?? null;
+  }
+
+  async execute(sql: string, params: unknown[] = []): Promise<{ changes: number }> {
+    const converted = convertPgToSqlite(sql, params);
+    const stmt = this.db.prepare(converted.sql);
+    const result = stmt.run(...(converted.params as (string | number | null | Uint8Array)[]));
+    return { changes: Number(result.changes ?? 0) };
+  }
+}
+
+class PostgresRunner implements DbRunner {
+  constructor(private readonly client: Pool | PoolClient) {}
+
+  async query<T = Record<string, unknown>>(sql: string, params: unknown[] = []): Promise<T[]> {
+    const res = await this.client.query(sql, params);
+    return res.rows as T[];
+  }
+
+  async queryOne<T = Record<string, unknown>>(sql: string, params: unknown[] = []): Promise<T | null> {
+    const rows = await this.query<T>(sql, params);
+    return rows[0] ?? null;
+  }
+
+  async execute(sql: string, params: unknown[] = []): Promise<{ changes: number }> {
+    const res = await this.client.query(sql, params);
+    return { changes: res.rowCount ?? 0 };
+  }
+}
+
+export class AppDatabase implements DbRunner {
+  private pgPool: Pool | null = null;
+  private sqliteDb: DatabaseSync | null = null;
+  private runner!: DbRunner;
+  public readonly engine: 'postgres' | 'sqlite';
+
+  constructor(private readonly customSqlitePath?: string) {
+    this.engine = config.databaseUrl ? 'postgres' : 'sqlite';
+  }
+
+  private readSchemaFile(filename: string): string {
+    const localPath = path.join(__dirname, filename);
+    if (fs.existsSync(localPath)) {
+      return fs.readFileSync(localPath, 'utf8');
+    }
+    return fs.readFileSync(path.resolve(__dirname, '../../src/db', filename), 'utf8');
+  }
+
+  async init(): Promise<void> {
+    if (this.engine === 'postgres') {
+      this.pgPool = new Pool({ connectionString: config.databaseUrl });
+      const schemaSql = this.readSchemaFile('schema.sql');
+      await this.pgPool.query(schemaSql);
+      this.runner = new PostgresRunner(this.pgPool);
+      return;
+    }
+
+    const dbPath = this.customSqlitePath ?? config.sqlitePath;
+    if (dbPath !== ':memory:') {
+      fs.mkdirSync(path.dirname(dbPath), { recursive: true });
+    }
+    this.sqliteDb = new DatabaseSync(dbPath);
+    const schemaSql = this.readSchemaFile('sqlite-schema.sql');
+    this.sqliteDb.exec(schemaSql);
+    this.runner = new SqliteRunner(this.sqliteDb);
+  }
+
+  query<T = Record<string, unknown>>(sql: string, params: unknown[] = []): Promise<T[]> {
+    return this.runner.query<T>(sql, params);
+  }
+
+  queryOne<T = Record<string, unknown>>(sql: string, params: unknown[] = []): Promise<T | null> {
+    return this.runner.queryOne<T>(sql, params);
+  }
+
+  execute(sql: string, params: unknown[] = []): Promise<{ changes: number }> {
+    return this.runner.execute(sql, params);
+  }
+
+  async withTransaction<T>(fn: (tx: DbRunner) => Promise<T>): Promise<T> {
+    if (this.pgPool) {
+      const client = await this.pgPool.connect();
+      try {
+        await client.query('BEGIN');
+        const result = await fn(new PostgresRunner(client));
+        await client.query('COMMIT');
+        return result;
+      } catch (err) {
+        await client.query('ROLLBACK');
+        throw err;
+      } finally {
+        client.release();
+      }
+    }
+
+    if (!this.sqliteDb) {
+      throw new Error('Database not initialized');
+    }
+    this.sqliteDb.exec('BEGIN IMMEDIATE');
+    try {
+      const result = await fn(new SqliteRunner(this.sqliteDb));
+      this.sqliteDb.exec('COMMIT');
+      return result;
+    } catch (err) {
+      this.sqliteDb.exec('ROLLBACK');
+      throw err;
+    }
+  }
+
+  async close(): Promise<void> {
+    if (this.pgPool) {
+      await this.pgPool.end();
+    }
+    if (this.sqliteDb) {
+      this.sqliteDb.close();
+    }
+  }
+}
+
+export const db = new AppDatabase();

@@ -1,0 +1,72 @@
+import { Router } from 'express';
+import { z } from 'zod';
+import { db } from '../db/adapter';
+import { AuthenticatedRequest, requireUser } from '../middleware/auth';
+import { getPlatformSettings } from '../services/settings';
+import { safeJsonParseArray, toPublicProfile, UserRow } from '../types';
+
+export const discoveryRouter = Router();
+
+export const SUPPORTED_LANGUAGES = [
+  { code: 'ml', label: 'Malayalam', native: 'മലയാളം' },
+  { code: 'ta', label: 'Tamil', native: 'தமிழ்' },
+  { code: 'hi', label: 'Hindi', native: 'हिन्दी' },
+  { code: 'kn', label: 'Kannada', native: 'ಕನ್ನಡ' },
+  { code: 'te', label: 'Telugu', native: 'తెలుగు' },
+  { code: 'en', label: 'English', native: 'English' },
+];
+
+export const MOOD_TAGS = ['Chill Talk', 'Late Night Talk', 'Movies & Music', 'Advice', 'Rapid Trivia', 'Language Practice'];
+
+discoveryRouter.get('/meta', async (_req, res) => {
+  const settings = await getPlatformSettings();
+  res.json({
+    languages: SUPPORTED_LANGUAGES,
+    moods: MOOD_TAGS,
+    rates: {
+      audioCoinsPerMin: settings.audioCoinsPerMin,
+      videoCoinsPerMin: settings.videoCoinsPerMin,
+      genderFilterCoins: settings.genderFilterCoins,
+      freeVibeCheckSeconds: settings.freeVibeCheckSeconds,
+    },
+  });
+});
+
+discoveryRouter.get('/hosts', requireUser, async (req: AuthenticatedRequest, res) => {
+  const language = typeof req.query.language === 'string' ? req.query.language : '';
+  const me = req.user!;
+
+  const blockedRows = await db.query<{ blocked_id: string }>(
+    'SELECT blocked_id FROM user_blocks WHERE blocker_id = $1',
+    [me.id]
+  );
+  const blockedSet = new Set(blockedRows.map((r) => r.blocked_id));
+
+  const hosts = await db.query<UserRow>(
+    `SELECT * FROM users
+     WHERE gender = 'FEMALE'
+       AND is_verified_host = 1
+       AND is_banned = 0
+       AND deleted_at IS NULL
+       AND id != $1
+     ORDER BY is_online DESC, is_busy ASC, trust_score DESC`,
+    [me.id]
+  );
+
+  const filtered = hosts
+    .filter((h) => !blockedSet.has(h.id))
+    .filter((h) => !language || safeJsonParseArray(h.languages).includes(language))
+    .map(toPublicProfile);
+
+  res.json({ hosts: filtered });
+});
+
+discoveryRouter.post('/presence', requireUser, async (req: AuthenticatedRequest, res) => {
+  try {
+    const body = z.object({ isOnline: z.boolean() }).parse(req.body);
+    await db.execute('UPDATE users SET is_online = $1 WHERE id = $2', [body.isOnline ? 1 : 0, req.user!.id]);
+    res.json({ isOnline: body.isOnline });
+  } catch (err) {
+    res.status(400).json({ error: err instanceof Error ? err.message : 'Failed to update presence' });
+  }
+});

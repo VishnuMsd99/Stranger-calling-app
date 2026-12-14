@@ -1,0 +1,181 @@
+import crypto from 'node:crypto';
+import { AppDatabase } from './adapter';
+
+export const DEFAULT_SETTINGS: Record<string, string> = {
+  audio_coins_per_min: '10',
+  video_coins_per_min: '40',
+  gender_filter_coins: '5',
+  free_vibe_check_seconds: '15',
+  trial_bonus_coins: '30',
+  host_share_percent: '45',
+  coin_to_paise_rate: '100', // 1 coin ≈ ₹1.00 gross basis before platform split
+  min_payout_paise: '50000', // ₹500
+  gst_percent: '18',
+};
+
+export async function seedDatabase(database: AppDatabase): Promise<void> {
+  const now = new Date().toISOString();
+
+  for (const [key, value] of Object.entries(DEFAULT_SETTINGS)) {
+    await database.execute(
+      `INSERT INTO app_settings (key, value, updated_at)
+       VALUES ($1, $2, $3)
+       ON CONFLICT (key) DO NOTHING`,
+      [key, value, now]
+    );
+  }
+
+  const packs = [
+    { id: 'pack-starter', title: 'Starter Pack', coins: 50, bonus_coins: 10, price_inr_paise: 4900, play_sku: 'koode_coins_50' },
+    { id: 'pack-popular', title: 'Late Night Pack', coins: 120, bonus_coins: 30, price_inr_paise: 9900, play_sku: 'koode_coins_120' },
+    { id: 'pack-value', title: 'Super Talker', coins: 300, bonus_coins: 80, price_inr_paise: 24900, play_sku: 'koode_coins_300' },
+    { id: 'pack-vip', title: 'Royal Club', coins: 700, bonus_coins: 250, price_inr_paise: 49900, play_sku: 'koode_coins_700' },
+  ];
+
+  for (const pack of packs) {
+    await database.execute(
+      `INSERT INTO coin_packs (id, title, coins, bonus_coins, price_inr_paise, play_sku, is_active)
+       VALUES ($1, $2, $3, $4, $5, $6, 1)
+       ON CONFLICT (id) DO NOTHING`,
+      [pack.id, pack.title, pack.coins, pack.bonus_coins, pack.price_inr_paise, pack.play_sku]
+    );
+  }
+
+  const existingUsers = await database.queryOne<{ count: number | string }>('SELECT COUNT(*) as count FROM users');
+  if (Number(existingUsers?.count ?? 0) > 0) {
+    return;
+  }
+
+  const demoUsers = [
+    {
+      id: 'user-admin-1',
+      phone: '+919000000000',
+      public_handle: 'ADMIN-01',
+      nickname: 'Koode Ops',
+      gender: 'FEMALE',
+      role: 'ADMIN',
+      languages: JSON.stringify(['ml', 'en', 'hi']),
+      moods: JSON.stringify(['Support']),
+      avatar_id: 'avatar-admin',
+      bio: 'Platform Moderation & Safety Lead',
+      voice_intro_url: null,
+      is_verified_host: 0,
+      kyc_status: 'APPROVED',
+      coin_balance: 0,
+      host_earnings_paise: 0,
+      is_online: 0,
+    },
+    {
+      id: 'user-host-ml-1',
+      phone: '+919000000101',
+      public_handle: 'KD-2048',
+      nickname: 'Nila_M',
+      gender: 'FEMALE',
+      role: 'HOST',
+      languages: JSON.stringify(['ml', 'en']),
+      moods: JSON.stringify(['Late Night Talk', 'Movies & Music']),
+      avatar_id: 'avatar-lotus',
+      bio: 'Kochi girl. Love Malayalam cinema, rain playlists, and meaningful random conversations.',
+      voice_intro_url: 'demo-voice-ml',
+      is_verified_host: 1,
+      kyc_status: 'APPROVED',
+      coin_balance: 0,
+      host_earnings_paise: 84500,
+      is_online: 1,
+    },
+    {
+      id: 'user-host-ta-1',
+      phone: '+919000000102',
+      public_handle: 'KD-3194',
+      nickname: 'Diya_Chennai',
+      gender: 'FEMALE',
+      role: 'HOST',
+      languages: JSON.stringify(['ta', 'ml', 'en']),
+      moods: JSON.stringify(['Chill Talk', 'Advice']),
+      avatar_id: 'avatar-moon',
+      bio: 'Good listener for stressful days, Tamil/Malayalam stories, and career venting.',
+      voice_intro_url: 'demo-voice-ta',
+      is_verified_host: 1,
+      kyc_status: 'APPROVED',
+      coin_balance: 0,
+      host_earnings_paise: 62000,
+      is_online: 1,
+    },
+    {
+      id: 'user-host-hi-1',
+      phone: '+919000000103',
+      public_handle: 'KD-5581',
+      nickname: 'Rhea_Vibes',
+      gender: 'FEMALE',
+      role: 'HOST',
+      languages: JSON.stringify(['hi', 'en']),
+      moods: JSON.stringify(['Rapid Trivia', 'Chill Talk']),
+      avatar_id: 'avatar-star',
+      bio: 'Always up for 2 Truths 1 Lie, travel stories, and chill midnight calls.',
+      voice_intro_url: 'demo-voice-hi',
+      is_verified_host: 1,
+      kyc_status: 'APPROVED',
+      coin_balance: 0,
+      host_earnings_paise: 51000,
+      is_online: 1,
+    },
+    {
+      id: 'user-caller-1',
+      phone: '+919000000201',
+      public_handle: 'KD-7741',
+      nickname: 'Arjun_99',
+      gender: 'MALE',
+      role: 'CALLER',
+      languages: JSON.stringify(['ml', 'ta', 'en']),
+      moods: JSON.stringify(['Chill Talk', 'Movies & Music']),
+      avatar_id: 'avatar-wave',
+      bio: 'Night owl from Trivandrum looking for fun chats.',
+      voice_intro_url: null,
+      is_verified_host: 0,
+      kyc_status: 'NONE',
+      coin_balance: 120,
+      host_earnings_paise: 0,
+      is_online: 1,
+    },
+  ];
+
+  for (const u of demoUsers) {
+    await database.execute(
+      `INSERT INTO users (
+        id, phone, public_handle, nickname, gender, role, languages, moods, avatar_id, bio,
+        voice_intro_url, is_verified_host, kyc_status, coin_balance, host_earnings_paise,
+        trust_score, is_online, is_busy, is_banned, terms_accepted_at, is_18_plus_confirmed, created_at
+      ) VALUES (
+        $1, $2, $3, $4, $5, $6, $7, $8, $9, $10,
+        $11, $12, $13, $14, $15,
+        100, $16, 0, 0, $17, 1, $17
+      )`,
+      [
+        u.id, u.phone, u.public_handle, u.nickname, u.gender, u.role, u.languages, u.moods, u.avatar_id, u.bio,
+        u.voice_intro_url, u.is_verified_host, u.kyc_status, u.coin_balance, u.host_earnings_paise,
+        u.is_online, now,
+      ]
+    );
+  }
+
+  // Seed one pending female KYC verification so Admin Dashboard immediately shows review workflow
+  await database.execute(
+    `INSERT INTO users (
+      id, phone, public_handle, nickname, gender, role, languages, moods, avatar_id, bio,
+      is_verified_host, kyc_status, coin_balance, host_earnings_paise,
+      trust_score, is_online, is_busy, is_banned, terms_accepted_at, is_18_plus_confirmed, created_at
+    ) VALUES (
+      'user-host-pending-1', '+919000000109', 'KD-9012', 'Meera_K', 'FEMALE', 'HOST',
+      '["ml","en"]', '["Late Night Talk"]', 'avatar-petal', 'Waiting for host verification.',
+      0, 'PENDING', 0, 0, 100, 0, 0, 0, $1, 1, $1
+    )`,
+    [now]
+  );
+
+  await database.execute(
+    `INSERT INTO host_verifications (
+      id, user_id, selfie_media_url, voice_sample_url, pan_number, upi_id, status, created_at
+    ) VALUES ($1, 'user-host-pending-1', 'https://example.invalid/kyc/meera-selfie.jpg', 'https://example.invalid/kyc/meera-voice.webm', 'ABCDE1234F', 'meera@okicici', 'PENDING', $2)`,
+    [crypto.randomUUID(), now]
+  );
+}

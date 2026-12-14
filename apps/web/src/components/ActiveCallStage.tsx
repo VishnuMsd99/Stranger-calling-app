@@ -1,0 +1,719 @@
+'use client';
+
+import React, { useEffect, useRef, useState } from 'react';
+import { Room, RoomEvent, Track } from 'livekit-client';
+import {
+  AlertTriangle,
+  Eye,
+  EyeOff,
+  Gift,
+  MessageCircle,
+  Mic,
+  MicOff,
+  PhoneOff,
+  Send,
+  ShieldAlert,
+  Sparkles,
+  Video,
+  VideoOff,
+} from 'lucide-react';
+import { Socket } from 'socket.io-client';
+import { ActiveCallSession, apiFetch, SelfProfile } from '@/lib/api';
+
+interface ChatItem {
+  id: string;
+  senderNickname: string;
+  messageType: 'TEXT' | 'GIFT' | 'ICEBREAKER';
+  content: string;
+  giftCoins?: number;
+}
+
+interface IcebreakerCard {
+  id: string;
+  text: string;
+  malayalam: string;
+}
+
+interface Props {
+  session: ActiveCallSession;
+  me: SelfProfile;
+  token: string;
+  socket: Socket | null;
+  onBalanceChange: (newCoins: number) => void;
+  onCallEnded: (reason?: string) => void;
+}
+
+const GIFTS = [
+  { name: 'Rose', coins: 10 },
+  { name: 'Chaya', coins: 25 },
+  { name: 'Star', coins: 50 },
+  { name: 'Crown', coins: 100 },
+];
+
+export default function ActiveCallStage({ session, me, token, socket, onBalanceChange, onCallEnded }: Props) {
+  const [elapsedSeconds, setElapsedSeconds] = useState(0);
+  const [inFreeVibeCheck, setInFreeVibeCheck] = useState(true);
+  const [darkScreenPaused, setDarkScreenPaused] = useState(false);
+  const [coinsSpent, setCoinsSpent] = useState(0);
+
+  const [muted, setMuted] = useState(false);
+  const [camOff, setCamOff] = useState(session.callType === 'AUDIO');
+  const [myRevealConsent, setMyRevealConsent] = useState(false);
+  const [mutuallyRevealed, setMutuallyRevealed] = useState(false);
+  const [mediaStatus, setMediaStatus] = useState('Connecting media...');
+
+  const [chatOpen, setChatOpen] = useState(false);
+  const [chatInput, setChatInput] = useState('');
+  const [messages, setMessages] = useState<ChatItem[]>([]);
+  const [icebreakers, setIcebreakers] = useState<IcebreakerCard[]>([]);
+  const [activeCard, setActiveCard] = useState<IcebreakerCard | null>(null);
+
+  const [reportOpen, setReportOpen] = useState(false);
+  const [reportReason, setReportReason] = useState('Inappropriate behavior');
+  const [reportDetails, setReportDetails] = useState('');
+  const [submittingReport, setSubmittingReport] = useState(false);
+
+  const localVideoRef = useRef<HTMLVideoElement | null>(null);
+  const remoteVideoRef = useRef<HTMLVideoElement | null>(null);
+  const remoteAudioRef = useRef<HTMLAudioElement | null>(null);
+  const localStreamRef = useRef<MediaStream | null>(null);
+  const pcRef = useRef<RTCPeerConnection | null>(null);
+  const lkRoomRef = useRef<Room | null>(null);
+  const darkPausedRef = useRef(false);
+
+  useEffect(() => {
+    darkPausedRef.current = darkScreenPaused;
+  }, [darkScreenPaused]);
+
+  // Fetch Icebreaker prompt cards
+  useEffect(() => {
+    apiFetch<{ cards: IcebreakerCard[] }>('/api/calls/icebreakers')
+      .then((res) => {
+        setIcebreakers(res.cards);
+        if (res.cards.length > 0) setActiveCard(res.cards[0]);
+      })
+      .catch(() => undefined);
+  }, []);
+
+  // Connect media (LiveKit SFU in production OR WebRTC P2P Socket.IO relay locally)
+  useEffect(() => {
+    let cancelled = false;
+
+    async function startMedia() {
+      try {
+        if (session.media.mode === 'livekit' && session.media.livekitUrl && session.media.token) {
+          const room = new Room();
+          lkRoomRef.current = room;
+
+          room.on(RoomEvent.TrackSubscribed, (track) => {
+            if (track.kind === Track.Kind.Video && remoteVideoRef.current) {
+              track.attach(remoteVideoRef.current);
+              setMediaStatus('LiveKit HD Connected');
+            }
+            if (track.kind === Track.Kind.Audio && remoteAudioRef.current) {
+              track.attach(remoteAudioRef.current);
+              setMediaStatus('LiveKit Audio Connected');
+            }
+          });
+
+          await room.connect(session.media.livekitUrl, session.media.token);
+          await room.localParticipant.setMicrophoneEnabled(true);
+          if (session.callType === 'VIDEO') {
+            await room.localParticipant.setCameraEnabled(true);
+            const camPub = Array.from(room.localParticipant.videoTrackPublications.values())[0];
+            if (camPub?.track && localVideoRef.current) {
+              camPub.track.attach(localVideoRef.current);
+            }
+          }
+          if (!cancelled) setMediaStatus('Connected (Encrypted SFU)');
+          return;
+        }
+
+        // Local WebRTC P2P Relay fallback via Socket.IO
+        const constraints = {
+          audio: true,
+          video: session.callType === 'VIDEO' ? { facingMode: 'user', width: 640, height: 480 } : false,
+        };
+        const stream = await navigator.mediaDevices.getUserMedia(constraints).catch(() => null);
+        if (cancelled) {
+          stream?.getTracks().forEach((t) => t.stop());
+          return;
+        }
+        if (stream) {
+          localStreamRef.current = stream;
+          if (localVideoRef.current && session.callType === 'VIDEO') {
+            localVideoRef.current.srcObject = stream;
+          }
+        }
+
+        const pc = new RTCPeerConnection({
+          iceServers: [{ urls: 'stun:stun.l.google.com:19302' }],
+        });
+        pcRef.current = pc;
+
+        stream?.getTracks().forEach((track) => pc.addTrack(track, stream));
+
+        pc.ontrack = (event) => {
+          const [remoteStream] = event.streams;
+          if (!remoteStream) return;
+          if (session.callType === 'VIDEO' && remoteVideoRef.current) {
+            remoteVideoRef.current.srcObject = remoteStream;
+          } else if (remoteAudioRef.current) {
+            remoteAudioRef.current.srcObject = remoteStream;
+          }
+          setMediaStatus('Connected');
+        };
+
+        pc.onicecandidate = (event) => {
+          if (event.candidate && socket) {
+            socket.emit('webrtc:signal', {
+              toUserId: session.peer.id,
+              callId: session.callId,
+              signal: { type: 'ice', candidate: event.candidate },
+            });
+          }
+        };
+
+        if (session.isInitiator && socket) {
+          const offer = await pc.createOffer();
+          await pc.setLocalDescription(offer);
+          socket.emit('webrtc:signal', {
+            toUserId: session.peer.id,
+            callId: session.callId,
+            signal: { type: 'offer', sdp: offer },
+          });
+        }
+        setMediaStatus(stream ? 'Ringing / Connecting...' : 'Mic/Cam unavailable — chat & timer active');
+      } catch {
+        setMediaStatus('Call active (Audio/Chat ready)');
+      }
+    }
+
+    startMedia();
+
+    return () => {
+      cancelled = true;
+      localStreamRef.current?.getTracks().forEach((t) => t.stop());
+      pcRef.current?.close();
+      lkRoomRef.current?.disconnect();
+    };
+  }, [session, socket]);
+
+  // Socket events for WebRTC signaling, chat, gifts, reveal, icebreakers, force-end
+  useEffect(() => {
+    if (!socket) return;
+
+    const onSignal = async (data: { callId: string; signal: { type: string; sdp?: RTCSessionDescriptionInit; candidate?: RTCIceCandidateInit } }) => {
+      if (data.callId !== session.callId || !pcRef.current) return;
+      const pc = pcRef.current;
+      if (data.signal.type === 'offer' && data.signal.sdp) {
+        await pc.setRemoteDescription(new RTCSessionDescription(data.signal.sdp));
+        const answer = await pc.createAnswer();
+        await pc.setLocalDescription(answer);
+        socket.emit('webrtc:signal', {
+          toUserId: session.peer.id,
+          callId: session.callId,
+          signal: { type: 'answer', sdp: answer },
+        });
+      } else if (data.signal.type === 'answer' && data.signal.sdp) {
+        await pc.setRemoteDescription(new RTCSessionDescription(data.signal.sdp));
+      } else if (data.signal.type === 'ice' && data.signal.candidate) {
+        await pc.addIceCandidate(new RTCIceCandidate(data.signal.candidate)).catch(() => undefined);
+      }
+    };
+
+    const onReveal = (data: { callId: string; mutuallyRevealed: boolean }) => {
+      if (data.callId === session.callId) {
+        setMutuallyRevealed(data.mutuallyRevealed);
+      }
+    };
+
+    const onChat = (msg: ChatItem & { callId: string }) => {
+      if (msg.callId === session.callId) {
+        setMessages((prev) => [...prev, msg]);
+      }
+    };
+
+    const onGift = (gift: { callId: string; giftName: string; giftCoins: number; senderNickname: string }) => {
+      if (gift.callId === session.callId) {
+        setMessages((prev) => [
+          ...prev,
+          {
+            id: `${Date.now()}`,
+            senderNickname: gift.senderNickname,
+            messageType: 'GIFT',
+            content: `Sent ${gift.giftName} (${gift.giftCoins} coins)`,
+          },
+        ]);
+      }
+    };
+
+    const onIcebreaker = (data: { callId: string; card: IcebreakerCard }) => {
+      if (data.callId === session.callId) setActiveCard(data.card);
+    };
+
+    const onEnded = (data: { callId: string; reason?: string }) => {
+      if (data.callId === session.callId) {
+        onCallEnded(data.reason);
+      }
+    };
+
+    socket.on('webrtc:signal', onSignal);
+    socket.on('call:reveal-updated', onReveal);
+    socket.on('call:chat-message', onChat);
+    socket.on('call:gift-received', onGift);
+    socket.on('call:icebreaker', onIcebreaker);
+    socket.on('call:ended', onEnded);
+    socket.on('call:force-ended', onEnded);
+
+    return () => {
+      socket.off('webrtc:signal', onSignal);
+      socket.off('call:reveal-updated', onReveal);
+      socket.off('call:chat-message', onChat);
+      socket.off('call:gift-received', onGift);
+      socket.off('call:icebreaker', onIcebreaker);
+      socket.off('call:ended', onEnded);
+      socket.off('call:force-ended', onEnded);
+    };
+  }, [socket, session.callId, session.peer.id, onCallEnded]);
+
+  // 1-second UI stopwatch + 15-second billing heartbeat (caller only drives billing ticks)
+  useEffect(() => {
+    const timer = setInterval(() => {
+      setElapsedSeconds((prev) => {
+        const next = prev + 1;
+        if (next <= session.freeVibeCheckSeconds) {
+          setInFreeVibeCheck(true);
+        } else {
+          setInFreeVibeCheck(false);
+        }
+        return next;
+      });
+    }, 1000);
+
+    const heartbeat = setInterval(async () => {
+      if (!session.isInitiator) return;
+      try {
+        const res = await apiFetch<{
+          inFreeVibeCheck: boolean;
+          totalCoinsCharged: number;
+          callerCoinBalance: number;
+          shouldTerminate: boolean;
+          terminateReason?: string;
+        }>(
+          `/api/calls/${session.callId}/heartbeat`,
+          {
+            method: 'POST',
+            body: JSON.stringify({
+              deltaSeconds: 15,
+              isDarkScreenPaused: darkPausedRef.current,
+            }),
+          },
+          token
+        );
+        setInFreeVibeCheck(res.inFreeVibeCheck);
+        setCoinsSpent(res.totalCoinsCharged);
+        onBalanceChange(res.callerCoinBalance);
+        if (res.shouldTerminate) {
+          onCallEnded(res.terminateReason);
+        }
+      } catch {
+        // Ignore transient network blip
+      }
+    }, 15000);
+
+    return () => {
+      clearInterval(timer);
+      clearInterval(heartbeat);
+    };
+  }, [session, token, onBalanceChange, onCallEnded]);
+
+  // Anti-Dark-Screen Guard: sample remote video brightness every 3 seconds
+  useEffect(() => {
+    if (session.callType !== 'VIDEO') return;
+    const canvas = document.createElement('canvas');
+    canvas.width = 32;
+    canvas.height = 24;
+    const ctx = canvas.getContext('2d');
+
+    const checker = setInterval(() => {
+      const video = remoteVideoRef.current;
+      if (!video || video.readyState < 2 || !ctx) return;
+      ctx.drawImage(video, 0, 0, 32, 24);
+      const pixels = ctx.getImageData(0, 0, 32, 24).data;
+      let lumaSum = 0;
+      for (let i = 0; i < pixels.length; i += 4) {
+        lumaSum += 0.299 * pixels[i] + 0.587 * pixels[i + 1] + 0.114 * pixels[i + 2];
+      }
+      const avgLuma = lumaSum / (32 * 24);
+      setDarkScreenPaused(avgLuma < 12);
+    }, 3000);
+
+    return () => clearInterval(checker);
+  }, [session.callType]);
+
+  function toggleMute() {
+    const next = !muted;
+    setMuted(next);
+    localStreamRef.current?.getAudioTracks().forEach((t) => {
+      t.enabled = !next;
+    });
+    lkRoomRef.current?.localParticipant.setMicrophoneEnabled(!next).catch(() => undefined);
+  }
+
+  function toggleCam() {
+    const next = !camOff;
+    setCamOff(next);
+    localStreamRef.current?.getVideoTracks().forEach((t) => {
+      t.enabled = !next;
+    });
+    lkRoomRef.current?.localParticipant.setCameraEnabled(!next).catch(() => undefined);
+  }
+
+  async function toggleRevealConsent() {
+    const next = !myRevealConsent;
+    setMyRevealConsent(next);
+    const res = await apiFetch<{ mutuallyRevealed: boolean }>(
+      `/api/calls/${session.callId}/reveal`,
+      { method: 'POST', body: JSON.stringify({ consent: next }) },
+      token
+    ).catch(() => null);
+    if (res) setMutuallyRevealed(res.mutuallyRevealed);
+  }
+
+  async function sendChat(e: React.FormEvent) {
+    e.preventDefault();
+    if (!chatInput.trim()) return;
+    const text = chatInput.trim();
+    setChatInput('');
+    const res = await apiFetch<{ message: ChatItem }>(
+      `/api/calls/${session.callId}/chat`,
+      { method: 'POST', body: JSON.stringify({ content: text }) },
+      token
+    );
+    setMessages((prev) => [...prev, res.message]);
+  }
+
+  async function sendGift(giftName: string, giftCoins: number) {
+    try {
+      const res = await apiFetch<{ senderBalance: number }>(
+        `/api/calls/${session.callId}/gift`,
+        { method: 'POST', body: JSON.stringify({ giftName, giftCoins }) },
+        token
+      );
+      onBalanceChange(res.senderBalance);
+      setMessages((prev) => [
+        ...prev,
+        { id: `${Date.now()}`, senderNickname: me.nickname, messageType: 'GIFT', content: `Sent ${giftName} (${giftCoins}c)` },
+      ]);
+    } catch (err) {
+      alert(err instanceof Error ? err.message : 'Gift failed');
+    }
+  }
+
+  function nextIcebreaker() {
+    if (icebreakers.length === 0) return;
+    const nextIdx = (icebreakers.findIndex((c) => c.id === activeCard?.id) + 1) % icebreakers.length;
+    const card = icebreakers[nextIdx];
+    setActiveCard(card);
+    socket?.emit('call:icebreaker', { toUserId: session.peer.id, callId: session.callId, card });
+  }
+
+  async function hangup() {
+    await apiFetch(`/api/calls/${session.callId}/end`, { method: 'POST' }, token).catch(() => undefined);
+    onCallEnded('USER_ENDED');
+  }
+
+  async function submitSafetyReport(e: React.FormEvent) {
+    e.preventDefault();
+    setSubmittingReport(true);
+    try {
+      await apiFetch(
+        '/api/calls/safety/report',
+        {
+          method: 'POST',
+          body: JSON.stringify({
+            reportedUserId: session.peer.id,
+            callId: session.callId,
+            reason: reportReason,
+            details: reportDetails,
+            blockUser: true,
+          }),
+        },
+        token
+      );
+      onCallEnded('SAFETY_REPORT');
+    } finally {
+      setSubmittingReport(false);
+    }
+  }
+
+  const mm = String(Math.floor(elapsedSeconds / 60)).padStart(2, '0');
+  const ss = String(elapsedSeconds % 60).padStart(2, '0');
+  const vibeRemaining = Math.max(0, session.freeVibeCheckSeconds - elapsedSeconds);
+
+  return (
+    <div className="fixed inset-0 z-50 flex flex-col bg-[#0b0911] text-[#f7f5fa]">
+      <audio ref={remoteAudioRef} autoPlay />
+
+      {/* Top Status & Safety Strip */}
+      <div className="flex items-center justify-between border-b border-white/10 bg-[#14111d]/90 px-4 py-3 backdrop-blur">
+        <div className="flex items-center gap-3">
+          <div className="flex h-10 w-10 items-center justify-center rounded-full bg-[#ff6b4a]/20 text-sm font-semibold text-[#ff6b4a]">
+            {session.peer.nickname.slice(0, 2).toUpperCase()}
+          </div>
+          <div>
+            <div className="flex items-center gap-2">
+              <span className="font-semibold">{session.peer.nickname}</span>
+              <span className="rounded-full bg-white/10 px-2 py-0.5 text-xs text-[#a8a1ba]">
+                {session.peer.publicHandle}
+              </span>
+            </div>
+            <p className="text-xs text-[#a8a1ba]">{mediaStatus}</p>
+          </div>
+        </div>
+
+        <div className="flex items-center gap-2">
+          {inFreeVibeCheck ? (
+            <span className="rounded-full bg-[#2dd4bf]/15 px-3 py-1 text-xs font-semibold text-[#2dd4bf] tabular-nums">
+              Free Vibe Check: {vibeRemaining}s
+            </span>
+          ) : (
+            <span className="rounded-full bg-[#f5b731]/15 px-3 py-1 text-xs font-semibold text-[#f5b731] tabular-nums">
+              {coinsSpent} coins used
+            </span>
+          )}
+          <span className="rounded-full bg-white/10 px-3 py-1 text-xs font-medium tabular-nums">
+            {mm}:{ss}
+          </span>
+          <button
+            onClick={() => setReportOpen(true)}
+            className="flex items-center gap-1.5 rounded-full bg-red-500/20 px-3 py-1.5 text-xs font-semibold text-red-300 hover:bg-red-500/30"
+          >
+            <ShieldAlert className="h-3.5 w-3.5" />
+            Report & Block
+          </button>
+        </div>
+      </div>
+
+      {/* Main Stage */}
+      <div className="relative flex flex-1 flex-col items-center justify-center overflow-hidden p-4">
+        {session.callType === 'VIDEO' ? (
+          <div className="relative h-full w-full max-w-3xl overflow-hidden rounded-3xl border border-white/10 bg-[#191624]">
+            <video
+              ref={remoteVideoRef}
+              autoPlay
+              playsInline
+              className={`h-full w-full object-cover transition duration-500 ${
+                mutuallyRevealed ? 'blur-0' : 'blur-2xl scale-105'
+              }`}
+            />
+
+            {!mutuallyRevealed && (
+              <div className="absolute inset-0 flex flex-col items-center justify-center bg-black/35 p-6 text-center">
+                <EyeOff className="mb-3 h-10 w-10 text-[#2dd4bf]" />
+                <h3 className="text-lg font-semibold">Privacy Blur Active</h3>
+                <p className="mt-1 max-w-sm text-sm text-[#d4cee3]">
+                  Video stays softly blurred until both of you tap Reveal Video. Your identity stays protected.
+                </p>
+                <button
+                  onClick={toggleRevealConsent}
+                  className={`mt-4 flex items-center gap-2 rounded-full px-5 py-2.5 text-sm font-semibold transition ${
+                    myRevealConsent
+                      ? 'bg-[#2dd4bf] text-[#0f0d15]'
+                      : 'bg-white text-[#0f0d15] hover:bg-white/90'
+                  }`}
+                >
+                  <Eye className="h-4 w-4" />
+                  {myRevealConsent ? 'Waiting for stranger...' : 'Reveal Video'}
+                </button>
+              </div>
+            )}
+
+            {darkScreenPaused && (
+              <div className="absolute left-4 top-4 flex items-center gap-2 rounded-full bg-amber-500/90 px-3 py-1.5 text-xs font-semibold text-black">
+                <AlertTriangle className="h-4 w-4" />
+                Dark screen detected — coin billing paused
+              </div>
+            )}
+
+            {/* Self PiP */}
+            <video
+              ref={localVideoRef}
+              autoPlay
+              muted
+              playsInline
+              className="absolute bottom-4 right-4 h-36 w-28 rounded-2xl border border-white/20 bg-black object-cover shadow-xl"
+            />
+          </div>
+        ) : (
+          <div className="flex flex-col items-center text-center">
+            <div className="relative flex h-36 w-36 items-center justify-center rounded-full bg-gradient-to-br from-[#ff6b4a]/30 to-[#f5b731]/20 ring-2 ring-[#ff6b4a]/40">
+              <span className="text-4xl font-bold">{session.peer.nickname.slice(0, 2).toUpperCase()}</span>
+            </div>
+            <h2 className="mt-5 text-2xl font-semibold">{session.peer.nickname}</h2>
+            <p className="mt-1 text-sm text-[#a8a1ba]">
+              {session.peer.languages.join(', ').toUpperCase()} • Anonymous Audio Call
+            </p>
+          </div>
+        )}
+
+        {/* AI Icebreaker Card */}
+        {activeCard && (
+          <div className="mt-4 w-full max-w-xl rounded-2xl border border-[#2dd4bf]/25 bg-[#191624]/95 p-4">
+            <div className="flex items-center justify-between">
+              <span className="flex items-center gap-1.5 text-xs font-semibold text-[#2dd4bf]">
+                <Sparkles className="h-3.5 w-3.5" />
+                Icebreaker Wingman
+              </span>
+              <button onClick={nextIcebreaker} className="text-xs font-medium text-[#a8a1ba] hover:text-white">
+                Next card
+              </button>
+            </div>
+            <p className="mt-2 text-sm font-medium">{activeCard.text}</p>
+            <p className="mt-1 text-xs text-[#a8a1ba]">{activeCard.malayalam}</p>
+          </div>
+        )}
+
+        {/* Slide-up Chat & Gifts Drawer */}
+        {chatOpen && (
+          <div className="absolute bottom-4 right-4 z-20 flex h-96 w-80 flex-col rounded-2xl border border-white/15 bg-[#191624] shadow-2xl">
+            <div className="flex items-center justify-between border-b border-white/10 px-4 py-2.5">
+              <span className="text-sm font-semibold">Live Chat & Gifts</span>
+              <button onClick={() => setChatOpen(false)} className="text-xs text-[#a8a1ba] hover:text-white">
+                Close
+              </button>
+            </div>
+            <div className="flex-1 space-y-2 overflow-y-auto p-3 text-xs">
+              {messages.map((m) => (
+                <div
+                  key={m.id}
+                  className={`rounded-xl px-3 py-2 ${
+                    m.messageType === 'GIFT'
+                      ? 'bg-[#f5b731]/20 text-[#f5b731]'
+                      : 'bg-[#241f33] text-[#f7f5fa]'
+                  }`}
+                >
+                  <span className="font-semibold">{m.senderNickname}: </span>
+                  {m.content}
+                </div>
+              ))}
+            </div>
+            <div className="flex gap-1.5 border-t border-white/10 px-2 py-2">
+              {GIFTS.map((g) => (
+                <button
+                  key={g.name}
+                  onClick={() => sendGift(g.name, g.coins)}
+                  className="flex flex-1 items-center justify-center gap-1 rounded-lg bg-[#241f33] py-1.5 text-[11px] font-medium hover:bg-[#f5b731]/20 hover:text-[#f5b731]"
+                >
+                  <Gift className="h-3 w-3" />
+                  {g.name} ({g.coins})
+                </button>
+              ))}
+            </div>
+            <form onSubmit={sendChat} className="flex gap-2 border-t border-white/10 p-2">
+              <input
+                value={chatInput}
+                onChange={(e) => setChatInput(e.target.value)}
+                placeholder="Type message..."
+                className="flex-1 rounded-xl bg-[#0f0d15] px-3 py-1.5 text-xs outline-none ring-1 ring-white/10 focus:ring-[#ff6b4a]"
+              />
+              <button type="submit" className="rounded-xl bg-[#ff6b4a] px-3 py-1.5 text-white">
+                <Send className="h-3.5 w-3.5" />
+              </button>
+            </form>
+          </div>
+        )}
+      </div>
+
+      {/* Bottom Controls */}
+      <div className="flex items-center justify-center gap-4 border-t border-white/10 bg-[#14111d] px-6 py-4">
+        <button
+          onClick={toggleMute}
+          className={`flex h-12 w-12 items-center justify-center rounded-full transition ${
+            muted ? 'bg-white text-[#0f0d15]' : 'bg-[#241f33] text-white hover:bg-white/15'
+          }`}
+          title={muted ? 'Unmute' : 'Mute'}
+        >
+          {muted ? <MicOff className="h-5 w-5" /> : <Mic className="h-5 w-5" />}
+        </button>
+
+        {session.callType === 'VIDEO' && (
+          <button
+            onClick={toggleCam}
+            className={`flex h-12 w-12 items-center justify-center rounded-full transition ${
+              camOff ? 'bg-white text-[#0f0d15]' : 'bg-[#241f33] text-white hover:bg-white/15'
+            }`}
+            title="Toggle Camera"
+          >
+            {camOff ? <VideoOff className="h-5 w-5" /> : <Video className="h-5 w-5" />}
+          </button>
+        )}
+
+        <button
+          onClick={() => setChatOpen((v) => !v)}
+          className="flex h-12 w-12 items-center justify-center rounded-full bg-[#241f33] text-white hover:bg-white/15"
+          title="Chat & Gifts"
+        >
+          <MessageCircle className="h-5 w-5" />
+        </button>
+
+        <button
+          onClick={hangup}
+          className="flex h-12 items-center gap-2 rounded-full bg-red-600 px-6 font-semibold text-white hover:bg-red-500"
+        >
+          <PhoneOff className="h-5 w-5" />
+          End Call
+        </button>
+      </div>
+
+      {/* Report & Block Modal */}
+      {reportOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4">
+          <form
+            onSubmit={submitSafetyReport}
+            className="w-full max-w-md rounded-2xl border border-white/15 bg-[#191624] p-6 shadow-2xl"
+          >
+            <h3 className="text-lg font-semibold text-red-300">Report & Block Stranger</h3>
+            <p className="mt-1 text-xs text-[#a8a1ba]">
+              Submitting immediately ends this call, blocks this user from matching you again, and notifies our 24h moderation desk.
+            </p>
+            <select
+              value={reportReason}
+              onChange={(e) => setReportReason(e.target.value)}
+              className="mt-4 w-full rounded-xl bg-[#0f0d15] px-3 py-2.5 text-sm outline-none ring-1 ring-white/15"
+            >
+              <option>Inappropriate or sexual behavior</option>
+              <option>Abusive language / harassment</option>
+              <option>Asking for phone number / external payment scam</option>
+              <option>Underage / fake profile</option>
+            </select>
+            <textarea
+              value={reportDetails}
+              onChange={(e) => setReportDetails(e.target.value)}
+              rows={3}
+              placeholder="Optional details..."
+              className="mt-3 w-full rounded-xl bg-[#0f0d15] px-3 py-2 text-sm outline-none ring-1 ring-white/15"
+            />
+            <div className="mt-4 flex justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setReportOpen(false)}
+                className="rounded-xl bg-[#241f33] px-4 py-2 text-sm font-medium"
+              >
+                Cancel
+              </button>
+              <button
+                type="submit"
+                disabled={submittingReport}
+                className="rounded-xl bg-red-600 px-4 py-2 text-sm font-semibold text-white hover:bg-red-500"
+              >
+                {submittingReport ? 'Ending...' : 'End Call & Report'}
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
+    </div>
+  );
+}

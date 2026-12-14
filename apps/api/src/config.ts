@@ -1,0 +1,30 @@
+import dotenv from 'dotenv';
+import path from 'node:path';
+
+dotenv.config({ path: path.resolve(process.cwd(), '../../.env') });
+dotenv.config();
+
+export const config = {
+  nodeEnv: process.env.NODE_ENV || 'development',
+  port: Number(process.env.PORT || 4000),
+  appName: process.env.APP_NAME || 'Koode',
+  jwtSecret: process.env.JWT_SECRET || 'dev-only-secret-change-in-production-32chars',
+  adminEmail: process.env.ADMIN_EMAIL || 'admin@koode.app',
+  adminPassword: process.env.ADMIN_PASSWORD || 'ChangeMeStrongAdminPass!123',
+  corsOrigin: process.env.CORS_ORIGIN || 'http://localhost:3000',
+  databaseUrl: process.env.DATABASE_URL || '',
+  sqlitePath: process.env.SQLITE_PATH || path.resolve(process.cwd(), 'data/dev.sqlite'),
+  redisUrl: process.env.REDIS_URL || '',
+  livekitUrl: process.env.LIVEKIT_URL || '',
+  livekitApiKey: process.env.LIVEKIT_API_KEY || '',
+  livekitApiSecret: process.env.LIVEKIT_API_SECRET || '',
+  otpProvider: (process.env.OTP_PROVIDER || 'dev') as 'dev' | 'fast2sms' | 'msg91',
+  fast2smsApiKey: process.env.FAST2SMS_API_KEY || '',
+  msg91AuthKey: process.env.MSG91_AUTH_KEY || '',
+  msg91TemplateId: process.env.MSG91_TEMPLATE_ID || '',
+  razorpayKeyId: process.env.RAZORPAY_KEY_ID || '',
+  razorpayKeySecret: process.env.RAZORPAY_KEY_SECRET || '',
+  razorpayWebhookSecret: process.env.RAZORPAY_WEBHOOK_SECRET || '',
+  razorpayXAccountNumber: process.env.RAZORPAYX_ACCOUNT_NUMBER || '',
+  googlePlayPackageName: process.env.GOOGLE_PLAY_PACKAGE_NAME || 'com.koode.app',
+};

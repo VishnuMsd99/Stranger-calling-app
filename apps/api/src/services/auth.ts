@@ -1,0 +1,162 @@
+import crypto from 'node:crypto';
+import { config } from '../config';
+import { AppDatabase, db } from '../db/adapter';
+import { Gender, UserRow } from '../types';
+import { getPlatformSettings } from './settings';
+
+function hashOtp(phone: string, code: string): string {
+  return crypto.createHmac('sha256', config.jwtSecret).update(`${phone}:${code}`).digest('hex');
+}
+
+export function normalizePhone(rawPhone: string): string {
+  const digits = rawPhone.replace(/\D/g, '');
+  if (digits.length === 10) return `+91${digits}`;
+  if (digits.length === 12 && digits.startsWith('91')) return `+${digits}`;
+  return rawPhone.startsWith('+') ? rawPhone : `+${digits}`;
+}
+
+export async function sendOtp(
+  rawPhone: string,
+  database: AppDatabase = db
+): Promise<{ phone: string; devOtp?: string; provider: string }> {
+  const phone = normalizePhone(rawPhone);
+  const code = config.otpProvider === 'dev' ? '123456' : String(crypto.randomInt(100000, 999999));
+  const codeHash = hashOtp(phone, code);
+  const now = new Date();
+  const expiresAt = new Date(now.getTime() + 5 * 60 * 1000).toISOString();
+
+  await database.execute(
+    `INSERT INTO otp_codes (phone, code_hash, expires_at, attempts, created_at)
+     VALUES ($1, $2, $3, 0, $4)
+     ON CONFLICT (phone) DO UPDATE SET
+       code_hash = EXCLUDED.code_hash,
+       expires_at = EXCLUDED.expires_at,
+       attempts = 0,
+       created_at = EXCLUDED.created_at`,
+    [phone, codeHash, expiresAt, now.toISOString()]
+  );
+
+  if (config.otpProvider === 'fast2sms' && config.fast2smsApiKey) {
+    await fetch('https://www.fast2sms.com/dev/bulkV2', {
+      method: 'POST',
+      headers: {
+        authorization: config.fast2smsApiKey,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({
+        route: 'dlt',
+        variables_values: code,
+        numbers: phone.replace('+91', ''),
+      }),
+    });
+  } else if (config.otpProvider === 'msg91' && config.msg91AuthKey && config.msg91TemplateId) {
+    await fetch('https://control.msg91.com/api/v5/otp', {
+      method: 'POST',
+      headers: {
+        authkey: config.msg91AuthKey,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({
+        template_id: config.msg91TemplateId,
+        mobile: phone.replace('+', ''),
+        otp: code,
+      }),
+    });
+  }
+
+  return {
+    phone,
+    provider: config.otpProvider,
+    ...(config.otpProvider === 'dev' ? { devOtp: code } : {}),
+  };
+}
+
+export async function verifyOtpAndLogin(
+  params: {
+    phone: string;
+    code: string;
+    nickname?: string;
+    gender?: Gender;
+    languages?: string[];
+    acceptTerms?: boolean;
+    confirm18Plus?: boolean;
+  },
+  database: AppDatabase = db
+): Promise<{ user: UserRow; isNewUser: boolean }> {
+  const phone = normalizePhone(params.phone);
+  const otpRow = await database.queryOne<{ phone: string; code_hash: string; expires_at: string; attempts: number }>(
+    'SELECT * FROM otp_codes WHERE phone = $1',
+    [phone]
+  );
+
+  if (!otpRow) {
+    throw new Error('OTP not requested for this phone number');
+  }
+  if (otpRow.attempts >= 5) {
+    throw new Error('Too many wrong OTP attempts. Please request a new OTP.');
+  }
+  if (new Date(otpRow.expires_at).getTime() < Date.now()) {
+    throw new Error('OTP has expired. Please request a new OTP.');
+  }
+
+  const expectedHash = hashOtp(phone, params.code.trim());
+  if (expectedHash !== otpRow.code_hash) {
+    await database.execute('UPDATE otp_codes SET attempts = attempts + 1 WHERE phone = $1', [phone]);
+    throw new Error('Invalid OTP code');
+  }
+
+  await database.execute('DELETE FROM otp_codes WHERE phone = $1', [phone]);
+
+  const existing = await database.queryOne<UserRow>('SELECT * FROM users WHERE phone = $1', [phone]);
+  if (existing) {
+    if (existing.deleted_at) {
+      throw new Error('This account was deleted. Contact support to restore or use a new number.');
+    }
+    if (existing.is_banned) {
+      throw new Error('Account suspended. You can submit an appeal from the support page.');
+    }
+    await database.execute('UPDATE users SET is_online = 1 WHERE id = $1', [existing.id]);
+    const refreshed = await database.queryOne<UserRow>('SELECT * FROM users WHERE id = $1', [existing.id]);
+    return { user: refreshed!, isNewUser: false };
+  }
+
+  if (!params.acceptTerms || !params.confirm18Plus) {
+    throw new Error('You must accept the Terms of Service and confirm you are 18+ to create an account.');
+  }
+
+  const settings = await getPlatformSettings(database);
+  const gender: Gender = params.gender ?? 'MALE';
+  const role = gender === 'FEMALE' ? 'HOST' : 'CALLER';
+  const trialCoins = gender === 'MALE' ? settings.trialBonusCoins : 0;
+  const now = new Date().toISOString();
+  const id = crypto.randomUUID();
+  const handle = `KD-${crypto.randomInt(1000, 9999)}${crypto.randomInt(10, 99)}`;
+  const nickname = (params.nickname || `User_${handle.slice(-4)}`).trim().slice(0, 24);
+  const languages = JSON.stringify(params.languages?.length ? params.languages : ['ml', 'en']);
+
+  await database.withTransaction(async (tx) => {
+    await tx.execute(
+      `INSERT INTO users (
+        id, phone, public_handle, nickname, gender, role, languages, moods, avatar_id, bio,
+        is_verified_host, kyc_status, coin_balance, host_earnings_paise, trust_score,
+        is_online, is_busy, is_banned, terms_accepted_at, is_18_plus_confirmed, created_at
+      ) VALUES (
+        $1, $2, $3, $4, $5, $6, $7, '["Chill Talk"]', 'avatar-1', '',
+        0, 'NONE', $8, 0, 100,
+        1, 0, 0, $9, 1, $9
+      )`,
+      [id, phone, handle, nickname, gender, role, languages, trialCoins, now]
+    );
+
+    if (trialCoins > 0) {
+      await tx.execute(
+        `INSERT INTO wallet_transactions (id, user_id, ledger_type, tx_type, amount, reference_id, description, created_at)
+         VALUES ($1, $2, 'COIN', 'TRIAL_BONUS', $3, $4, 'Welcome free trial coins', $5)`,
+        [crypto.randomUUID(), id, trialCoins, id, now]
+      );
+    }
+  });
+
+  const created = await database.queryOne<UserRow>('SELECT * FROM users WHERE id = $1', [id]);
+  return { user: created!, isNewUser: true };
+}

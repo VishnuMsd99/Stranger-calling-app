@@ -1,0 +1,257 @@
+import crypto from 'node:crypto';
+import { AppDatabase, db } from '../db/adapter';
+import { CallType, UserRow } from '../types';
+import { getPlatformSettings } from './settings';
+
+export interface CallRow {
+  id: string;
+  caller_id: string;
+  callee_id: string;
+  call_type: CallType;
+  match_mode: 'ROULETTE' | 'DIRECT';
+  language: string;
+  room_name: string;
+  status: 'RINGING' | 'ACTIVE' | 'ENDED' | 'KILLED';
+  started_at: string;
+  billing_started_at: string | null;
+  ended_at: string | null;
+  duration_seconds: number;
+  billable_seconds: number;
+  dark_screen_paused_seconds: number;
+  coins_charged: number;
+  host_earned_paise: number;
+  caller_reveal_consent: number;
+  callee_reveal_consent: number;
+  end_reason: string | null;
+}
+
+export interface HeartbeatBillingResult {
+  callId: string;
+  durationSeconds: number;
+  billableSeconds: number;
+  inFreeVibeCheck: boolean;
+  darkScreenPaused: boolean;
+  coinsChargedThisTick: number;
+  totalCoinsCharged: number;
+  callerCoinBalance: number;
+  hostEarnedPaiseTotal: number;
+  shouldTerminate: boolean;
+  terminateReason?: string;
+}
+
+/**
+ * Processes a 15-second (or arbitrary delta) call heartbeat with:
+ * - Free 15s Vibe Check grace period (no coin deducted in first 15s)
+ * - Anti-Dark-Screen auto-pause (no billing while callee's camera is dark/covered)
+ * - Atomic whole-minute coin debit + host INR reward credit inside DB transaction
+ */
+export async function processCallHeartbeat(
+  params: {
+    callId: string;
+    actorUserId: string;
+    deltaSeconds: number;
+    isDarkScreenPaused?: boolean;
+  },
+  database: AppDatabase = db
+): Promise<HeartbeatBillingResult> {
+  const settings = await getPlatformSettings(database);
+  const delta = Math.max(1, Math.min(60, Math.round(params.deltaSeconds)));
+  const now = new Date().toISOString();
+
+  return database.withTransaction(async (tx) => {
+    const call = await tx.queryOne<CallRow>('SELECT * FROM calls WHERE id = $1', [params.callId]);
+    if (!call) {
+      throw new Error('Call not found');
+    }
+    if (call.caller_id !== params.actorUserId && call.callee_id !== params.actorUserId) {
+      throw new Error('Not a participant in this call');
+    }
+    if (call.status !== 'ACTIVE' && call.status !== 'RINGING') {
+      const caller = await tx.queryOne<UserRow>('SELECT * FROM users WHERE id = $1', [call.caller_id]);
+      return {
+        callId: call.id,
+        durationSeconds: call.duration_seconds,
+        billableSeconds: call.billable_seconds,
+        inFreeVibeCheck: false,
+        darkScreenPaused: false,
+        coinsChargedThisTick: 0,
+        totalCoinsCharged: call.coins_charged,
+        callerCoinBalance: Number(caller?.coin_balance ?? 0),
+        hostEarnedPaiseTotal: call.host_earned_paise,
+        shouldTerminate: true,
+        terminateReason: call.end_reason || 'CALL_ALREADY_ENDED',
+      };
+    }
+
+    const caller = await tx.queryOne<UserRow>('SELECT * FROM users WHERE id = $1', [call.caller_id]);
+    const callee = await tx.queryOne<UserRow>('SELECT * FROM users WHERE id = $1', [call.callee_id]);
+    if (!caller || !callee) {
+      throw new Error('Call participants missing');
+    }
+
+    const newDuration = call.duration_seconds + delta;
+    const isDarkPaused = Boolean(params.isDarkScreenPaused && call.call_type === 'VIDEO');
+    const newDarkPausedSeconds = call.dark_screen_paused_seconds + (isDarkPaused ? delta : 0);
+
+    // Effective active seconds excluding dark-screen pauses
+    const effectiveActiveSeconds = Math.max(0, newDuration - newDarkPausedSeconds);
+    const inFreeVibeCheck = effectiveActiveSeconds <= settings.freeVibeCheckSeconds;
+    const newBillableSeconds = Math.max(0, effectiveActiveSeconds - settings.freeVibeCheckSeconds);
+
+    // Caller pays only when caller is MALE calling a FEMALE or paid pool; females are free!
+    const callerPays = caller.gender === 'MALE';
+    const ratePerMin = call.call_type === 'VIDEO' ? settings.videoCoinsPerMin : settings.audioCoinsPerMin;
+
+    // Number of started 60s minutes past the free vibe check window
+    const requiredMinutesBilled = newBillableSeconds > 0 ? Math.ceil(newBillableSeconds / 60) : 0;
+    const expectedTotalCoins = callerPays ? requiredMinutesBilled * ratePerMin : 0;
+    const coinsDueThisTick = Math.max(0, expectedTotalCoins - call.coins_charged);
+
+    let coinsChargedThisTick = 0;
+    let hostPaiseThisTick = 0;
+    let updatedBalance = Number(caller.coin_balance);
+    let shouldTerminate = false;
+    let terminateReason: string | undefined;
+
+    if (coinsDueThisTick > 0) {
+      if (updatedBalance < coinsDueThisTick) {
+        shouldTerminate = true;
+        terminateReason = 'INSUFFICIENT_COINS';
+      } else {
+        updatedBalance -= coinsDueThisTick;
+        coinsChargedThisTick = coinsDueThisTick;
+
+        await tx.execute('UPDATE users SET coin_balance = $1 WHERE id = $2', [updatedBalance, caller.id]);
+        await tx.execute(
+          `INSERT INTO wallet_transactions (id, user_id, ledger_type, tx_type, amount, reference_id, description, created_at)
+           VALUES ($1, $2, 'COIN', 'CALL_DEBIT', $3, $4, $5, $6)`,
+          [
+            crypto.randomUUID(),
+            caller.id,
+            -coinsChargedThisTick,
+            call.id,
+            `${call.call_type} call minute charge`,
+            now,
+          ]
+        );
+
+        // Verified female hosts earn INR service reward share (never raw withdrawable coins!)
+        if (callee.gender === 'FEMALE' && callee.is_verified_host) {
+          hostPaiseThisTick = Math.round(
+            (coinsChargedThisTick * settings.coinToPaiseRate * settings.hostSharePercent) / 100
+          );
+          await tx.execute('UPDATE users SET host_earnings_paise = host_earnings_paise + $1 WHERE id = $2', [
+            hostPaiseThisTick,
+            callee.id,
+          ]);
+          await tx.execute(
+            `INSERT INTO wallet_transactions (id, user_id, ledger_type, tx_type, amount, reference_id, description, created_at)
+             VALUES ($1, $2, 'HOST_EARNING', 'HOST_CALL_CREDIT', $3, $4, $5, $6)`,
+            [
+              crypto.randomUUID(),
+              callee.id,
+              hostPaiseThisTick,
+              call.id,
+              `Listener reward for ${call.call_type.toLowerCase()} call`,
+              now,
+            ]
+          );
+        }
+      }
+    }
+
+    const totalCoinsCharged = call.coins_charged + coinsChargedThisTick;
+    const totalHostPaise = call.host_earned_paise + hostPaiseThisTick;
+
+    await tx.execute(
+      `UPDATE calls SET
+        status = $1,
+        billing_started_at = COALESCE(billing_started_at, $2),
+        ended_at = CASE WHEN $3 = 1 THEN $4 ELSE ended_at END,
+        duration_seconds = $5,
+        billable_seconds = $6,
+        dark_screen_paused_seconds = $7,
+        coins_charged = $8,
+        host_earned_paise = $9,
+        end_reason = COALESCE($10, end_reason)
+       WHERE id = $11`,
+      [
+        shouldTerminate ? 'ENDED' : 'ACTIVE',
+        inFreeVibeCheck ? null : now,
+        shouldTerminate ? 1 : 0,
+        now,
+        newDuration,
+        newBillableSeconds,
+        newDarkPausedSeconds,
+        totalCoinsCharged,
+        totalHostPaise,
+        terminateReason ?? null,
+        call.id,
+      ]
+    );
+
+    if (shouldTerminate) {
+      await tx.execute('UPDATE users SET is_busy = 0 WHERE id IN ($1, $2)', [caller.id, callee.id]);
+    }
+
+    return {
+      callId: call.id,
+      durationSeconds: newDuration,
+      billableSeconds: newBillableSeconds,
+      inFreeVibeCheck,
+      darkScreenPaused: isDarkPaused,
+      coinsChargedThisTick,
+      totalCoinsCharged,
+      callerCoinBalance: updatedBalance,
+      hostEarnedPaiseTotal: totalHostPaise,
+      shouldTerminate,
+      terminateReason,
+    };
+  });
+}
+
+export async function sendVirtualGift(
+  params: {
+    senderId: string;
+    receiverId: string;
+    callId?: string;
+    giftName: string;
+    giftCoins: number;
+  },
+  database: AppDatabase = db
+): Promise<{ senderBalance: number; hostEarnedPaise: number }> {
+  const settings = await getPlatformSettings(database);
+  const coins = Math.max(1, Math.round(params.giftCoins));
+  const now = new Date().toISOString();
+
+  return database.withTransaction(async (tx) => {
+    const sender = await tx.queryOne<UserRow>('SELECT * FROM users WHERE id = $1', [params.senderId]);
+    const receiver = await tx.queryOne<UserRow>('SELECT * FROM users WHERE id = $1', [params.receiverId]);
+    if (!sender || !receiver) throw new Error('User not found');
+    if (sender.coin_balance < coins) throw new Error('Insufficient coin balance for this gift');
+
+    const newBalance = Number(sender.coin_balance) - coins;
+    await tx.execute('UPDATE users SET coin_balance = $1 WHERE id = $2', [newBalance, sender.id]);
+    await tx.execute(
+      `INSERT INTO wallet_transactions (id, user_id, ledger_type, tx_type, amount, reference_id, description, created_at)
+       VALUES ($1, $2, 'COIN', 'GIFT_DEBIT', $3, $4, $5, $6)`,
+      [crypto.randomUUID(), sender.id, -coins, params.callId ?? receiver.id, `Sent gift: ${params.giftName}`, now]
+    );
+
+    let hostEarnedPaise = 0;
+    if (receiver.gender === 'FEMALE' && receiver.is_verified_host) {
+      hostEarnedPaise = Math.round((coins * settings.coinToPaiseRate * settings.hostSharePercent) / 100);
+      await tx.execute('UPDATE users SET host_earnings_paise = host_earnings_paise + $1 WHERE id = $2', [
+        hostEarnedPaise,
+        receiver.id,
+      ]);
+      await tx.execute(
+        `INSERT INTO wallet_transactions (id, user_id, ledger_type, tx_type, amount, reference_id, description, created_at)
+         VALUES ($1, $2, 'HOST_EARNING', 'HOST_GIFT_CREDIT', $3, $4, $5, $6)`,
+        [crypto.randomUUID(), receiver.id, hostEarnedPaise, params.callId ?? sender.id, `Gift reward: ${params.giftName}`, now]
+      );
+    }
+
+    return { senderBalance: newBalance, hostEarnedPaise };
+  });
+}
