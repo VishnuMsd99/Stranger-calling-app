@@ -64,6 +64,43 @@ callsRouter.get('/icebreakers', (_req, res) => {
   res.json({ cards: ICEBREAKER_CARDS });
 });
 
+// Fallback polling endpoint for incoming/matched calls (ensures delivery even behind strict CDN proxies)
+callsRouter.get('/incoming', requireUser, async (req: AuthenticatedRequest, res) => {
+  const me = req.user!;
+  const call = await db.queryOne<CallRow>(
+    `SELECT * FROM calls
+     WHERE (callee_id = $1 OR caller_id = $1)
+       AND status IN ('RINGING', 'ACTIVE')
+     ORDER BY started_at DESC LIMIT 1`,
+    [me.id]
+  );
+  if (!call) {
+    res.json({ call: null });
+    return;
+  }
+  const peerId = call.caller_id === me.id ? call.callee_id : call.caller_id;
+  const peerRow = await db.queryOne<UserRow>('SELECT * FROM users WHERE id = $1', [peerId]);
+  if (!peerRow) {
+    res.json({ call: null });
+    return;
+  }
+  const settings = await getPlatformSettings();
+  const media = await createMediaSession(call.room_name, me.id, me.nickname);
+  res.json({
+    call: {
+      callId: call.id,
+      roomName: call.room_name,
+      callType: call.call_type,
+      matchMode: call.match_mode,
+      language: call.language,
+      peer: toPublicProfile(peerRow),
+      media,
+      freeVibeCheckSeconds: settings.freeVibeCheckSeconds,
+      isInitiator: call.caller_id === me.id,
+    },
+  });
+});
+
 // Start a direct 1-on-1 call with an online Verified Host
 callsRouter.post('/start', requireUser, async (req: AuthenticatedRequest, res) => {
   try {

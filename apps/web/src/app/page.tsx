@@ -98,6 +98,7 @@ export default function HomePage() {
   // Active call & incoming call state
   const [activeCall, setActiveCall] = useState<ActiveCallSession | null>(null);
   const [incomingCall, setIncomingCall] = useState<ActiveCallSession | null>(null);
+  const [socketConnected, setSocketConnected] = useState(false);
   const socketRef = useRef<Socket | null>(null);
   const [socketState, setSocketState] = useState<Socket | null>(null);
 
@@ -154,9 +155,15 @@ export default function HomePage() {
       return;
     }
 
-    const s = io(getApiUrl(), { auth: { token } });
+    const s = io(getApiUrl(), {
+      auth: { token },
+      transports: ['polling', 'websocket'],
+    });
     socketRef.current = s;
     setSocketState(s);
+
+    s.on('connect', () => setSocketConnected(true));
+    s.on('disconnect', () => setSocketConnected(false));
 
     s.on('call:incoming', (payload: Omit<ActiveCallSession, 'isInitiator'>) => {
       setIncomingCall({ ...payload, isInitiator: false });
@@ -168,9 +175,27 @@ export default function HomePage() {
     });
 
     return () => {
+      setSocketConnected(false);
       s.disconnect();
     };
   }, [token]);
+
+  // Fallback polling for incoming/matched calls every 4s while idle
+  useEffect(() => {
+    if (!token || activeCall || incomingCall) return;
+    const poller = setInterval(async () => {
+      try {
+        const res = await apiFetch<{ call: ActiveCallSession | null }>('/api/calls/incoming', {}, token);
+        if (res.call && !res.call.isInitiator) {
+          setSearchingRoulette(false);
+          setIncomingCall(res.call);
+        }
+      } catch {
+        // ignore transient poll error
+      }
+    }, 4000);
+    return () => clearInterval(poller);
+  }, [token, activeCall, incomingCall]);
 
   async function handleSendOtp(e: React.FormEvent) {
     e.preventDefault();
@@ -593,6 +618,14 @@ export default function HomePage() {
         </div>
 
         <div className="flex items-center gap-2">
+          <span
+            className={`inline-flex items-center gap-1 rounded-full px-2 py-1 text-[10px] font-medium ${
+              socketConnected ? 'bg-[#2dd4bf]/15 text-[#2dd4bf]' : 'bg-amber-500/15 text-amber-300'
+            }`}
+          >
+            <span className={`h-1.5 w-1.5 rounded-full ${socketConnected ? 'bg-[#2dd4bf]' : 'bg-amber-400'}`} />
+            {socketConnected ? 'Live' : 'Sync'}
+          </span>
           {me.gender === 'MALE' ? (
             <button
               onClick={() => setTab('wallet')}
