@@ -42,6 +42,7 @@ services:
     environment:
       NODE_ENV: production
       PORT: 4000
+      SERVE_WEB: "false"
       DATABASE_URL: postgresql://koode:${POSTGRES_PASSWORD:-koode_secret_change_me}@postgres:5432/koode
       REDIS_URL: redis://redis:6379
     ports:

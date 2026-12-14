@@ -22,7 +22,7 @@ import {
 } from 'lucide-react';
 import { io, Socket } from 'socket.io-client';
 import ActiveCallStage from '@/components/ActiveCallStage';
-import { ActiveCallSession, API_URL, apiFetch, PublicProfile, SelfProfile } from '@/lib/api';
+import { ActiveCallSession, apiFetch, getApiUrl, PublicProfile, SelfProfile } from '@/lib/api';
 
 interface LanguageMeta {
   code: string;
@@ -149,7 +149,7 @@ export default function KoodeHomePage() {
       return;
     }
 
-    const s = io(API_URL, { auth: { token } });
+    const s = io(getApiUrl(), { auth: { token } });
     socketRef.current = s;
     setSocketState(s);
 

@@ -43,7 +43,7 @@ authRouter.post('/otp/verify', async (req, res) => {
 
 // Quick seeded persona switch for local Web MVP testing only (disabled in production!)
 authRouter.post('/demo-login', async (req, res) => {
-  if (config.nodeEnv === 'production') {
+  if (!config.allowDemoLogin) {
     res.status(403).json({ error: 'Demo login is disabled in production' });
     return;
   }

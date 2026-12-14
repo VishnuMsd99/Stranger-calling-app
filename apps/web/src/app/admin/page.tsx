@@ -12,7 +12,7 @@ import {
   ShieldCheck,
   Wallet,
 } from 'lucide-react';
-import { API_URL, apiFetch } from '@/lib/api';
+import { apiFetch, getApiUrl } from '@/lib/api';
 
 interface AdminOverview {
   kpis: {
@@ -138,7 +138,7 @@ export default function AdminDashboardPage() {
 
   async function downloadCsv() {
     if (!adminToken) return;
-    const res = await fetch(`${API_URL}/api/admin/finance/export`, {
+    const res = await fetch(`${getApiUrl()}/api/admin/finance/export`, {
       headers: { Authorization: `Bearer ${adminToken}` },
     });
     const text = await res.text();
