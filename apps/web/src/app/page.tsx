@@ -2142,14 +2142,12 @@ export default function HomePage() {
                 >
                   All
                 </button>
-                {Array.from(
-                  new Map(
-                    [
-                      ...(hostFilterLang ? languages.filter((l) => l.code === hostFilterLang) : []),
-                      ...languages.slice(0, 4),
-                    ].map((l) => [l.code, l])
-                  ).values()
-                ).map((l) => (
+                {[
+                  ...(hostFilterLang ? languages.filter((l) => l.code === hostFilterLang) : []),
+                  ...languages.slice(0, 4),
+                ]
+                  .filter((l, idx, arr) => arr.findIndex((x) => x.code === l.code) === idx)
+                  .map((l) => (
                   <button
                     key={l.code}
                     onClick={() => applyLanguageChoice(l.code, false)}
