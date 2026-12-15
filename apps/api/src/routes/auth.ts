@@ -74,7 +74,17 @@ authRouter.patch('/me', requireUser, async (req: AuthenticatedRequest, res) => {
         languages: z.array(z.string().min(2).max(8)).min(1).optional(),
         moods: z.array(z.string().min(2).max(32)).min(1).optional(),
         bio: z.string().max(240).optional(),
-        avatarId: z.string().max(40).optional(),
+        avatarId: z
+          .string()
+          .max(350000)
+          .refine(
+            (val) =>
+              val.length <= 40 ||
+              /^data:image\/(jpeg|jpg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(val) ||
+              (val.startsWith('https://') && val.length <= 500),
+            'Avatar must be a preset ID or a valid resized photo (JPEG/PNG/WebP under 250KB)'
+          )
+          .optional(),
         voiceIntroUrl: z.string().max(500).nullable().optional(),
       })
       .parse(req.body);

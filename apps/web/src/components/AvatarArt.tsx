@@ -63,6 +63,7 @@ export function AvatarArt({
   nickname: string;
   size?: number;
 }) {
+  const isPhoto = Boolean(avatarId && (avatarId.startsWith('data:image/') || avatarId.startsWith('https://')));
   const variant = stableIndex(avatarId, nickname);
 
   return (
@@ -71,11 +72,54 @@ export function AvatarArt({
       className="relative flex shrink-0 items-center justify-center overflow-hidden rounded-full bg-[#ffdfb5] ring-1 ring-[#e7e4ed]"
       title={nickname}
     >
-      <svg viewBox="0 0 100 100" className="h-[88%] w-[88%]" aria-hidden="true">
-        <BuddyGlyph variant={variant} />
-      </svg>
+      {isPhoto ? (
+        /* eslint-disable-next-line @next/next/no-img-element */
+        <img src={avatarId} alt={nickname} className="h-full w-full object-cover" />
+      ) : (
+        <svg viewBox="0 0 100 100" className="h-[88%] w-[88%]" aria-hidden="true">
+          <BuddyGlyph variant={variant} />
+        </svg>
+      )}
     </div>
   );
+}
+
+/**
+ * Center-crops any selected photo to a 256x256 square JPEG so profile avatars
+ * keep a consistent size across Host Live, Active Call, and Again screens.
+ */
+export async function resizeProfilePhoto(file: File, targetSize = 256): Promise<string> {
+  if (!file.type.startsWith('image/')) {
+    throw new Error('Please choose an image file (JPG, PNG, or WebP)');
+  }
+  if (file.size > 5 * 1024 * 1024) {
+    throw new Error('Image must be under 5 MB');
+  }
+
+  const objectUrl = URL.createObjectURL(file);
+  try {
+    const img = await new Promise<HTMLImageElement>((resolve, reject) => {
+      const el = new Image();
+      el.onload = () => resolve(el);
+      el.onerror = () => reject(new Error('Could not read image'));
+      el.src = objectUrl;
+    });
+
+    const side = Math.min(img.naturalWidth || img.width, img.naturalHeight || img.height);
+    const sx = Math.max(0, Math.floor(((img.naturalWidth || img.width) - side) / 2));
+    const sy = Math.max(0, Math.floor(((img.naturalHeight || img.height) - side) / 2));
+
+    const canvas = document.createElement('canvas');
+    canvas.width = targetSize;
+    canvas.height = targetSize;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) throw new Error('Image processing unavailable');
+
+    ctx.drawImage(img, sx, sy, side, side, 0, 0, targetSize, targetSize);
+    return canvas.toDataURL('image/jpeg', 0.82);
+  } finally {
+    URL.revokeObjectURL(objectUrl);
+  }
 }
 
 export function WaveMarkLogo({ size = 34 }: { size?: number }) {

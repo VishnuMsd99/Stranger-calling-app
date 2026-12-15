@@ -6,6 +6,7 @@ import {
   BadgeCheck,
   BarChart3,
   Bell,
+  Camera,
   Check,
   ChevronRight,
   Coins,
@@ -32,7 +33,7 @@ import {
 } from 'lucide-react';
 import { io, Socket } from 'socket.io-client';
 import ActiveCallStage from '@/components/ActiveCallStage';
-import { AvatarArt, BuddyPairIllustration, VoiceWave, WaveMarkLogo } from '@/components/AvatarArt';
+import { AvatarArt, BuddyPairIllustration, resizeProfilePhoto, VoiceWave, WaveMarkLogo } from '@/components/AvatarArt';
 import { HostEarningsCalculator } from '@/components/EarningsCalculator';
 import { PostCallReceipt } from '@/components/PostCallReceipt';
 import {
@@ -191,6 +192,7 @@ export default function HomePage() {
   const [editBio, setEditBio] = useState('');
   const [editAvatar, setEditAvatar] = useState('avatar-1');
   const [savingProfile, setSavingProfile] = useState(false);
+  const [uploadingPhoto, setUploadingPhoto] = useState(false);
 
   // Call, incoming & receipt state
   const [activeCall, setActiveCall] = useState<ActiveCallSession | null>(null);
@@ -598,6 +600,24 @@ export default function HomePage() {
       notify(err instanceof Error ? err.message : 'Could not update profile');
     } finally {
       setSavingProfile(false);
+    }
+  }
+
+  async function handlePhotoUpload(e: React.ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file || !token) return;
+    setUploadingPhoto(true);
+    try {
+      const dataUrl = await resizeProfilePhoto(file, 256);
+      setEditAvatar(dataUrl);
+      await apiFetch('/api/auth/me', { method: 'PATCH', body: JSON.stringify({ avatarId: dataUrl }) }, token);
+      notify('Profile photo updated (256×256)');
+      await refreshProfileAndData(token);
+    } catch (err) {
+      notify(err instanceof Error ? err.message : 'Photo upload failed');
+    } finally {
+      setUploadingPhoto(false);
     }
   }
 
@@ -1610,6 +1630,27 @@ export default function HomePage() {
                     {me.isOnline ? 'Go offline' : 'Go online'}
                   </button>
                 </div>
+
+                {/* Host Profile Photo Upload (256x256 square, shown on Host Live & Calls) */}
+                <div className="flex flex-wrap items-center justify-between gap-3 rounded-[21px] border border-[#e7e4ed] bg-white p-4">
+                  <div className="flex items-center gap-3">
+                    <AvatarArt avatarId={me.avatarId} nickname={me.nickname} size={52} />
+                    <div>
+                      <p className="text-sm font-bold text-[#242035]">Host Profile Picture</p>
+                      <p className="text-xs text-[#706b80]">Shown in Host Live & calls (auto-cropped 256×256)</p>
+                    </div>
+                  </div>
+                  <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-2xl bg-[#6845d7] px-4 py-2.5 text-xs font-bold text-white hover:brightness-95">
+                    <Camera className="h-3.5 w-3.5" />
+                    {uploadingPhoto ? 'Uploading...' : 'Upload photo'}
+                    <input
+                      type="file"
+                      accept="image/jpeg,image/png,image/webp"
+                      onChange={handlePhotoUpload}
+                      className="hidden"
+                    />
+                  </label>
+                </div>
               </section>
 
               {me.kycStatus !== 'APPROVED' && (
@@ -1688,18 +1729,36 @@ export default function HomePage() {
         <main className="mx-auto grid max-w-4xl grid-cols-1 gap-6 px-4 pt-6 sm:px-6 md:grid-cols-2">
           {/* Edit Alias & Buddy */}
           <form onSubmit={handleSaveProfile} className="space-y-4 rounded-[21px] border border-[#e7e4ed] bg-white p-6">
-            <div className="flex items-center gap-3.5">
-              <AvatarArt avatarId={editAvatar} nickname={editNickname || me.nickname} size={58} />
-              <div>
-                <h1 className="text-lg font-bold text-[#242035]">{me.nickname}</h1>
-                <p className="text-xs text-[#706b80]">
-                  {me.publicHandle} · Trust {me.trustScore}/100
-                </p>
+            <div className="flex items-center justify-between gap-3.5">
+              <div className="flex items-center gap-3.5">
+                <AvatarArt avatarId={editAvatar} nickname={editNickname || me.nickname} size={64} />
+                <div>
+                  <h1 className="text-lg font-bold text-[#242035]">{me.nickname}</h1>
+                  <p className="text-xs text-[#706b80]">
+                    {me.publicHandle} · Trust {me.trustScore}/100
+                  </p>
+                </div>
               </div>
+              <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-2xl bg-[#f0edff] px-3.5 py-2 text-xs font-bold text-[#5833c6] hover:brightness-95">
+                <Camera className="h-3.5 w-3.5" />
+                {uploadingPhoto ? 'Uploading...' : 'Upload photo'}
+                <input type="file" accept="image/jpeg,image/png,image/webp" onChange={handlePhotoUpload} className="hidden" />
+              </label>
             </div>
 
             <div>
-              <label className="block text-xs font-bold text-[#242035]">Choose Buddy Avatar</label>
+              <div className="flex items-center justify-between">
+                <label className="block text-xs font-bold text-[#242035]">Photo or Buddy Avatar (256×256)</label>
+                {editAvatar.startsWith('data:image/') && (
+                  <button
+                    type="button"
+                    onClick={() => setEditAvatar('avatar-1')}
+                    className="text-[11px] font-bold text-[#b62f3d] hover:underline"
+                  >
+                    Remove photo
+                  </button>
+                )}
+              </div>
               <div className="mt-2 flex flex-wrap gap-2">
                 {AVATAR_OPTIONS.map((av) => (
                   <button
