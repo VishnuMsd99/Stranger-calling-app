@@ -2269,7 +2269,7 @@ export default function HomePage() {
                   <div className="flex flex-wrap justify-center gap-2">
                     <button
                       type="button"
-                      onClick={toggleRouletteQueue}
+                      onClick={toggleRoulette}
                       className="rounded-2xl bg-[#6845d7] px-4 py-2 text-xs font-bold text-white"
                     >
                       Quick Match in {currentLang?.label}
