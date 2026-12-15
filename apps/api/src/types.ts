@@ -52,6 +52,7 @@ export interface PublicProfile {
 }
 
 export interface SelfProfile extends PublicProfile {
+  phone?: string;
   kycStatus: KycStatus;
   coinBalance: number;
   hostEarningsPaise: number;
@@ -91,6 +92,7 @@ export function toPublicProfile(row: UserRow): PublicProfile {
 export function toSelfProfile(row: UserRow): SelfProfile {
   return {
     ...toPublicProfile(row),
+    phone: row.phone,
     kycStatus: row.kyc_status,
     coinBalance: Number(row.coin_balance),
     hostEarningsPaise: Number(row.host_earnings_paise),

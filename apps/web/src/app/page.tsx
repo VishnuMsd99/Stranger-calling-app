@@ -275,7 +275,7 @@ export default function HomePage() {
     if (typeof window === 'undefined') return;
     const entry: SavedAccount = {
       userId: profile.id,
-      phone: profile.phone,
+      phone: profile.phone || '',
       nickname: profile.nickname,
       gender: profile.gender,
       avatarId: profile.avatarId || 'avatar-1',

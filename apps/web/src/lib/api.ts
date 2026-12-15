@@ -16,6 +16,7 @@ export const API_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:4000
 
 export interface SelfProfile {
   id: string;
+  phone?: string;
   publicHandle: string;
   nickname: string;
   gender: 'MALE' | 'FEMALE';
