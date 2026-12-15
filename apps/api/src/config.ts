@@ -30,5 +30,6 @@ export const config = {
   razorpayKeySecret: process.env.RAZORPAY_KEY_SECRET || '',
   razorpayWebhookSecret: process.env.RAZORPAY_WEBHOOK_SECRET || '',
   razorpayXAccountNumber: process.env.RAZORPAYX_ACCOUNT_NUMBER || '',
+  truecallerPartnerKey: process.env.TRUECALLER_PARTNER_KEY || '',
   googlePlayPackageName: process.env.GOOGLE_PLAY_PACKAGE_NAME || 'com.webtooliner.strangercall',
 };

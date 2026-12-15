@@ -33,6 +33,7 @@ discoveryRouter.get('/meta', async (_req, res) => {
   const settings = await getPlatformSettings();
   res.json({
     appName: config.appName,
+    truecallerPartnerKey: config.truecallerPartnerKey,
     languages: SUPPORTED_LANGUAGES,
     moods: MOOD_TAGS,
     rates: {

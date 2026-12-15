@@ -107,6 +107,32 @@ export async function verifyOtpAndLogin(
 
   await database.execute('DELETE FROM otp_codes WHERE phone = $1', [phone]);
 
+  return loginOrCreateVerifiedPhoneUser(
+    {
+      phone,
+      nickname: params.nickname,
+      gender: params.gender,
+      languages: params.languages,
+      acceptTerms: params.acceptTerms,
+      confirm18Plus: params.confirm18Plus,
+    },
+    database
+  );
+}
+
+/** Find or register a user after their phone ownership has been verified (OTP or Truecaller). */
+export async function loginOrCreateVerifiedPhoneUser(
+  params: {
+    phone: string;
+    nickname?: string;
+    gender?: Gender;
+    languages?: string[];
+    acceptTerms?: boolean;
+    confirm18Plus?: boolean;
+  },
+  database: AppDatabase = db
+): Promise<{ user: UserRow; isNewUser: boolean }> {
+  const phone = normalizePhone(params.phone);
   const existing = await database.queryOne<UserRow>('SELECT * FROM users WHERE phone = $1', [phone]);
   if (existing) {
     if (existing.deleted_at) {

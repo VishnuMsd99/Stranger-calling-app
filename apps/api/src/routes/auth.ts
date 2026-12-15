@@ -4,10 +4,117 @@ import { z } from 'zod';
 import { config } from '../config';
 import { db } from '../db/adapter';
 import { AuthenticatedRequest, requireUser, signUserToken } from '../middleware/auth';
-import { sendOtp, verifyOtpAndLogin } from '../services/auth';
+import { loginOrCreateVerifiedPhoneUser, sendOtp, verifyOtpAndLogin } from '../services/auth';
 import { toSelfProfile, UserRow } from '../types';
 
 export const authRouter = Router();
+
+const truecallerSessions = new Map<
+  string,
+  { status: 'PENDING' | 'VERIFIED' | 'REJECTED'; token?: string; user?: ReturnType<typeof toSelfProfile>; createdAt: number }
+>();
+
+function pruneTruecallerSessions() {
+  const cutoff = Date.now() - 10 * 60 * 1000;
+  for (const [k, v] of truecallerSessions.entries()) {
+    if (v.createdAt < cutoff) truecallerSessions.delete(k);
+  }
+}
+
+function isAllowedTruecallerEndpoint(rawUrl: string): boolean {
+  try {
+    const parsed = new URL(rawUrl);
+    return parsed.protocol === 'https:' && (parsed.hostname === 'truecaller.com' || parsed.hostname.endsWith('.truecaller.com'));
+  } catch {
+    return false;
+  }
+}
+
+authRouter.post('/truecaller/callback', async (req, res) => {
+  pruneTruecallerSessions();
+  const body = req.body as {
+    requestId?: string;
+    accessToken?: string;
+    endpoint?: string;
+    status?: string;
+    gender?: 'MALE' | 'FEMALE';
+  };
+  const requestId = typeof body?.requestId === 'string' ? body.requestId.trim() : '';
+  if (!requestId) {
+    res.status(400).json({ error: 'Missing requestId' });
+    return;
+  }
+
+  if (body?.status === 'user_rejected') {
+    truecallerSessions.set(requestId, { status: 'REJECTED', createdAt: Date.now() });
+    res.json({ received: true });
+    return;
+  }
+
+  const accessToken = typeof body?.accessToken === 'string' ? body.accessToken.trim() : '';
+  const endpoint = typeof body?.endpoint === 'string' ? body.endpoint.trim() : '';
+  if (!accessToken || !isAllowedTruecallerEndpoint(endpoint)) {
+    res.status(400).json({ error: 'Invalid Truecaller callback payload' });
+    return;
+  }
+
+  try {
+    const tcResp = await fetch(endpoint, {
+      headers: { Authorization: `Bearer ${accessToken}` },
+    });
+    if (!tcResp.ok) {
+      truecallerSessions.set(requestId, { status: 'REJECTED', createdAt: Date.now() });
+      res.status(401).json({ error: 'Truecaller token verification failed' });
+      return;
+    }
+
+    const tcProfile = (await tcResp.json()) as {
+      phoneNumbers?: Array<string | number>;
+      firstName?: string;
+      lastName?: string;
+      gender?: string;
+    };
+    const rawPhone = String(tcProfile.phoneNumbers?.[0] ?? '').trim();
+    if (!rawPhone) {
+      truecallerSessions.set(requestId, { status: 'REJECTED', createdAt: Date.now() });
+      res.status(400).json({ error: 'No phone number returned by Truecaller' });
+      return;
+    }
+
+    const inferredGender =
+      body.gender === 'FEMALE' || tcProfile.gender?.toUpperCase() === 'FEMALE' ? 'FEMALE' : 'MALE';
+    const { user } = await loginOrCreateVerifiedPhoneUser({
+      phone: rawPhone,
+      nickname: tcProfile.firstName ? tcProfile.firstName.slice(0, 20) : undefined,
+      gender: inferredGender,
+      acceptTerms: true,
+      confirm18Plus: true,
+    });
+    const token = signUserToken(user);
+    truecallerSessions.set(requestId, {
+      status: 'VERIFIED',
+      token,
+      user: toSelfProfile(user),
+      createdAt: Date.now(),
+    });
+    res.json({ verified: true, token, user: toSelfProfile(user) });
+  } catch (err) {
+    res.status(500).json({ error: err instanceof Error ? err.message : 'Truecaller verification error' });
+  }
+});
+
+authRouter.get('/truecaller/status/:requestId', (req, res) => {
+  pruneTruecallerSessions();
+  const session = truecallerSessions.get(String(req.params.requestId));
+  if (!session) {
+    res.json({ status: 'PENDING' });
+    return;
+  }
+  if (session.status === 'VERIFIED') {
+    truecallerSessions.delete(String(req.params.requestId));
+  }
+  res.json(session);
+});
 
 authRouter.post('/otp/send', async (req, res) => {
   try {

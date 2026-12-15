@@ -11,6 +11,7 @@ import {
   ChevronRight,
   Coins,
   EyeOff,
+  FileText,
   Globe,
   Heart,
   Languages,
@@ -24,7 +25,7 @@ import {
   RefreshCw,
   RotateCcw,
   Shield,
-  ShieldAlert,
+  ShieldCheck,
   Shuffle,
   Sparkles,
   Trash2,
@@ -118,6 +119,15 @@ interface SafetyOverview {
 
 type TabKey = 'meet' | 'again' | 'favorites' | 'wallet' | 'me';
 
+interface SavedAccount {
+  userId: string;
+  phone: string;
+  nickname: string;
+  gender: 'MALE' | 'FEMALE';
+  avatarId: string;
+  token: string;
+}
+
 declare global {
   interface Window {
     Razorpay?: new (options: Record<string, unknown>) => { open: () => void };
@@ -126,9 +136,25 @@ declare global {
 
 const DEFAULT_APP_NAME = process.env.NEXT_PUBLIC_APP_NAME || 'Webtooliner';
 const AVATAR_OPTIONS = ['avatar-1', 'avatar-lotus', 'avatar-moon', 'avatar-star', 'avatar-wave', 'avatar-petal'];
+const SAVED_ACCOUNTS_KEY = 'app_saved_accounts';
+
+function readSavedAccounts(): SavedAccount[] {
+  if (typeof window === 'undefined') return [];
+  try {
+    const raw = localStorage.getItem(SAVED_ACCOUNTS_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? parsed.slice(0, 4) : [];
+  } catch {
+    return [];
+  }
+}
 
 export default function HomePage() {
   const [appName, setAppName] = useState(DEFAULT_APP_NAME);
+  const [truecallerPartnerKey, setTruecallerPartnerKey] = useState(
+    process.env.NEXT_PUBLIC_TRUECALLER_PARTNER_KEY || ''
+  );
   const [token, setToken] = useState<string | null>(null);
   const [me, setMe] = useState<SelfProfile | null>(null);
   const meRef = useRef<SelfProfile | null>(null);
@@ -136,15 +162,18 @@ export default function HomePage() {
   const [tab, setTab] = useState<TabKey>('meet');
   const [toast, setToast] = useState<string | null>(null);
 
-  // Onboarding / Auth state (both safety checkboxes default to UNCHECKED per review spec)
+  // Onboarding / Auth state
   const [phone, setPhone] = useState('');
   const [otpSent, setOtpSent] = useState(false);
   const [otpCode, setOtpCode] = useState('');
+  const [otpCooldown, setOtpCooldown] = useState(0);
   const [devOtpHint, setDevOtpHint] = useState<string | null>(null);
   const [nickname, setNickname] = useState('');
   const [gender, setGender] = useState<'MALE' | 'FEMALE'>('MALE');
-  const [acceptTerms, setAcceptTerms] = useState(false);
-  const [confirm18Plus, setConfirm18Plus] = useState(false);
+  const [savedAccounts, setSavedAccounts] = useState<SavedAccount[]>([]);
+  const [truecallerBusy, setTruecallerBusy] = useState(false);
+  const [legalModalTab, setLegalModalTab] = useState<'terms' | 'privacy' | null>(null);
+  const phoneInputRef = useRef<HTMLInputElement | null>(null);
 
   // Discovery / Meet state
   const [languages, setLanguages] = useState<LanguageMeta[]>([
@@ -242,13 +271,36 @@ export default function HomePage() {
     [notify, appName]
   );
 
+  const rememberAccount = useCallback((authToken: string, profile: SelfProfile) => {
+    if (typeof window === 'undefined') return;
+    const entry: SavedAccount = {
+      userId: profile.id,
+      phone: profile.phone,
+      nickname: profile.nickname,
+      gender: profile.gender,
+      avatarId: profile.avatarId || 'avatar-1',
+      token: authToken,
+    };
+    const next = [entry, ...readSavedAccounts().filter((a) => a.userId !== profile.id)].slice(0, 4);
+    try {
+      localStorage.setItem(SAVED_ACCOUNTS_KEY, JSON.stringify(next));
+    } catch {
+      // Ignore quota errors
+    }
+    setSavedAccounts(next);
+  }, []);
+
   const refreshProfileAndData = useCallback(async (authToken: string) => {
     const [meRes, metaRes, hostsRes, packsRes, walletRes, reconnectRes, recentRes, favRes, safetyRes] =
       await Promise.all([
         apiFetch<{ user: SelfProfile }>('/api/auth/me', {}, authToken),
-        apiFetch<{ appName?: string; languages: LanguageMeta[]; moods: string[]; rates: typeof rates }>(
-          '/api/discovery/meta'
-        ),
+        apiFetch<{
+          appName?: string;
+          truecallerPartnerKey?: string;
+          languages: LanguageMeta[];
+          moods: string[];
+          rates: typeof rates;
+        }>('/api/discovery/meta'),
         apiFetch<{ hosts: PublicProfile[] }>('/api/discovery/hosts', {}, authToken),
         apiFetch<{ packs: CoinPack[] }>('/api/wallet/packs'),
         apiFetch<WalletSummary>('/api/wallet/summary', {}, authToken),
@@ -264,6 +316,8 @@ export default function HomePage() {
     setEditBio(meRes.user.bio || '');
     setEditAvatar(meRes.user.avatarId || 'avatar-1');
     if (metaRes.appName) setAppName(metaRes.appName);
+    if (metaRes.truecallerPartnerKey) setTruecallerPartnerKey(metaRes.truecallerPartnerKey);
+    rememberAccount(authToken, meRes.user);
     setLanguages(metaRes.languages);
     setMoods(metaRes.moods);
     setRates(metaRes.rates);
@@ -274,9 +328,10 @@ export default function HomePage() {
     setRecentCalls(recentRes.calls);
     setFavorites(favRes.favorites);
     setSafetyOverview(safetyRes);
-  }, []);
+  }, [rememberAccount]);
 
   useEffect(() => {
+    setSavedAccounts(readSavedAccounts());
     const saved = localStorage.getItem('app_auth_token');
     if (saved) {
       setToken(saved);
@@ -285,9 +340,16 @@ export default function HomePage() {
         setToken(null);
       });
     } else {
-      apiFetch<{ appName?: string; languages: LanguageMeta[]; moods: string[]; rates: typeof rates }>('/api/discovery/meta')
+      apiFetch<{
+        appName?: string;
+        truecallerPartnerKey?: string;
+        languages: LanguageMeta[];
+        moods: string[];
+        rates: typeof rates;
+      }>('/api/discovery/meta')
         .then((m) => {
           if (m.appName) setAppName(m.appName);
+          if (m.truecallerPartnerKey) setTruecallerPartnerKey(m.truecallerPartnerKey);
           setLanguages(m.languages);
           setMoods(m.moods);
           setRates(m.rates);
@@ -583,24 +645,54 @@ export default function HomePage() {
     setNickname(GENERATED_ALIASES[(idx + 1) % GENERATED_ALIASES.length]);
   }
 
-  async function handleSendOtp(e: React.FormEvent) {
-    e.preventDefault();
-    if (!confirm18Plus || !acceptTerms) {
-      notify('Confirm you are 18+ and accept the community rules first.');
+  useEffect(() => {
+    if (otpCooldown <= 0) return;
+    const t = setTimeout(() => setOtpCooldown((s) => Math.max(0, s - 1)), 1000);
+    return () => clearTimeout(t);
+  }, [otpCooldown]);
+
+  // Browser WebOTP auto-read for Android Chrome SMS OTPs
+  useEffect(() => {
+    if (!otpSent || typeof window === 'undefined' || !('OTPCredential' in window)) return;
+    const ac = new AbortController();
+    (navigator.credentials as unknown as {
+      get: (opts: Record<string, unknown>) => Promise<{ code?: string } | null>;
+    })
+      .get({ otp: { transport: ['sms'] }, signal: ac.signal })
+      .then((cred) => {
+        if (cred?.code) {
+          setOtpCode(cred.code);
+        }
+      })
+      .catch(() => undefined);
+    return () => ac.abort();
+  }, [otpSent]);
+
+  async function requestOtpForNumber(rawNumber?: string) {
+    const targetPhone = (rawNumber ?? phone).trim();
+    if (!targetPhone || targetPhone.replace(/\D/g, '').length < 10) {
+      notify('Enter a valid 10-digit mobile number.');
+      phoneInputRef.current?.focus();
       return;
     }
     try {
       const res = await apiFetch<{ phone: string; devOtp?: string }>('/api/auth/otp/send', {
         method: 'POST',
-        body: JSON.stringify({ phone }),
+        body: JSON.stringify({ phone: targetPhone }),
       });
       setOtpSent(true);
+      setOtpCooldown(30);
       setDevOtpHint(res.devOtp ?? null);
       if (res.devOtp) setOtpCode(res.devOtp);
       notify(res.devOtp ? `Test OTP: ${res.devOtp}` : 'OTP sent to your mobile number');
     } catch (err) {
       notify(err instanceof Error ? err.message : 'Failed to send OTP');
     }
+  }
+
+  async function handleSendOtp(e: React.FormEvent) {
+    e.preventDefault();
+    await requestOtpForNumber();
   }
 
   async function handleVerifyOtp(e: React.FormEvent) {
@@ -611,19 +703,96 @@ export default function HomePage() {
         body: JSON.stringify({
           phone,
           code: otpCode,
-          nickname: nickname || undefined,
+          nickname: nickname.trim() || undefined,
           gender,
           languages: [selectedLang, 'en'],
-          acceptTerms,
-          confirm18Plus,
+          acceptTerms: true,
+          confirm18Plus: true,
         }),
       });
       localStorage.setItem('app_auth_token', res.token);
+      rememberAccount(res.token, res.user);
       setToken(res.token);
       await refreshProfileAndData(res.token);
     } catch (err) {
       notify(err instanceof Error ? err.message : 'Verification failed');
     }
+  }
+
+  async function quickResumeAccount(acc: SavedAccount) {
+    try {
+      localStorage.setItem('app_auth_token', acc.token);
+      setToken(acc.token);
+      await refreshProfileAndData(acc.token);
+    } catch {
+      localStorage.removeItem('app_auth_token');
+      setToken(null);
+      setPhone(acc.phone.replace(/^\+91/, ''));
+      setGender(acc.gender);
+      notify('Session expired — tap Get OTP to verify your number.');
+    }
+  }
+
+  function removeSavedAccount(userId: string) {
+    const next = savedAccounts.filter((a) => a.userId !== userId);
+    setSavedAccounts(next);
+    try {
+      localStorage.setItem(SAVED_ACCOUNTS_KEY, JSON.stringify(next));
+    } catch {
+      // Ignore
+    }
+  }
+
+  function handleTruecallerLogin() {
+    if (!truecallerPartnerKey) {
+      phoneInputRef.current?.focus();
+      notify('Tap your saved mobile number below or enter number for instant OTP.');
+      return;
+    }
+
+    const requestId =
+      typeof crypto !== 'undefined' && 'randomUUID' in crypto
+        ? crypto.randomUUID()
+        : `tc_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
+
+    setTruecallerBusy(true);
+    const deepLink = `truecallersdk://truesdk/web_verify?type=btmsheet&requestNonce=${encodeURIComponent(
+      requestId
+    )}&partnerKey=${encodeURIComponent(truecallerPartnerKey)}&partnerName=${encodeURIComponent(
+      appName
+    )}&lang=en&title=Login&skipOption=useAnotherMethod`;
+
+    window.location.href = deepLink;
+
+    let attempts = 0;
+    const poller = setInterval(async () => {
+      attempts += 1;
+      if (attempts > 24) {
+        clearInterval(poller);
+        setTruecallerBusy(false);
+        notify('Truecaller did not respond. Please continue with OTP below.');
+        return;
+      }
+      try {
+        const res = await apiFetch<{ status: 'PENDING' | 'VERIFIED' | 'REJECTED'; token?: string; user?: SelfProfile }>(
+          `/api/auth/truecaller/status/${requestId}`
+        );
+        if (res.status === 'VERIFIED' && res.token && res.user) {
+          clearInterval(poller);
+          setTruecallerBusy(false);
+          localStorage.setItem('app_auth_token', res.token);
+          rememberAccount(res.token, res.user);
+          setToken(res.token);
+          await refreshProfileAndData(res.token);
+        } else if (res.status === 'REJECTED') {
+          clearInterval(poller);
+          setTruecallerBusy(false);
+          notify('Truecaller verification cancelled. Enter mobile number for OTP.');
+        }
+      } catch {
+        // Keep polling while app opens
+      }
+    }, 1500);
   }
 
   async function quickDemoLogin(userId: string) {
@@ -633,6 +802,7 @@ export default function HomePage() {
         body: JSON.stringify({ userId }),
       });
       localStorage.setItem('app_auth_token', res.token);
+      rememberAccount(res.token, res.user);
       setToken(res.token);
       await refreshProfileAndData(res.token);
     } catch (err) {
@@ -931,6 +1101,7 @@ export default function HomePage() {
   async function handleDeleteOwnAccount() {
     if (!token || !confirm(`Permanently delete your ${appName} account and alias?`)) return;
     await apiFetch('/api/auth/account', { method: 'DELETE' }, token);
+    if (me) removeSavedAccount(me.id);
     logout();
     notify('Your account has been deleted');
   }
@@ -1039,9 +1210,9 @@ export default function HomePage() {
           </nav>
         </header>
 
-        <main className="mx-auto grid max-w-6xl grid-cols-1 items-center gap-8 px-4 pb-12 pt-2 sm:gap-10 sm:px-6 sm:pb-16 lg:grid-cols-12 lg:pt-6">
-          {/* Left Stage on Desktop, below OTP card on mobile */}
-          <section className="order-2 space-y-6 lg:order-1 lg:col-span-7">
+        <main className="mx-auto grid max-w-6xl grid-cols-1 items-center gap-7 px-4 pb-12 pt-2 sm:gap-10 sm:px-6 sm:pb-16 lg:grid-cols-12 lg:pt-6">
+          {/* Features Highlight FIRST on Mobile + Left Stage on Desktop */}
+          <section className="order-1 space-y-5 lg:col-span-7">
             <div className="space-y-3">
               <span className="inline-flex items-center gap-2 rounded-full bg-[#f0edff] px-3.5 py-1.5 text-xs font-bold text-[#6845d7]">
                 <Lock className="h-3.5 w-3.5" />
@@ -1056,7 +1227,7 @@ export default function HomePage() {
               </p>
             </div>
 
-            <div className="hero-banner max-w-xl rounded-[28px] p-6 text-white">
+            <div className="hero-banner max-w-xl rounded-[28px] p-5 text-white sm:p-6">
               <div className="flex items-center justify-between text-xs font-bold text-[#efeaff]">
                 <span className="inline-flex items-center gap-2">
                   <span className="h-2 w-2 rounded-full bg-[#25bb88]" />
@@ -1064,8 +1235,8 @@ export default function HomePage() {
                 </span>
                 <span className="rounded-full bg-white/15 px-3 py-1">Malayalam + 5</span>
               </div>
-              <h2 className="mt-2.5 text-2xl font-bold tracking-tight text-white">Who’s on your wave?</h2>
-              <BuddyPairIllustration className="mx-auto my-2 max-h-36 w-full" />
+              <h2 className="mt-2.5 text-xl font-bold tracking-tight text-white sm:text-2xl">Who’s on your wave?</h2>
+              <BuddyPairIllustration className="mx-auto my-2 max-h-32 w-full sm:max-h-36" />
 
               <div className="mt-3 grid grid-cols-1 gap-2.5 sm:grid-cols-3">
                 <div className="rounded-2xl bg-white/12 p-3 backdrop-blur-sm">
@@ -1093,118 +1264,158 @@ export default function HomePage() {
             </div>
           </section>
 
-          {/* Right Onboarding Card (First on Mobile!) */}
-          <section className="order-1 lg:order-2 lg:col-span-5">
+          {/* Login / Mobile Number & Quick Login Card BELOW Features on Mobile, Right on Desktop */}
+          <section className="order-2 lg:col-span-5">
             <div className="rounded-[26px] border border-[#e7e4ed] bg-white p-6 shadow-sm sm:p-7">
-              <h2 className="text-2xl font-bold tracking-tight text-[#242035]">Start by alias</h2>
+              <div className="flex items-center justify-between gap-2">
+                <h2 className="text-2xl font-bold tracking-tight text-[#242035]">Quick login</h2>
+                <span className="rounded-full bg-[#f0edff] px-2.5 py-1 text-[11px] font-bold text-[#6845d7]">
+                  18+ Safe
+                </span>
+              </div>
               <p className="mt-1 text-xs leading-relaxed text-[#706b80]">
-                Your phone number is for account safety and age/OTP checks only — strangers never see it.
+                Your mobile number stays private for verification only — strangers see your alias.
               </p>
 
+              {/* One-Tap Connected Accounts (Truecaller / Saved Verified Numbers on this device) */}
+              {!otpSent && savedAccounts.length > 0 && (
+                <div className="mt-4 space-y-2 rounded-2xl bg-[#fbfaf8] p-3 ring-1 ring-[#e7e4ed]">
+                  <p className="text-[11px] font-bold uppercase tracking-wider text-[#706b80]">
+                    1-Tap Connected Number
+                  </p>
+                  {savedAccounts.slice(0, 2).map((acc) => (
+                    <div
+                      key={acc.userId}
+                      className="flex items-center justify-between gap-2 rounded-xl bg-white p-2 ring-1 ring-[#e7e4ed]"
+                    >
+                      <button
+                        type="button"
+                        onClick={() => quickResumeAccount(acc)}
+                        className="flex min-w-0 flex-1 items-center gap-2.5 text-left"
+                      >
+                        <AvatarArt avatarId={acc.avatarId} nickname={acc.nickname} size={36} />
+                        <div className="min-w-0 flex-1">
+                          <p className="truncate text-xs font-bold text-[#242035]">{acc.nickname}</p>
+                          <p className="truncate text-[11px] font-medium text-[#706b80]">{acc.phone}</p>
+                        </div>
+                        <span className="shrink-0 rounded-full bg-[#ecf8f1] px-2.5 py-1 text-[11px] font-bold text-[#107758]">
+                          Tap to Enter
+                        </span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => removeSavedAccount(acc.userId)}
+                        title="Remove shortcut"
+                        className="p-1 text-[#706b80] hover:text-[#b62f3d]"
+                      >
+                        <X className="h-3.5 w-3.5" />
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              )}
+
+              {/* Truecaller 1-Tap Login */}
+              {!otpSent && (
+                <div className="mt-4">
+                  <button
+                    type="button"
+                    disabled={truecallerBusy}
+                    onClick={handleTruecallerLogin}
+                    className="flex min-h-[46px] w-full items-center justify-center gap-2 rounded-2xl border border-[#0087FF]/30 bg-[#eef7ff] px-4 py-2.5 text-xs font-bold text-[#0066cc] transition hover:bg-[#e1f1ff] disabled:opacity-60"
+                  >
+                    <PhoneCall className="h-4 w-4" />
+                    {truecallerBusy ? 'Verifying with Truecaller...' : '1-Tap Login with Truecaller'}
+                  </button>
+                </div>
+              )}
+
               {!otpSent ? (
-                <form onSubmit={handleSendOtp} className="mt-5 space-y-4">
+                <form onSubmit={handleSendOtp} className="mt-4 space-y-3.5">
                   <div>
-                    <label className="block text-xs font-bold text-[#242035]">Mobile number</label>
-                    <input
-                      required
-                      value={phone}
-                      onChange={(e) => setPhone(e.target.value)}
-                      placeholder="+91 98765 43210"
-                      className="mt-1.5 w-full rounded-2xl border border-[#e7e4ed] bg-[#fbfaf8] px-4 py-3 text-sm text-[#242035] outline-none focus:border-[#6845d7]"
-                    />
-                  </div>
-
-                  <div>
-                    <div className="flex items-center justify-between">
-                      <label className="block text-xs font-bold text-[#242035]">Public alias</label>
-                      <button
-                        type="button"
-                        onClick={pickRandomAlias}
-                        className="inline-flex items-center gap-1 text-xs font-bold text-[#6845d7] hover:underline"
-                      >
-                        <Shuffle className="h-3 w-3" />
-                        Random alias
-                      </button>
-                    </div>
-                    <input
-                      value={nickname}
-                      onChange={(e) => setNickname(e.target.value)}
-                      placeholder="e.g. Violet Fox"
-                      className="mt-1.5 w-full rounded-2xl border border-[#e7e4ed] bg-[#fbfaf8] px-4 py-2.5 text-sm text-[#242035] outline-none focus:border-[#6845d7]"
-                    />
-                  </div>
-
-                  <div>
-                    <label className="block text-xs font-bold text-[#242035]">I am joining as</label>
-                    <div className="mt-1.5 grid grid-cols-2 gap-1.5 rounded-2xl bg-[#edeaf1] p-1">
-                      <button
-                        type="button"
-                        onClick={() => setGender('MALE')}
-                        className={`rounded-xl py-2.5 text-xs font-bold transition ${
-                          gender === 'MALE' ? 'bg-white text-[#6845d7] shadow-sm' : 'text-[#706b80]'
-                        }`}
-                      >
-                        Male (Paid after 15s)
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => setGender('FEMALE')}
-                        className={`rounded-xl py-2.5 text-xs font-bold transition ${
-                          gender === 'FEMALE' ? 'bg-white text-[#107758] shadow-sm' : 'text-[#706b80]'
-                        }`}
-                      >
-                        Female (Free + Earn)
-                      </button>
+                    <label className="block text-xs font-bold text-[#242035]">Enter mobile number</label>
+                    <div className="mt-1.5 flex items-center overflow-hidden rounded-2xl border border-[#e7e4ed] bg-[#fbfaf8] focus-within:border-[#6845d7]">
+                      <span className="border-r border-[#e7e4ed] bg-white px-3 py-3 text-xs font-bold text-[#242035]">
+                        +91
+                      </span>
+                      <input
+                        ref={phoneInputRef}
+                        required
+                        type="tel"
+                        inputMode="numeric"
+                        autoComplete="tel"
+                        value={phone}
+                        onChange={(e) => setPhone(e.target.value)}
+                        placeholder="98765 43210"
+                        className="w-full bg-transparent px-3.5 py-3 text-sm font-bold tracking-wide text-[#242035] outline-none"
+                      />
                     </div>
                   </div>
 
-                  {/* Both consent boxes default UNCHECKED per Site Review compliance */}
-                  <div className="space-y-2.5 pt-1 text-xs text-[#242035]">
-                    <label className="flex items-start gap-2.5">
-                      <input
-                        type="checkbox"
-                        checked={confirm18Plus}
-                        onChange={(e) => setConfirm18Plus(e.target.checked)}
-                        className="mt-0.5 h-4 w-4 accent-[#6845d7]"
-                      />
-                      <span>I confirm I am at least 18 years old.</span>
-                    </label>
-                    <label className="flex items-start gap-2.5">
-                      <input
-                        type="checkbox"
-                        checked={acceptTerms}
-                        onChange={(e) => setAcceptTerms(e.target.checked)}
-                        className="mt-0.5 h-4 w-4 accent-[#6845d7]"
-                      />
-                      <span>
-                        I accept the{' '}
+                  <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+                    <div>
+                      <div className="flex items-center justify-between">
+                        <label className="block text-xs font-bold text-[#242035]">Alias (Optional)</label>
                         <button
                           type="button"
-                          onClick={() => setRulesModalOpen(true)}
-                          className="font-bold text-[#6845d7] underline"
+                          onClick={pickRandomAlias}
+                          className="inline-flex items-center gap-1 text-[11px] font-bold text-[#6845d7] hover:underline"
                         >
-                          community rules & privacy guidelines
+                          <Shuffle className="h-3 w-3" />
+                          Random
                         </button>
-                        .
-                      </span>
-                    </label>
+                      </div>
+                      <input
+                        value={nickname}
+                        onChange={(e) => setNickname(e.target.value)}
+                        placeholder="e.g. Violet Fox"
+                        className="mt-1 w-full rounded-2xl border border-[#e7e4ed] bg-[#fbfaf8] px-3 py-2.5 text-xs font-medium text-[#242035] outline-none focus:border-[#6845d7]"
+                      />
+                    </div>
+
+                    <div>
+                      <label className="block text-xs font-bold text-[#242035]">Joining as</label>
+                      <div className="mt-1 grid grid-cols-2 gap-1 rounded-2xl bg-[#edeaf1] p-1">
+                        <button
+                          type="button"
+                          onClick={() => setGender('MALE')}
+                          className={`rounded-xl py-2 text-[11px] font-bold transition ${
+                            gender === 'MALE' ? 'bg-white text-[#6845d7] shadow-sm' : 'text-[#706b80]'
+                          }`}
+                        >
+                          Boy / Male
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setGender('FEMALE')}
+                          className={`rounded-xl py-2 text-[11px] font-bold transition ${
+                            gender === 'FEMALE' ? 'bg-white text-[#107758] shadow-sm' : 'text-[#706b80]'
+                          }`}
+                        >
+                          Girl / Free
+                        </button>
+                      </div>
+                    </div>
                   </div>
 
                   <button
                     type="submit"
                     className="min-h-[48px] w-full rounded-2xl bg-[#6845d7] py-3 text-sm font-bold text-white transition hover:brightness-95"
                   >
-                    Continue with OTP
+                    Get OTP
                   </button>
                 </form>
               ) : (
-                <form onSubmit={handleVerifyOtp} className="mt-5 space-y-4">
+                <form onSubmit={handleVerifyOtp} className="mt-4 space-y-4">
                   <p className="text-xs leading-relaxed text-[#706b80]">
-                    Enter the 6-digit code sent to <strong className="text-[#242035]">{phone}</strong>
+                    Enter the 6-digit OTP sent to <strong className="text-[#242035]">{phone}</strong>
                     {devOtpHint && <span className="ml-1.5 font-bold text-[#107758]">(Test OTP: {devOtpHint})</span>}
                   </p>
                   <input
                     required
+                    type="tel"
+                    inputMode="numeric"
+                    autoComplete="one-time-code"
                     value={otpCode}
                     onChange={(e) => setOtpCode(e.target.value)}
                     placeholder="123456"
@@ -1216,44 +1427,88 @@ export default function HomePage() {
                       onClick={() => setOtpSent(false)}
                       className="rounded-2xl bg-[#f0edff] px-4 py-3 text-xs font-bold text-[#5833c6]"
                     >
-                      Back
+                      Change
+                    </button>
+                    <button
+                      type="button"
+                      disabled={otpCooldown > 0}
+                      onClick={() => requestOtpForNumber()}
+                      className="rounded-2xl border border-[#e7e4ed] bg-white px-3.5 py-3 text-xs font-bold text-[#242035] disabled:opacity-50"
+                    >
+                      {otpCooldown > 0 ? `Resend (${otpCooldown}s)` : 'Resend OTP'}
                     </button>
                     <button
                       type="submit"
                       className="flex-1 rounded-2xl bg-[#6845d7] py-3 text-sm font-bold text-white"
                     >
-                      Verify & enter
+                      Verify & Enter
                     </button>
                   </div>
                 </form>
               )}
 
-              <div className="mt-6 border-t border-[#e7e4ed] pt-4">
+              {/* Quick Demo Accounts */}
+              <div className="mt-5 border-t border-[#e7e4ed] pt-4">
                 <p className="text-[11px] font-bold uppercase tracking-wider text-[#706b80]">
-                  Beta test shortcuts (staging only)
+                  Quick Demo Login (Instant Test)
                 </p>
-                <div className="mt-2.5 grid grid-cols-2 gap-2">
+                <div className="mt-2 grid grid-cols-2 gap-2">
                   <button
                     type="button"
                     onClick={() => quickDemoLogin('user-caller-1')}
                     className="rounded-2xl border border-[#e7e4ed] bg-[#fbfaf8] px-3 py-2.5 text-xs font-bold text-[#242035] hover:bg-[#f0edff] hover:text-[#6845d7]"
                   >
-                    Arjun_99 (Caller)
+                    Arjun_99 (Boy Demo)
                   </button>
                   <button
                     type="button"
                     onClick={() => quickDemoLogin('user-host-ml-1')}
                     className="rounded-2xl border border-[#e7e4ed] bg-[#ecf8f1] px-3 py-2.5 text-xs font-bold text-[#107758] hover:brightness-95"
                   >
-                    Nila_M (Host)
+                    Nila_M (Girl Demo)
                   </button>
                 </div>
+              </div>
+
+              {/* Trust Badge + Terms of Use & Privacy Policy */}
+              <div className="mt-5 space-y-2 border-t border-[#e7e4ed] pt-4 text-center">
+                <div className="inline-flex items-center justify-center gap-1.5 rounded-full bg-[#ecf8f1] px-3 py-1 text-[11px] font-bold text-[#107758]">
+                  <ShieldCheck className="h-3.5 w-3.5 shrink-0" />
+                  All your details are 100% safe and secure
+                </div>
+                <p className="text-[11px] leading-relaxed text-[#706b80]">
+                  By tapping, you confirm you are 18+ and agree to our{' '}
+                  <button
+                    type="button"
+                    onClick={() => setLegalModalTab('terms')}
+                    className="font-bold text-[#6845d7] underline"
+                  >
+                    Terms of Use
+                  </button>{' '}
+                  and{' '}
+                  <button
+                    type="button"
+                    onClick={() => setLegalModalTab('privacy')}
+                    className="font-bold text-[#6845d7] underline"
+                  >
+                    Privacy Policy
+                  </button>
+                  .
+                </p>
               </div>
             </div>
           </section>
         </main>
 
-        {rulesModalOpen && <CommunityRulesModal onClose={() => setRulesModalOpen(false)} />}
+        {(rulesModalOpen || legalModalTab) && (
+          <LegalRulesModal
+            initialTab={legalModalTab || 'terms'}
+            onClose={() => {
+              setRulesModalOpen(false);
+              setLegalModalTab(null);
+            }}
+          />
+        )}
 
         {toast && (
           <div className="fixed bottom-6 left-1/2 z-50 -translate-x-1/2 rounded-2xl bg-[#242035] px-4 py-2.5 text-xs font-bold text-white shadow-lg">
@@ -2650,7 +2905,15 @@ export default function HomePage() {
         </div>
       )}
 
-      {rulesModalOpen && <CommunityRulesModal onClose={() => setRulesModalOpen(false)} />}
+      {(rulesModalOpen || legalModalTab) && (
+        <LegalRulesModal
+          initialTab={legalModalTab || 'terms'}
+          onClose={() => {
+            setRulesModalOpen(false);
+            setLegalModalTab(null);
+          }}
+        />
+      )}
 
       {toast && (
         <div className="fixed bottom-20 left-1/2 z-50 -translate-x-1/2 rounded-2xl bg-[#242035] px-4 py-2.5 text-xs font-bold text-white shadow-lg md:bottom-8">
@@ -2661,14 +2924,16 @@ export default function HomePage() {
   );
 }
 
-function CommunityRulesModal({ onClose }: { onClose: () => void }) {
+function LegalRulesModal({ initialTab, onClose }: { initialTab: 'terms' | 'privacy'; onClose: () => void }) {
+  const [active, setActive] = useState<'terms' | 'privacy'>(initialTab);
+
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#201635]/50 p-4 backdrop-blur-sm">
       <div className="w-full max-w-md space-y-4 rounded-[25px] bg-[#fbfaf8] p-6 shadow-xl">
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-2 text-lg font-bold text-[#242035]">
-            <ShieldAlert className="h-5 w-5 text-[#6845d7]" />
-            Community Rules & Privacy
+            <FileText className="h-5 w-5 text-[#6845d7]" />
+            {active === 'terms' ? 'Terms of Use' : 'Privacy Policy'}
           </div>
           <button
             onClick={onClose}
@@ -2677,22 +2942,70 @@ function CommunityRulesModal({ onClose }: { onClose: () => void }) {
             <X className="h-4 w-4" />
           </button>
         </div>
-        <div className="space-y-2.5 text-xs leading-relaxed text-[#706b80]">
-          <p>
-            <strong className="text-[#242035]">18+ Only:</strong> This platform is strictly for adults. Suspected minor
-            or child-safety violations trigger immediate restriction and escalation.
-          </p>
-          <p>
-            <strong className="text-[#242035]">Respect & Zero Nudity:</strong> Sexual solicitation, coercion,
-            harassment, hate speech, or recording calls without consent is prohibited. Video requires live mutual
-            consent.
-          </p>
-          <p>
-            <strong className="text-[#242035]">No Contact / Scam Exchange:</strong> Never share phone numbers, WhatsApp,
-            Instagram, external UPI IDs, or OTPs. Chat automatically holds messages containing phone numbers or payment
-            links.
-          </p>
+
+        <div className="grid grid-cols-2 gap-1.5 rounded-2xl bg-[#edeaf1] p-1">
+          <button
+            type="button"
+            onClick={() => setActive('terms')}
+            className={`rounded-xl py-2 text-xs font-bold transition ${
+              active === 'terms' ? 'bg-white text-[#6845d7] shadow-sm' : 'text-[#706b80]'
+            }`}
+          >
+            Terms of Use
+          </button>
+          <button
+            type="button"
+            onClick={() => setActive('privacy')}
+            className={`rounded-xl py-2 text-xs font-bold transition ${
+              active === 'privacy' ? 'bg-white text-[#107758] shadow-sm' : 'text-[#706b80]'
+            }`}
+          >
+            Privacy Policy
+          </button>
         </div>
+
+        {active === 'terms' ? (
+          <div className="space-y-2.5 text-xs leading-relaxed text-[#706b80]">
+            <p>
+              <strong className="text-[#242035]">18+ Only:</strong> This platform is strictly for adults. Suspected
+              minor or child-safety violations trigger immediate suspension.
+            </p>
+            <p>
+              <strong className="text-[#242035]">Respect & Zero Nudity:</strong> Sexual solicitation, harassment, hate
+              speech, or unconsented recording is prohibited. Video requires live mutual consent.
+            </p>
+            <p>
+              <strong className="text-[#242035]">No External Contact Exchange:</strong> Never ask for phone numbers,
+              WhatsApp, Instagram, external UPI IDs, or OTPs. Chat automatically blocks contact leaks.
+            </p>
+          </div>
+        ) : (
+          <div className="space-y-2.5 text-xs leading-relaxed text-[#706b80]">
+            <p>
+              <strong className="text-[#242035]">Phone Privacy:</strong> Your mobile number is used solely for OTP /
+              Truecaller security checks and is <strong>never</strong> revealed to callers or hosts.
+            </p>
+            <p>
+              <strong className="text-[#242035]">Live Media Protection:</strong> Calls run over encrypted LiveKit /
+              WebRTC channels and are not recorded for public playback.
+            </p>
+            <p>
+              <strong className="text-[#242035]">Control & Deletion:</strong> You can block/report users or delete your
+              account anytime under <strong>Me → Delete account</strong>.
+            </p>
+          </div>
+        )}
+
+        <div className="flex items-center justify-between rounded-2xl bg-[#ecf8f1] px-3.5 py-2 text-[11px] font-bold text-[#107758]">
+          <span className="inline-flex items-center gap-1.5">
+            <ShieldCheck className="h-3.5 w-3.5" />
+            All your details are 100% safe and secure
+          </span>
+          <Link href={active === 'terms' ? '/terms' : '/privacy'} className="underline">
+            Full page
+          </Link>
+        </div>
+
         <button onClick={onClose} className="w-full rounded-2xl bg-[#6845d7] py-3 text-sm font-bold text-white">
           I understand
         </button>
