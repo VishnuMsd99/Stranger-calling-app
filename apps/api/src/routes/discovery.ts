@@ -11,11 +11,28 @@ export const discoveryRouter = Router();
 
 export const SUPPORTED_LANGUAGES = [
   { code: 'ml', label: 'Malayalam', native: 'മലയാളം' },
-  { code: 'ta', label: 'Tamil', native: 'தமிழ்' },
-  { code: 'hi', label: 'Hindi', native: 'हिन्दी' },
-  { code: 'kn', label: 'Kannada', native: 'ಕನ್ನಡ' },
-  { code: 'te', label: 'Telugu', native: 'తెలుగు' },
   { code: 'en', label: 'English', native: 'English' },
+  { code: 'hi', label: 'Hindi', native: 'हिन्दी' },
+  { code: 'ta', label: 'Tamil', native: 'தமிழ்' },
+  { code: 'te', label: 'Telugu', native: 'తెలుగు' },
+  { code: 'kn', label: 'Kannada', native: 'ಕನ್ನಡ' },
+  { code: 'bn', label: 'Bengali', native: 'বাংলা' },
+  { code: 'mr', label: 'Marathi', native: 'मराठी' },
+  { code: 'gu', label: 'Gujarati', native: 'ગુજરાતી' },
+  { code: 'pa', label: 'Punjabi', native: 'ਪੰਜਾਬੀ' },
+  { code: 'or', label: 'Odia', native: 'ଓଡ଼ିଆ' },
+  { code: 'ur', label: 'Urdu', native: 'اردو' },
+  { code: 'as', label: 'Assamese', native: 'অসমীয়া' },
+  { code: 'kok', label: 'Konkani', native: 'कोंकणी' },
+  { code: 'mai', label: 'Maithili', native: 'मैथिली' },
+  { code: 'mni', label: 'Manipuri', native: 'মৈতৈলোন্' },
+  { code: 'ks', label: 'Kashmiri', native: 'कॉशुर' },
+  { code: 'ne', label: 'Nepali', native: 'नेपाली' },
+  { code: 'sa', label: 'Sanskrit', native: 'संस्कृतम्' },
+  { code: 'sat', label: 'Santali', native: 'ᱥᱟᱱᱛᱟᱲᱤ' },
+  { code: 'sd', label: 'Sindhi', native: 'سنڌي' },
+  { code: 'brx', label: 'Bodo', native: "बर'" },
+  { code: 'doi', label: 'Dogri', native: 'डोगरी' },
 ];
 
 export const MOOD_TAGS = [

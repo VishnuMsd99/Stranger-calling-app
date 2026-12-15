@@ -137,6 +137,31 @@ declare global {
 const DEFAULT_APP_NAME = process.env.NEXT_PUBLIC_APP_NAME || 'Webtooliner';
 const AVATAR_OPTIONS = ['avatar-1', 'avatar-lotus', 'avatar-moon', 'avatar-star', 'avatar-wave', 'avatar-petal'];
 const SAVED_ACCOUNTS_KEY = 'app_saved_accounts';
+const DEFAULT_INDIAN_LANGUAGES: LanguageMeta[] = [
+  { code: 'ml', label: 'Malayalam', native: 'മലയാളം' },
+  { code: 'en', label: 'English', native: 'English' },
+  { code: 'hi', label: 'Hindi', native: 'हिन्दी' },
+  { code: 'ta', label: 'Tamil', native: 'தமிழ்' },
+  { code: 'te', label: 'Telugu', native: 'తెలుగు' },
+  { code: 'kn', label: 'Kannada', native: 'ಕನ್ನಡ' },
+  { code: 'bn', label: 'Bengali', native: 'বাংলা' },
+  { code: 'mr', label: 'Marathi', native: 'मराठी' },
+  { code: 'gu', label: 'Gujarati', native: 'ગુજરાતી' },
+  { code: 'pa', label: 'Punjabi', native: 'ਪੰਜਾਬੀ' },
+  { code: 'or', label: 'Odia', native: 'ଓଡ଼ିଆ' },
+  { code: 'ur', label: 'Urdu', native: 'اردو' },
+  { code: 'as', label: 'Assamese', native: 'অসমীয়া' },
+  { code: 'kok', label: 'Konkani', native: 'कोंकणी' },
+  { code: 'mai', label: 'Maithili', native: 'मैथिली' },
+  { code: 'mni', label: 'Manipuri', native: 'মৈতৈলোন্' },
+  { code: 'ks', label: 'Kashmiri', native: 'कॉशुर' },
+  { code: 'ne', label: 'Nepali', native: 'नेपाली' },
+  { code: 'sa', label: 'Sanskrit', native: 'संस्कृतम्' },
+  { code: 'sat', label: 'Santali', native: 'ᱥᱟᱱᱛᱟᱲᱤ' },
+  { code: 'sd', label: 'Sindhi', native: 'سنڌي' },
+  { code: 'brx', label: 'Bodo', native: "बर'" },
+  { code: 'doi', label: 'Dogri', native: 'डोगरी' },
+];
 
 function readSavedAccounts(): SavedAccount[] {
   if (typeof window === 'undefined') return [];
@@ -181,12 +206,7 @@ export default function HomePage() {
   const otpInputRef = useRef<HTMLInputElement | null>(null);
 
   // Discovery / Meet state
-  const [languages, setLanguages] = useState<LanguageMeta[]>([
-    { code: 'ml', label: 'Malayalam', native: 'മലയാളം' },
-    { code: 'en', label: 'English', native: 'English' },
-    { code: 'hi', label: 'Hindi', native: 'हिन्दी' },
-    { code: 'ta', label: 'Tamil', native: 'தமிழ்' },
-  ]);
+  const [languages, setLanguages] = useState<LanguageMeta[]>(DEFAULT_INDIAN_LANGUAGES);
   const [moods, setMoods] = useState<string[]>(['Chill Talk', 'Films', 'Football', 'Music', 'English practice']);
   const [rates, setRates] = useState({
     audioCoinsPerMin: 120,
@@ -196,6 +216,10 @@ export default function HomePage() {
   });
   const [selectedLang, setSelectedLang] = useState('ml');
   const [hostFilterLang, setHostFilterLang] = useState('');
+  const [showLanguageGate, setShowLanguageGate] = useState(false);
+  const [langGateSelection, setLangGateSelection] = useState('ml');
+  const [langSearch, setLangSearch] = useState('');
+  const [savingLang, setSavingLang] = useState(false);
   const [selectedMood, setSelectedMood] = useState('Chill Talk');
   const [promptIdx, setPromptIdx] = useState(0);
   const [promptModalOpen, setPromptModalOpen] = useState(false);
@@ -324,6 +348,16 @@ export default function HomePage() {
     if (metaRes.truecallerPartnerKey) setTruecallerPartnerKey(metaRes.truecallerPartnerKey);
     rememberAccount(authToken, meRes.user);
     setLanguages(metaRes.languages);
+    const chosen = typeof window !== 'undefined' ? localStorage.getItem(`app_lang_chosen_${meRes.user.id}`) : null;
+    if (chosen) {
+      setSelectedLang(chosen);
+      setHostFilterLang(chosen);
+      setLangGateSelection(chosen);
+    } else {
+      const initialCode = meRes.user.languages?.[0] || 'ml';
+      setLangGateSelection(initialCode);
+      setShowLanguageGate(true);
+    }
     setMoods(metaRes.moods);
     setRates(metaRes.rates);
     setHosts(hostsRes.hosts);
@@ -748,6 +782,8 @@ export default function HomePage() {
       });
       localStorage.setItem('app_auth_token', res.token);
       rememberAccount(res.token, res.user);
+      setLangGateSelection(res.user.languages?.[0] || selectedLang || 'ml');
+      setShowLanguageGate(true);
       setToken(res.token);
       await refreshProfileAndData(res.token);
     } catch (err) {
@@ -762,6 +798,7 @@ export default function HomePage() {
   async function quickResumeAccount(acc: SavedAccount) {
     try {
       localStorage.setItem('app_auth_token', acc.token);
+      setShowLanguageGate(true);
       setToken(acc.token);
       await refreshProfileAndData(acc.token);
     } catch {
@@ -822,6 +859,8 @@ export default function HomePage() {
           setTruecallerBusy(false);
           localStorage.setItem('app_auth_token', res.token);
           rememberAccount(res.token, res.user);
+          setLangGateSelection(res.user.languages?.[0] || selectedLang || 'ml');
+          setShowLanguageGate(true);
           setToken(res.token);
           await refreshProfileAndData(res.token);
         } else if (res.status === 'REJECTED') {
@@ -843,6 +882,8 @@ export default function HomePage() {
       });
       localStorage.setItem('app_auth_token', res.token);
       rememberAccount(res.token, res.user);
+      setLangGateSelection(res.user.languages?.[0] || selectedLang || 'ml');
+      setShowLanguageGate(true);
       setToken(res.token);
       await refreshProfileAndData(res.token);
     } catch (err) {
@@ -857,6 +898,40 @@ export default function HomePage() {
     setActiveCall(null);
     setCallReceipt(null);
     setOtpSent(false);
+    setShowLanguageGate(false);
+    setHostFilterLang('');
+  }
+
+  async function applyLanguageChoice(langCode: string, closeGate = false) {
+    setSelectedLang(langCode);
+    setHostFilterLang(langCode);
+    setLangGateSelection(langCode);
+    if (me?.id && typeof window !== 'undefined') {
+      try {
+        localStorage.setItem(`app_lang_chosen_${me.id}`, langCode);
+      } catch {
+        // Ignore storage quota errors
+      }
+    }
+    const chosenMeta = languages.find((l) => l.code === langCode);
+    if (token && me) {
+      setSavingLang(true);
+      const updatedLangs = Array.from(new Set([langCode, ...(me.languages || []).filter((c) => c !== langCode)]));
+      await apiFetch(
+        '/api/auth/me',
+        { method: 'PATCH', body: JSON.stringify({ languages: updatedLangs }) },
+        token
+      ).catch(() => undefined);
+      setMe((prev) => (prev ? { ...prev, languages: updatedLangs } : prev));
+      setSavingLang(false);
+    }
+    if (closeGate) {
+      setShowLanguageGate(false);
+      setTab('meet');
+    }
+    if (chosenMeta) {
+      notify(`Language set to ${chosenMeta.label} (${chosenMeta.native})`);
+    }
   }
 
   async function startDirectCall(hostId: string, callType: 'AUDIO' | 'VIDEO', topicLabel?: string) {
@@ -1621,6 +1696,105 @@ export default function HomePage() {
     );
   }
 
+  // NEXT PAGE AFTER LOGIN: LANGUAGE SELECTION (ALL INDIAN LANGUAGES + ENGLISH)
+  if (showLanguageGate) {
+    const query = langSearch.trim().toLowerCase();
+    const matchingLanguages = languages.filter(
+      (l) => !query || l.label.toLowerCase().includes(query) || l.native.toLowerCase().includes(query) || l.code.includes(query)
+    );
+    const chosenObj = languages.find((l) => l.code === langGateSelection) || languages[0];
+
+    return (
+      <div className="min-h-screen bg-[#fbfaf8] pb-28">
+        <header className="mx-auto flex max-w-3xl items-center justify-between px-4 py-4 sm:px-6">
+          <div className="flex items-center gap-2 text-base font-bold tracking-tight text-[#242035]">
+            <WaveMarkLogo size={32} />
+            <span>{appName}</span>
+          </div>
+          <span className="rounded-full bg-[#f0edff] px-3 py-1 text-xs font-bold text-[#6845d7]">
+            Choose Language
+          </span>
+        </header>
+
+        <main className="mx-auto max-w-3xl space-y-5 px-4 pt-2 sm:px-6">
+          <div className="space-y-1.5">
+            <h1 className="text-2xl font-bold tracking-tight text-[#242035] sm:text-3xl">
+              Select your conversation language
+            </h1>
+            <p className="text-xs leading-relaxed text-[#706b80] sm:text-sm">
+              Pick any Indian language or English. Your Host Live list & Quick Match will show people speaking{' '}
+              <strong className="text-[#242035]">{chosenObj?.label}</strong>.
+            </p>
+          </div>
+
+          <input
+            value={langSearch}
+            onChange={(e) => setLangSearch(e.target.value)}
+            placeholder="Search language... (Malayalam, Tamil, Hindi, English, Bengali...)"
+            className="w-full rounded-2xl border border-[#e7e4ed] bg-white px-4 py-3 text-sm text-[#242035] outline-none focus:border-[#6845d7]"
+          />
+
+          <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3">
+            {matchingLanguages.map((lang) => {
+              const selected = langGateSelection === lang.code;
+              const liveCount = hosts.filter((h) => h.languages.includes(lang.code) && h.isOnline).length;
+              return (
+                <button
+                  key={lang.code}
+                  type="button"
+                  onClick={() => setLangGateSelection(lang.code)}
+                  className={`flex flex-col justify-between rounded-[20px] border p-3.5 text-left transition ${
+                    selected
+                      ? 'border-[#6845d7] bg-[#f0edff] ring-2 ring-[#6845d7]/20'
+                      : 'border-[#e7e4ed] bg-white hover:border-[#6845d7]/40'
+                  }`}
+                >
+                  <div className="flex items-start justify-between gap-2">
+                    <span className="text-base font-bold text-[#242035]">{lang.native}</span>
+                    {selected && (
+                      <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-[#6845d7] text-white">
+                        <Check className="h-3 w-3" />
+                      </span>
+                    )}
+                  </div>
+                  <div className="mt-2 flex items-center justify-between gap-1">
+                    <span className="text-xs font-bold text-[#706b80]">{lang.label}</span>
+                    {liveCount > 0 && (
+                      <span className="rounded-full bg-[#ecf8f1] px-2 py-0.5 text-[10px] font-bold text-[#107758]">
+                        {liveCount} live
+                      </span>
+                    )}
+                  </div>
+                </button>
+              );
+            })}
+          </div>
+
+          {matchingLanguages.length === 0 && (
+            <div className="rounded-2xl border border-[#e7e4ed] bg-white p-5 text-center text-xs text-[#706b80]">
+              No matching language found for &ldquo;{langSearch}&rdquo;.
+            </div>
+          )}
+        </main>
+
+        <div className="fixed bottom-0 left-0 right-0 z-30 border-t border-[#e7e4ed] bg-[#fbfaf8]/95 p-4 backdrop-blur">
+          <div className="mx-auto flex max-w-3xl items-center gap-3">
+            <button
+              type="button"
+              disabled={savingLang}
+              onClick={() => applyLanguageChoice(langGateSelection, true)}
+              className="min-h-[48px] flex-1 rounded-2xl bg-[#6845d7] px-6 py-3 text-sm font-bold text-white shadow-sm transition hover:brightness-95 disabled:opacity-60"
+            >
+              {savingLang
+                ? 'Applying language...'
+                : `Continue in ${chosenObj?.label} (${chosenObj?.native})`}
+            </button>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
   // LOGGED-IN 5-TAB APP SHELL
   const isFemaleUser = me.gender === 'FEMALE';
   const thirdTabLabel = isFemaleUser ? 'Pin' : 'Favorites';
@@ -1959,7 +2133,7 @@ export default function HomePage() {
                 </p>
               </div>
 
-              <div className="flex flex-wrap gap-1.5">
+              <div className="flex flex-wrap items-center gap-1.5">
                 <button
                   onClick={() => setHostFilterLang('')}
                   className={`rounded-full px-3.5 py-1.5 text-xs font-bold ${
@@ -1968,10 +2142,17 @@ export default function HomePage() {
                 >
                   All
                 </button>
-                {languages.slice(0, 4).map((l) => (
+                {Array.from(
+                  new Map(
+                    [
+                      ...(hostFilterLang ? languages.filter((l) => l.code === hostFilterLang) : []),
+                      ...languages.slice(0, 4),
+                    ].map((l) => [l.code, l])
+                  ).values()
+                ).map((l) => (
                   <button
                     key={l.code}
-                    onClick={() => setHostFilterLang(l.code)}
+                    onClick={() => applyLanguageChoice(l.code, false)}
                     className={`rounded-full px-3.5 py-1.5 text-xs font-bold ${
                       hostFilterLang === l.code
                         ? 'bg-[#242035] text-white'
@@ -1981,6 +2162,14 @@ export default function HomePage() {
                     {l.label}
                   </button>
                 ))}
+                <button
+                  type="button"
+                  onClick={() => setLangModalOpen(true)}
+                  className="inline-flex items-center gap-1 rounded-full border border-[#6845d7]/30 bg-[#f0edff] px-3 py-1.5 text-xs font-bold text-[#5833c6]"
+                >
+                  <Languages className="h-3.5 w-3.5" />
+                  All ({languages.length})
+                </button>
               </div>
             </div>
 
@@ -2071,8 +2260,32 @@ export default function HomePage() {
               })}
 
               {visibleHosts.length === 0 && (
-                <div className="rounded-[21px] border border-[#e7e4ed] bg-white p-6 text-center text-xs text-[#706b80]">
-                  No hosts in this language filter right now. Try All or tap Quick Match above.
+                <div className="space-y-3 rounded-[21px] border border-[#e7e4ed] bg-white p-6 text-center">
+                  <p className="text-xs font-medium text-[#706b80]">
+                    No hosts live in{' '}
+                    <strong className="text-[#242035]">
+                      {languages.find((l) => l.code === hostFilterLang)?.label || currentLang?.label || 'this language'}
+                    </strong>{' '}
+                    right now.
+                  </p>
+                  <div className="flex flex-wrap justify-center gap-2">
+                    <button
+                      type="button"
+                      onClick={toggleRouletteQueue}
+                      className="rounded-2xl bg-[#6845d7] px-4 py-2 text-xs font-bold text-white"
+                    >
+                      Quick Match in {currentLang?.label}
+                    </button>
+                    {hostFilterLang && (
+                      <button
+                        type="button"
+                        onClick={() => setHostFilterLang('')}
+                        className="rounded-2xl border border-[#e7e4ed] bg-[#fbfaf8] px-4 py-2 text-xs font-bold text-[#242035]"
+                      >
+                        Show All Languages
+                      </button>
+                    )}
+                  </div>
                 </div>
               )}
             </div>
@@ -2924,9 +3137,9 @@ export default function HomePage() {
       {/* Modals: Language Picker, Malayalam Prompt, Two Takes Preview, Payout, Community Rules */}
       {langModalOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#201635]/50 p-4 backdrop-blur-sm">
-          <div className="w-full max-w-sm rounded-[25px] bg-[#fbfaf8] p-6 shadow-xl">
+          <div className="flex max-h-[82vh] w-full max-w-md flex-col rounded-[25px] bg-[#fbfaf8] p-6 shadow-xl">
             <div className="flex items-center justify-between">
-              <h3 className="text-lg font-bold text-[#242035]">Conversation language</h3>
+              <h3 className="text-lg font-bold text-[#242035]">All Indian languages & English</h3>
               <button
                 onClick={() => setLangModalOpen(false)}
                 className="flex h-9 w-9 items-center justify-center rounded-full border border-[#e7e4ed] bg-white"
@@ -2934,22 +3147,49 @@ export default function HomePage() {
                 <X className="h-4 w-4" />
               </button>
             </div>
-            <div className="mt-4 divide-y divide-[#e7e4ed]">
-              {languages.map((l) => (
-                <button
-                  key={l.code}
-                  onClick={() => {
-                    setSelectedLang(l.code);
-                    setLangModalOpen(false);
-                  }}
-                  className="flex w-full items-center justify-between py-3 text-left text-sm font-bold text-[#242035]"
-                >
-                  <span>
-                    {l.label} <span className="ml-1 text-xs font-normal text-[#706b80]">({l.native})</span>
-                  </span>
-                  {selectedLang === l.code ? <Check className="h-4 w-4 text-[#6845d7]" /> : <Globe className="h-4 w-4 text-[#706b80]" />}
-                </button>
-              ))}
+            <input
+              value={langSearch}
+              onChange={(e) => setLangSearch(e.target.value)}
+              placeholder="Search language..."
+              className="mt-3 w-full rounded-2xl border border-[#e7e4ed] bg-white px-3.5 py-2.5 text-xs text-[#242035] outline-none focus:border-[#6845d7]"
+            />
+            <div className="mt-3 flex-1 divide-y divide-[#e7e4ed] overflow-y-auto pr-1">
+              {languages
+                .filter(
+                  (l) =>
+                    !langSearch.trim() ||
+                    l.label.toLowerCase().includes(langSearch.trim().toLowerCase()) ||
+                    l.native.toLowerCase().includes(langSearch.trim().toLowerCase())
+                )
+                .map((l) => {
+                  const liveCount = hosts.filter((h) => h.languages.includes(l.code) && h.isOnline).length;
+                  return (
+                    <button
+                      key={l.code}
+                      onClick={() => {
+                        applyLanguageChoice(l.code, false);
+                        setLangModalOpen(false);
+                      }}
+                      className="flex w-full items-center justify-between py-3 text-left text-sm font-bold text-[#242035]"
+                    >
+                      <span className="flex items-center gap-2">
+                        <span>
+                          {l.label} <span className="ml-1 text-xs font-normal text-[#706b80]">({l.native})</span>
+                        </span>
+                        {liveCount > 0 && (
+                          <span className="rounded-full bg-[#ecf8f1] px-2 py-0.5 text-[10px] font-bold text-[#107758]">
+                            {liveCount} live
+                          </span>
+                        )}
+                      </span>
+                      {selectedLang === l.code ? (
+                        <Check className="h-4 w-4 text-[#6845d7]" />
+                      ) : (
+                        <Globe className="h-4 w-4 text-[#706b80]" />
+                      )}
+                    </button>
+                  );
+                })}
             </div>
           </div>
         </div>
