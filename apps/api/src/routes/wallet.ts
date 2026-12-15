@@ -1,3 +1,4 @@
+import crypto from 'node:crypto';
 import { Router } from 'express';
 import { z } from 'zod';
 import { db } from '../db/adapter';
@@ -12,6 +13,64 @@ import { requestHostPayout } from '../services/payouts';
 import { getPlatformSettings } from '../services/settings';
 
 export const walletRouter = Router();
+
+function getIstDateKey(offsetDays = 0): string {
+  const istMs = Date.now() + 330 * 60_000 + offsetDays * 86_400_000;
+  return new Date(istMs).toISOString().slice(0, 10);
+}
+
+function getIstDayStartIso(istDate: string): string {
+  return new Date(`${istDate}T00:00:00.000+05:30`).toISOString();
+}
+
+const DAILY_STREAK_TARGET_MINS = 30;
+const DAILY_STREAK_BONUS_PAISE = 5000; // ₹50 bonus for 30 paid mins/day
+
+async function getCheckinState(userId: string) {
+  const today = getIstDateKey(0);
+  const rows = await db.query<{ checkin_date: string }>(
+    'SELECT checkin_date FROM daily_checkins WHERE user_id = $1 ORDER BY checkin_date DESC LIMIT 14',
+    [userId]
+  );
+  const dates = new Set(rows.map((r) => r.checkin_date));
+  const checkedInToday = dates.has(today);
+
+  let streakDays = 0;
+  let cursorOffset = checkedInToday ? 0 : -1;
+  while (dates.has(getIstDateKey(cursorOffset))) {
+    streakDays += 1;
+    cursorOffset -= 1;
+  }
+  const nextRewardCoins = Math.min(20, 10 + streakDays * 2);
+  return { checkedInToday, streakDays, nextRewardCoins };
+}
+
+async function getHostStreakState(userId: string) {
+  const today = getIstDateKey(0);
+  const startIso = getIstDayStartIso(today);
+  const [durRow, claimRow] = await Promise.all([
+    db.queryOne<{ total_sec: number | string | null }>(
+      `SELECT COALESCE(SUM(billable_seconds), 0) AS total_sec
+       FROM calls
+       WHERE (callee_id = $1 OR caller_id = $1) AND started_at >= $2`,
+      [userId, startIso]
+    ),
+    db.queryOne<{ id: string }>(
+      'SELECT id FROM host_streak_claims WHERE host_id = $1 AND claim_date = $2',
+      [userId, today]
+    ),
+  ]);
+  const todaySeconds = Number(durRow?.total_sec ?? 0);
+  const todayMinutes = Math.floor(todaySeconds / 60);
+  const claimedToday = Boolean(claimRow);
+  return {
+    todayMinutes,
+    targetMinutes: DAILY_STREAK_TARGET_MINS,
+    bonusPaise: DAILY_STREAK_BONUS_PAISE,
+    claimedToday,
+    canClaim: !claimedToday && todayMinutes >= DAILY_STREAK_TARGET_MINS,
+  };
+}
 
 walletRouter.get('/packs', async (_req, res) => {
   const packs = await db.query<CoinPackRow>('SELECT * FROM coin_packs WHERE is_active = 1 ORDER BY price_inr_paise ASC');
@@ -32,22 +91,126 @@ walletRouter.get('/packs', async (_req, res) => {
 walletRouter.get('/summary', requireUser, async (req: AuthenticatedRequest, res) => {
   const user = req.user!;
   const settings = await getPlatformSettings();
-  const transactions = await db.query(
-    'SELECT * FROM wallet_transactions WHERE user_id = $1 ORDER BY created_at DESC LIMIT 30',
-    [user.id]
-  );
-  const payouts = await db.query(
-    'SELECT * FROM payout_requests WHERE host_id = $1 ORDER BY created_at DESC LIMIT 20',
-    [user.id]
-  );
+  const [transactions, payouts, paidOrderRow, dailyCheckin, dailyStreak] = await Promise.all([
+    db.query('SELECT * FROM wallet_transactions WHERE user_id = $1 ORDER BY created_at DESC LIMIT 30', [user.id]),
+    db.query('SELECT * FROM payout_requests WHERE host_id = $1 ORDER BY created_at DESC LIMIT 20', [user.id]),
+    db.queryOne<{ cnt: number | string }>(
+      "SELECT COUNT(*) AS cnt FROM payment_orders WHERE user_id = $1 AND status = 'PAID'",
+      [user.id]
+    ),
+    getCheckinState(user.id),
+    user.gender === 'FEMALE' ? getHostStreakState(user.id) : Promise.resolve(null),
+  ]);
 
   res.json({
     coinBalance: Number(user.coin_balance),
     hostEarningsPaise: Number(user.host_earnings_paise),
     minPayoutPaise: settings.minPayoutPaise,
+    isFirstRechargeAvailable: Number(paidOrderRow?.cnt ?? 0) === 0,
+    dailyCheckin,
+    dailyStreak,
     transactions,
     payouts,
   });
+});
+
+// Daily Check-In Bonus Coins (+10 to +20 coins once per IST day)
+walletRouter.post('/checkin', requireUser, async (req: AuthenticatedRequest, res) => {
+  const user = req.user!;
+  if (user.gender !== 'MALE') {
+    res.status(400).json({ error: 'Daily bonus coins are for paid caller accounts' });
+    return;
+  }
+
+  const today = getIstDateKey(0);
+  const now = new Date().toISOString();
+  const state = await getCheckinState(user.id);
+  if (state.checkedInToday) {
+    res.status(409).json({ error: 'Today’s daily check-in reward is already claimed' });
+    return;
+  }
+
+  const coinsAwarded = state.nextRewardCoins;
+  const newBalance = await db.withTransaction(async (tx) => {
+    await tx.execute(
+      `INSERT INTO daily_checkins (id, user_id, checkin_date, coins_awarded, created_at)
+       VALUES ($1, $2, $3, $4, $5)`,
+      [crypto.randomUUID(), user.id, today, coinsAwarded, now]
+    );
+    await tx.execute('UPDATE users SET coin_balance = coin_balance + $1 WHERE id = $2', [coinsAwarded, user.id]);
+    await tx.execute(
+      `INSERT INTO wallet_transactions (id, user_id, ledger_type, tx_type, amount, reference_id, description, created_at)
+       VALUES ($1, $2, 'COIN', 'DAILY_CHECKIN', $3, $4, $5, $6)`,
+      [
+        crypto.randomUUID(),
+        user.id,
+        coinsAwarded,
+        today,
+        `Daily check-in reward (Day ${state.streakDays + 1})`,
+        now,
+      ]
+    );
+    const updated = await tx.queryOne<{ coin_balance: number }>('SELECT coin_balance FROM users WHERE id = $1', [
+      user.id,
+    ]);
+    return Number(updated?.coin_balance ?? 0);
+  });
+
+  res.json({ coinsAwarded, coinBalance: newBalance, streakDays: state.streakDays + 1 });
+});
+
+// Verified Female Host Daily Streak Bonus (+₹50 after 30 paid mins in a day)
+walletRouter.post('/streak/claim', requireUser, async (req: AuthenticatedRequest, res) => {
+  const user = req.user!;
+  if (user.gender !== 'FEMALE' || !user.is_verified_host) {
+    res.status(403).json({ error: 'Daily streak reward is for verified female hosts only' });
+    return;
+  }
+
+  const streak = await getHostStreakState(user.id);
+  if (streak.claimedToday) {
+    res.status(409).json({ error: 'Today’s ₹50 streak bonus is already claimed' });
+    return;
+  }
+  if (!streak.canClaim) {
+    res.status(400).json({
+      error: `Talk ${streak.targetMinutes - streak.todayMinutes} more paid mins today to unlock ₹50 bonus.`,
+    });
+    return;
+  }
+
+  const today = getIstDateKey(0);
+  const now = new Date().toISOString();
+  const newEarnings = await db.withTransaction(async (tx) => {
+    await tx.execute(
+      `INSERT INTO host_streak_claims (id, host_id, claim_date, bonus_paise, claimed_at)
+       VALUES ($1, $2, $3, $4, $5)`,
+      [crypto.randomUUID(), user.id, today, DAILY_STREAK_BONUS_PAISE, now]
+    );
+    await tx.execute('UPDATE users SET host_earnings_paise = host_earnings_paise + $1 WHERE id = $2', [
+      DAILY_STREAK_BONUS_PAISE,
+      user.id,
+    ]);
+    await tx.execute(
+      `INSERT INTO wallet_transactions (id, user_id, ledger_type, tx_type, amount, reference_id, description, created_at)
+       VALUES ($1, $2, 'HOST_EARNING', 'STREAK_BONUS', $3, $4, $5, $6)`,
+      [
+        crypto.randomUUID(),
+        user.id,
+        DAILY_STREAK_BONUS_PAISE,
+        today,
+        `Daily 30-min talk streak bonus`,
+        now,
+      ]
+    );
+    const updated = await tx.queryOne<{ host_earnings_paise: number }>(
+      'SELECT host_earnings_paise FROM users WHERE id = $1',
+      [user.id]
+    );
+    return Number(updated?.host_earnings_paise ?? 0);
+  });
+
+  res.json({ bonusPaise: DAILY_STREAK_BONUS_PAISE, hostEarningsPaise: newEarnings });
 });
 
 // Web Coin Store: Create Razorpay (or Dev Test) Order

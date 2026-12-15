@@ -60,6 +60,16 @@ export async function createWebCoinOrder(
   ]);
   if (!pack) throw new Error('Coin pack not found or inactive');
 
+  if (pack.id === 'pack-welcome') {
+    const paidRow = await database.queryOne<{ cnt: number | string }>(
+      "SELECT COUNT(*) AS cnt FROM payment_orders WHERE user_id = $1 AND status = 'PAID'",
+      [userId]
+    );
+    if (Number(paidRow?.cnt ?? 0) > 0) {
+      throw new Error('Welcome Offer is only available on your first recharge');
+    }
+  }
+
   const settings = await getPlatformSettings(database);
   // Extract GST component (18% inclusive in pack MRP)
   const gstPaise = Math.round((pack.price_inr_paise * settings.gstPercent) / (100 + settings.gstPercent));

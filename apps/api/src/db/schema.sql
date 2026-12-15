@@ -202,3 +202,30 @@ CREATE TABLE IF NOT EXISTS call_ratings (
   created_at TEXT NOT NULL,
   UNIQUE(call_id, rater_id)
 );
+
+CREATE TABLE IF NOT EXISTS host_streak_claims (
+  id TEXT PRIMARY KEY,
+  host_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  claim_date TEXT NOT NULL,
+  bonus_paise INTEGER NOT NULL,
+  claimed_at TEXT NOT NULL,
+  UNIQUE(host_id, claim_date)
+);
+
+CREATE TABLE IF NOT EXISTS daily_checkins (
+  id TEXT PRIMARY KEY,
+  user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  checkin_date TEXT NOT NULL,
+  coins_awarded INTEGER NOT NULL,
+  created_at TEXT NOT NULL,
+  UNIQUE(user_id, checkin_date)
+);
+
+CREATE TABLE IF NOT EXISTS referral_redemptions (
+  id TEXT PRIMARY KEY,
+  inviter_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  invitee_id TEXT NOT NULL UNIQUE REFERENCES users(id) ON DELETE CASCADE,
+  invite_code TEXT NOT NULL,
+  reward_coins INTEGER NOT NULL,
+  created_at TEXT NOT NULL
+);

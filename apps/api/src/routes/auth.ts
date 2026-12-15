@@ -4,7 +4,7 @@ import { z } from 'zod';
 import { config } from '../config';
 import { db } from '../db/adapter';
 import { AuthenticatedRequest, requireUser, signUserToken } from '../middleware/auth';
-import { loginOrCreateVerifiedPhoneUser, sendOtp, verifyOtpAndLogin } from '../services/auth';
+import { loginOrCreateVerifiedPhoneUser, normalizePhone, sendOtp, verifyOtpAndLogin } from '../services/auth';
 import { toSelfProfile, UserRow } from '../types';
 
 export const authRouter = Router();
@@ -300,23 +300,117 @@ authRouter.delete('/account', requireUser, async (req: AuthenticatedRequest, res
   res.json({ deleted: true, deletedAt: now });
 });
 
-// Transparent Appeal submission (Solves FRND's silent-ban pain point)
+// Referral Summary & Invite Code Redemption
+authRouter.get('/referral/summary', requireUser, async (req: AuthenticatedRequest, res) => {
+  const me = req.user!;
+  const inviteCode = me.public_handle.replace(/[^A-Z0-9]/gi, '').toUpperCase();
+  const [invitedRow, redeemedRow] = await Promise.all([
+    db.queryOne<{ cnt: number | string; total_coins: number | string | null }>(
+      'SELECT COUNT(*) AS cnt, COALESCE(SUM(reward_coins), 0) AS total_coins FROM referral_redemptions WHERE inviter_id = $1',
+      [me.id]
+    ),
+    db.queryOne<{ id: string }>('SELECT id FROM referral_redemptions WHERE invitee_id = $1', [me.id]),
+  ]);
+  res.json({
+    inviteCode,
+    invitedCount: Number(invitedRow?.cnt ?? 0),
+    totalCoinsEarned: Number(invitedRow?.total_coins ?? 0),
+    hasRedeemedInvite: Boolean(redeemedRow),
+  });
+});
+
+authRouter.post('/referral/claim', requireUser, async (req: AuthenticatedRequest, res) => {
+  try {
+    const body = z.object({ code: z.string().min(3).max(24) }).parse(req.body);
+    const me = req.user!;
+    const cleanCode = body.code.replace(/[^A-Z0-9]/gi, '').toUpperCase();
+    if (!cleanCode) {
+      res.status(400).json({ error: 'Enter a valid invite code' });
+      return;
+    }
+
+    const existing = await db.queryOne<{ id: string }>('SELECT id FROM referral_redemptions WHERE invitee_id = $1', [
+      me.id,
+    ]);
+    if (existing) {
+      res.status(409).json({ error: 'Referral invite code already redeemed on this account' });
+      return;
+    }
+
+    const candidates = await db.query<UserRow>(
+      'SELECT * FROM users WHERE deleted_at IS NULL AND is_banned = 0 AND id != $1',
+      [me.id]
+    );
+    const inviter = candidates.find((u) => u.public_handle.replace(/[^A-Z0-9]/gi, '').toUpperCase() === cleanCode);
+    if (!inviter) {
+      res.status(404).json({ error: 'Invite code not found. Ask your friend for their handle code.' });
+      return;
+    }
+
+    const inviterReward = 50;
+    const inviteeReward = 30;
+    const now = new Date().toISOString();
+
+    await db.withTransaction(async (tx) => {
+      await tx.execute(
+        `INSERT INTO referral_redemptions (id, inviter_id, invitee_id, invite_code, reward_coins, created_at)
+         VALUES ($1, $2, $3, $4, $5, $6)`,
+        [crypto.randomUUID(), inviter.id, me.id, cleanCode, inviterReward, now]
+      );
+      await tx.execute('UPDATE users SET coin_balance = coin_balance + $1 WHERE id = $2', [inviterReward, inviter.id]);
+      await tx.execute(
+        `INSERT INTO wallet_transactions (id, user_id, ledger_type, tx_type, amount, reference_id, description, created_at)
+         VALUES ($1, $2, 'COIN', 'REFERRAL_BONUS', $3, $4, $5, $6)`,
+        [crypto.randomUUID(), inviter.id, inviterReward, me.id, `Friend referral reward (${me.nickname})`, now]
+      );
+      await tx.execute('UPDATE users SET coin_balance = coin_balance + $1 WHERE id = $2', [inviteeReward, me.id]);
+      await tx.execute(
+        `INSERT INTO wallet_transactions (id, user_id, ledger_type, tx_type, amount, reference_id, description, created_at)
+         VALUES ($1, $2, 'COIN', 'REFERRAL_WELCOME', $3, $4, $5, $6)`,
+        [crypto.randomUUID(), me.id, inviteeReward, inviter.id, `Invited by ${inviter.nickname}`, now]
+      );
+    });
+
+    res.json({ redeemed: true, inviteeBonusCoins: inviteeReward, inviterNickname: inviter.nickname });
+  } catch (err) {
+    res.status(400).json({ error: err instanceof Error ? err.message : 'Referral claim failed' });
+  }
+});
+
+// Transparent Appeal submission (supports userId, phone number, or public handle)
 authRouter.post('/appeal', async (req, res) => {
   try {
     const body = z
       .object({
-        userId: z.string().min(1),
+        userId: z.string().min(1).optional(),
+        phoneOrUserId: z.string().min(3).max(40).optional(),
         message: z.string().min(10).max(500),
       })
       .parse(req.body);
+
+    const lookup = (body.phoneOrUserId || body.userId || '').trim();
+    if (!lookup) {
+      res.status(400).json({ error: 'Enter your registered mobile number or public handle' });
+      return;
+    }
+
+    const maybePhone = /\d{8,}/.test(lookup.replace(/\D/g, '')) ? normalizePhone(lookup) : lookup;
+    const user = await db.queryOne<UserRow>(
+      `SELECT * FROM users WHERE id = $1 OR phone = $2 OR UPPER(public_handle) = UPPER($3) LIMIT 1`,
+      [lookup, maybePhone, lookup]
+    );
+    if (!user) {
+      res.status(404).json({ error: 'Account not found. Check your mobile number or handle.' });
+      return;
+    }
 
     const id = crypto.randomUUID();
     await db.execute(
       `INSERT INTO appeals (id, user_id, message, status, created_at)
        VALUES ($1, $2, $3, 'OPEN', $4)`,
-      [id, body.userId, body.message, new Date().toISOString()]
+      [id, user.id, body.message, new Date().toISOString()]
     );
-    res.json({ appealId: id, status: 'OPEN' });
+    res.json({ appealId: id, status: 'OPEN', message: 'Appeal received. Moderation will review within 24 hours.' });
   } catch (err) {
     res.status(400).json({ error: err instanceof Error ? err.message : 'Failed to submit appeal' });
   }

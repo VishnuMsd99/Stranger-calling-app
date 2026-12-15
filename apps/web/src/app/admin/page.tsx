@@ -376,6 +376,32 @@ export default function AdminDashboardPage() {
                   <p className="mt-1.5 text-[#9d95b3]">
                     UPI: {k.upi_id} · PAN: {k.pan_number || 'Missing (20% TDS)'}
                   </p>
+
+                  {/* Uploaded Selfie Preview & Recorded Voice Sample Player */}
+                  <div className="mt-3 flex flex-wrap items-center gap-3 rounded-xl bg-[#14171f] p-2.5 ring-1 ring-white/10">
+                    {k.selfie_media_url && k.selfie_media_url.startsWith('data:image/') ? (
+                      /* eslint-disable-next-line @next/next/no-img-element */
+                      <img
+                        src={k.selfie_media_url}
+                        alt={`${k.nickname} selfie`}
+                        className="h-16 w-16 shrink-0 rounded-lg object-cover ring-1 ring-white/20"
+                      />
+                    ) : (
+                      <div className="flex h-16 w-16 shrink-0 items-center justify-center rounded-lg bg-white/5 text-[10px] text-[#9d95b3]">
+                        URL photo
+                      </div>
+                    )}
+                    <div className="min-w-0 flex-1 space-y-1.5">
+                      <p className="text-[11px] font-medium text-[#d4cfe6]">Voice verification clip</p>
+                      {k.voice_sample_url &&
+                      (k.voice_sample_url.startsWith('data:audio/') ||
+                        (k.voice_sample_url.startsWith('https://') && !k.voice_sample_url.includes('example.invalid'))) ? (
+                        <audio controls preload="none" src={k.voice_sample_url} className="h-8 w-full max-w-[260px]" />
+                      ) : (
+                        <p className="truncate text-[10px] text-[#9d95b3]">{k.voice_sample_url || 'No audio clip'}</p>
+                      )}
+                    </div>
+                  </div>
                   {k.status === 'PENDING' && (
                     <div className="mt-3 flex gap-2">
                       <button

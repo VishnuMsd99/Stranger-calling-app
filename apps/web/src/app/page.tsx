@@ -12,6 +12,7 @@ import {
   Coins,
   EyeOff,
   FileText,
+  Gift,
   Globe,
   Heart,
   Languages,
@@ -73,6 +74,19 @@ interface WalletSummary {
   coinBalance: number;
   hostEarningsPaise: number;
   minPayoutPaise: number;
+  isFirstRechargeAvailable?: boolean;
+  dailyCheckin?: {
+    checkedInToday: boolean;
+    streakDays: number;
+    nextRewardCoins: number;
+  };
+  dailyStreak?: {
+    todayMinutes: number;
+    targetMinutes: number;
+    bonusPaise: number;
+    claimedToday: boolean;
+    canClaim: boolean;
+  } | null;
   transactions: Array<{
     id: string;
     tx_type: string;
@@ -90,6 +104,13 @@ interface WalletSummary {
     upi_id: string;
     created_at: string;
   }>;
+}
+
+interface ReferralSummary {
+  inviteCode: string;
+  invitedCount: number;
+  totalCoinsEarned: number;
+  hasRedeemedInvite: boolean;
 }
 
 interface ReconnectInvite {
@@ -245,9 +266,19 @@ export default function HomePage() {
   const [favorites, setFavorites] = useState<FavoriteProfile[]>([]);
   const [safetyOverview, setSafetyOverview] = useState<SafetyOverview>({ reports: [], blocks: [] });
 
-  // Wallet / Studio / KYC state
+  // Wallet / Studio / KYC / Rewards / Appeal state
   const [packs, setPacks] = useState<CoinPack[]>([]);
   const [walletSummary, setWalletSummary] = useState<WalletSummary | null>(null);
+  const [referralSummary, setReferralSummary] = useState<ReferralSummary | null>(null);
+  const [referralCodeInput, setReferralCodeInput] = useState('');
+  const [claimingReferral, setClaimingReferral] = useState(false);
+  const [claimingCheckin, setClaimingCheckin] = useState(false);
+  const [claimingStreak, setClaimingStreak] = useState(false);
+  const [appealOpen, setAppealOpen] = useState(false);
+  const [appealIdentifier, setAppealIdentifier] = useState('');
+  const [appealMessage, setAppealMessage] = useState('');
+  const [submittingAppeal, setSubmittingAppeal] = useState(false);
+  const [appealSuccess, setAppealSuccess] = useState<string | null>(null);
   const [kycSelfieUrl, setKycSelfieUrl] = useState('');
   const [kycVoiceUrl, setKycVoiceUrl] = useState('');
   const [uploadingKycSelfie, setUploadingKycSelfie] = useState(false);
@@ -327,7 +358,7 @@ export default function HomePage() {
   }, []);
 
   const refreshProfileAndData = useCallback(async (authToken: string) => {
-    const [meRes, metaRes, hostsRes, packsRes, walletRes, reconnectRes, recentRes, favRes, safetyRes] =
+    const [meRes, metaRes, hostsRes, packsRes, walletRes, refRes, reconnectRes, recentRes, favRes, safetyRes] =
       await Promise.all([
         apiFetch<{ user: SelfProfile }>('/api/auth/me', {}, authToken),
         apiFetch<{
@@ -340,6 +371,7 @@ export default function HomePage() {
         apiFetch<{ hosts: PublicProfile[] }>('/api/discovery/hosts', {}, authToken),
         apiFetch<{ packs: CoinPack[] }>('/api/wallet/packs'),
         apiFetch<WalletSummary>('/api/wallet/summary', {}, authToken),
+        apiFetch<ReferralSummary>('/api/auth/referral/summary', {}, authToken).catch(() => null),
         apiFetch<{ invites: ReconnectInvite[] }>('/api/calls/reconnects', {}, authToken).catch(() => ({ invites: [] })),
         apiFetch<{ calls: RecentCallItem[] }>('/api/calls/recent', {}, authToken).catch(() => ({ calls: [] })),
         apiFetch<{ favorites: FavoriteProfile[] }>('/api/calls/favorites', {}, authToken).catch(() => ({
@@ -371,6 +403,7 @@ export default function HomePage() {
     setHosts(hostsRes.hosts);
     setPacks(packsRes.packs);
     setWalletSummary(walletRes);
+    if (refRes) setReferralSummary(refRes);
     setReconnects(reconnectRes.invites);
     setRecentCalls(recentRes.calls);
     setFavorites(favRes.favorites);
@@ -807,6 +840,11 @@ export default function HomePage() {
       const msg = err instanceof Error ? err.message : 'Verification failed';
       setOtpError(msg);
       notify(msg);
+      if (msg.toLowerCase().includes('suspended')) {
+        setAppealIdentifier(otpPhone || phone);
+        setAppealSuccess(null);
+        setAppealOpen(true);
+      }
     } finally {
       setVerifyingOtp(false);
     }
@@ -1162,6 +1200,82 @@ export default function HomePage() {
       await refreshProfileAndData(token);
     } catch (err) {
       notify(err instanceof Error ? err.message : 'Could not save voice intro');
+    }
+  }
+
+  async function handleDailyCheckin() {
+    if (!token || claimingCheckin) return;
+    setClaimingCheckin(true);
+    try {
+      const res = await apiFetch<{ coinsAwarded: number; coinBalance: number; streakDays: number }>(
+        '/api/wallet/checkin',
+        { method: 'POST' },
+        token
+      );
+      notify(`+${res.coinsAwarded} daily bonus coins claimed! (Day ${res.streakDays})`);
+      await refreshProfileAndData(token);
+    } catch (err) {
+      notify(err instanceof Error ? err.message : 'Check-in failed');
+    } finally {
+      setClaimingCheckin(false);
+    }
+  }
+
+  async function handleClaimHostStreak() {
+    if (!token || claimingStreak) return;
+    setClaimingStreak(true);
+    try {
+      const res = await apiFetch<{ bonusPaise: number }>(
+        '/api/wallet/streak/claim',
+        { method: 'POST' },
+        token
+      );
+      notify(`+₹${(res.bonusPaise / 100).toFixed(0)} daily talk streak bonus added!`);
+      await refreshProfileAndData(token);
+    } catch (err) {
+      notify(err instanceof Error ? err.message : 'Could not claim streak bonus');
+    } finally {
+      setClaimingStreak(false);
+    }
+  }
+
+  async function handleClaimReferral(e: React.FormEvent) {
+    e.preventDefault();
+    if (!token || !referralCodeInput.trim() || claimingReferral) return;
+    setClaimingReferral(true);
+    try {
+      const res = await apiFetch<{ inviteeBonusCoins: number; inviterNickname: string }>(
+        '/api/auth/referral/claim',
+        { method: 'POST', body: JSON.stringify({ code: referralCodeInput.trim() }) },
+        token
+      );
+      setReferralCodeInput('');
+      notify(`+${res.inviteeBonusCoins} referral bonus coins added via ${res.inviterNickname}!`);
+      await refreshProfileAndData(token);
+    } catch (err) {
+      notify(err instanceof Error ? err.message : 'Could not apply invite code');
+    } finally {
+      setClaimingReferral(false);
+    }
+  }
+
+  async function handleSubmitAppeal(e: React.FormEvent) {
+    e.preventDefault();
+    if (submittingAppeal) return;
+    setSubmittingAppeal(true);
+    setAppealSuccess(null);
+    try {
+      const res = await apiFetch<{ appealId: string; message: string }>('/api/auth/appeal', {
+        method: 'POST',
+        body: JSON.stringify({ phoneOrUserId: appealIdentifier.trim(), message: appealMessage.trim() }),
+      });
+      setAppealSuccess(`Appeal #${res.appealId.slice(0, 6)} submitted. Moderation will review within 24h.`);
+      setAppealMessage('');
+      notify('Moderation appeal submitted');
+    } catch (err) {
+      notify(err instanceof Error ? err.message : 'Could not submit appeal');
+    } finally {
+      setSubmittingAppeal(false);
     }
   }
 
@@ -1709,9 +1823,73 @@ export default function HomePage() {
                   </button>
                   .
                 </p>
+                <p className="pt-1 text-[11px]">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setAppealIdentifier(phone ? `+91${phone}` : '');
+                      setAppealSuccess(null);
+                      setAppealOpen(true);
+                    }}
+                    className="font-bold text-[#6e6782] underline hover:text-[#242035]"
+                  >
+                    Account suspended? Submit moderation appeal
+                  </button>
+                </p>
               </div>
             </div>
           </section>
+
+          {/* Suspended Account Appeal Modal */}
+          {appealOpen && (
+            <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#201635]/50 p-4 backdrop-blur-sm">
+              <form
+                onSubmit={handleSubmitAppeal}
+                className="animate-modal-pop w-full max-w-md space-y-4 rounded-[25px] bg-[#fbfaf8] p-6 shadow-xl"
+              >
+                <div className="flex items-center justify-between">
+                  <h3 className="text-lg font-bold text-[#242035]">Account Suspension Appeal</h3>
+                  <button
+                    type="button"
+                    onClick={() => setAppealOpen(false)}
+                    className="flex h-9 w-9 items-center justify-center rounded-full border border-[#e7e4ed] bg-white"
+                  >
+                    <X className="h-4 w-4" />
+                  </button>
+                </div>
+                <p className="text-xs leading-relaxed text-[#6e6782]">
+                  Enter your registered phone number or handle and explain why your account should be reviewed.
+                </p>
+                <input
+                  required
+                  value={appealIdentifier}
+                  onChange={(e) => setAppealIdentifier(e.target.value)}
+                  placeholder="+91 98765 43210 or KD-7741"
+                  className="w-full rounded-2xl border border-[#e7e4ed] bg-white px-4 py-2.5 text-sm outline-none focus:border-[#6845d7]"
+                />
+                <textarea
+                  required
+                  minLength={10}
+                  maxLength={500}
+                  rows={3}
+                  value={appealMessage}
+                  onChange={(e) => setAppealMessage(e.target.value)}
+                  placeholder="Describe what happened..."
+                  className="w-full rounded-2xl border border-[#e7e4ed] bg-white px-4 py-2.5 text-sm outline-none focus:border-[#6845d7]"
+                />
+                {appealSuccess && (
+                  <p className="rounded-xl bg-[#ecf8f1] px-3 py-2 text-xs font-bold text-[#107758]">{appealSuccess}</p>
+                )}
+                <button
+                  type="submit"
+                  disabled={submittingAppeal}
+                  className="btn-press min-h-[46px] w-full rounded-2xl bg-[#6845d7] py-3 text-sm font-bold text-white disabled:opacity-60"
+                >
+                  {submittingAppeal ? 'Submitting appeal...' : 'Submit appeal'}
+                </button>
+              </form>
+            </div>
+          )}
 
           {/* Feature Highlight Hero Card BELOW Quick Login */}
           <section className="w-full">
@@ -2989,56 +3167,113 @@ export default function HomePage() {
                 </div>
               </section>
 
+              {/* Daily Free Check-In Bonus */}
+              <section className="flex flex-wrap items-center justify-between gap-3 rounded-[22px] border border-[#e7e4ed] bg-white p-4">
+                <div className="flex items-center gap-3">
+                  <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-[#ffebed] text-[#fc6149]">
+                    <Gift className="h-5 w-5" />
+                  </div>
+                  <div>
+                    <div className="flex items-center gap-2">
+                      <p className="text-sm font-bold text-[#242035]">Daily Check-In Bonus</p>
+                      {(walletSummary?.dailyCheckin?.streakDays ?? 0) > 0 && (
+                        <span className="rounded-full bg-[#fff9eb] px-2 py-0.5 text-[10px] font-bold text-[#b45309]">
+                          {walletSummary?.dailyCheckin?.streakDays} day streak
+                        </span>
+                      )}
+                    </div>
+                    <p className="text-xs text-[#6e6782]">
+                      {walletSummary?.dailyCheckin?.checkedInToday
+                        ? 'Today’s bonus claimed — come back tomorrow!'
+                        : `Claim +${walletSummary?.dailyCheckin?.nextRewardCoins ?? 10} free coins today`}
+                    </p>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  disabled={claimingCheckin || Boolean(walletSummary?.dailyCheckin?.checkedInToday)}
+                  onClick={handleDailyCheckin}
+                  className={`btn-press shrink-0 rounded-2xl px-4 py-2.5 text-xs font-bold ${
+                    walletSummary?.dailyCheckin?.checkedInToday
+                      ? 'bg-[#ecf8f1] text-[#107758]'
+                      : 'bg-[#6845d7] text-white'
+                  }`}
+                >
+                  {walletSummary?.dailyCheckin?.checkedInToday
+                    ? 'Claimed ✓'
+                    : claimingCheckin
+                      ? 'Claiming...'
+                      : `Claim +${walletSummary?.dailyCheckin?.nextRewardCoins ?? 10}c`}
+                </button>
+              </section>
+
               <section>
-                <h2 className="mb-3 text-base font-bold text-[#242035]">Coin Recharge Store</h2>
+                <div className="mb-3 flex items-center justify-between">
+                  <h2 className="text-base font-bold text-[#242035]">Coin Recharge Store</h2>
+                  {walletSummary?.isFirstRechargeAvailable && (
+                    <span className="rounded-full bg-[#fff9eb] px-2.5 py-0.5 text-[11px] font-bold text-[#b45309]">
+                      First recharge offer unlocked
+                    </span>
+                  )}
+                </div>
                 <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                  {packs.map((p, idx) => {
-                    const mins = p.totalCoins / Math.max(1, rates.audioCoinsPerMin);
-                    const perMinRs = mins > 0 ? p.priceInr / mins : p.priceInr;
-                    const isBestValue = idx === packs.length - 1 && packs.length > 2;
-                    return (
-                      <div
-                        key={p.id}
-                        className={`card-interactive flex items-center justify-between rounded-[22px] border p-4 ${
-                          idx === 1
-                            ? 'border-[#6845d7]/40 bg-[#f0edff]'
-                            : isBestValue
-                              ? 'border-[#25bb88]/40 bg-[#fcfffd]'
-                              : 'border-[#e7e4ed] bg-white'
-                        }`}
-                      >
-                        <div>
-                          <div className="flex flex-wrap items-center gap-2">
-                            <p className="text-sm font-bold text-[#242035]">{p.title}</p>
-                            {idx === 1 && (
-                              <span className="rounded-full bg-[#6845d7] px-2.5 py-0.5 text-[10px] font-bold text-white">
-                                Popular
-                              </span>
-                            )}
-                            {isBestValue && (
-                              <span className="rounded-full bg-[#ecf8f1] px-2.5 py-0.5 text-[10px] font-bold text-[#107758]">
-                                Best value
-                              </span>
-                            )}
-                          </div>
-                          <p className="mt-1 text-xs font-bold text-[#6845d7] tabular-nums">
-                            {p.bonusCoins > 0
-                              ? `${p.coins} + ${p.bonusCoins} bonus = ${p.totalCoins} coins`
-                              : `${p.totalCoins} coins`}
-                          </p>
-                          <p className="text-[11px] text-[#6e6782] tabular-nums">
-                            ~{mins.toFixed(1)} paid mins · ₹{perMinRs.toFixed(1)}/min
-                          </p>
-                        </div>
-                        <button
-                          onClick={() => handleBuyPack(p)}
-                          className="btn-press shrink-0 rounded-2xl bg-[#242035] px-4 py-2.5 text-xs font-bold text-white hover:opacity-90 tabular-nums"
+                  {packs
+                    .filter((p) => p.id !== 'pack-welcome' || walletSummary?.isFirstRechargeAvailable)
+                    .map((p, idx, arr) => {
+                      const mins = p.totalCoins / Math.max(1, rates.audioCoinsPerMin);
+                      const perMinRs = mins > 0 ? p.priceInr / mins : p.priceInr;
+                      const isWelcome = p.id === 'pack-welcome';
+                      const isBestValue = idx === arr.length - 1 && arr.length > 2;
+                      return (
+                        <div
+                          key={p.id}
+                          className={`card-interactive flex items-center justify-between rounded-[22px] border p-4 ${
+                            isWelcome
+                              ? 'border-[#ffc359] bg-[#fffaf0]'
+                              : idx === 1
+                                ? 'border-[#6845d7]/40 bg-[#f0edff]'
+                                : isBestValue
+                                  ? 'border-[#25bb88]/40 bg-[#fcfffd]'
+                                  : 'border-[#e7e4ed] bg-white'
+                          }`}
                         >
-                          Buy ₹{p.priceInr}
-                        </button>
-                      </div>
-                    );
-                  })}
+                          <div>
+                            <div className="flex flex-wrap items-center gap-2">
+                              <p className="text-sm font-bold text-[#242035]">{p.title}</p>
+                              {isWelcome && (
+                                <span className="rounded-full bg-[#fc6149] px-2.5 py-0.5 text-[10px] font-bold text-white">
+                                  2x First Recharge
+                                </span>
+                              )}
+                              {!isWelcome && idx === 1 && (
+                                <span className="rounded-full bg-[#6845d7] px-2.5 py-0.5 text-[10px] font-bold text-white">
+                                  Popular
+                                </span>
+                              )}
+                              {!isWelcome && isBestValue && (
+                                <span className="rounded-full bg-[#ecf8f1] px-2.5 py-0.5 text-[10px] font-bold text-[#107758]">
+                                  Best value
+                                </span>
+                              )}
+                            </div>
+                            <p className="mt-1 text-xs font-bold text-[#6845d7] tabular-nums">
+                              {p.bonusCoins > 0
+                                ? `${p.coins} + ${p.bonusCoins} bonus = ${p.totalCoins} coins`
+                                : `${p.totalCoins} coins`}
+                            </p>
+                            <p className="text-[11px] text-[#6e6782] tabular-nums">
+                              ~{mins.toFixed(1)} paid mins · ₹{perMinRs.toFixed(1)}/min
+                            </p>
+                          </div>
+                          <button
+                            onClick={() => handleBuyPack(p)}
+                            className="btn-press shrink-0 rounded-2xl bg-[#242035] px-4 py-2.5 text-xs font-bold text-white hover:opacity-90 tabular-nums"
+                          >
+                            Buy ₹{p.priceInr}
+                          </button>
+                        </div>
+                      );
+                    })}
                 </div>
               </section>
             </>
@@ -3075,6 +3310,58 @@ export default function HomePage() {
                     </button>
                   )}
                 </div>
+
+                {/* Daily Talk Streak Target (+₹50 Bonus for 30 Paid Mins/Day) */}
+                {walletSummary?.dailyStreak && (
+                  <div className="space-y-3 rounded-[21px] border border-[#e7e4ed] bg-white p-5">
+                    <div className="flex items-center justify-between gap-2">
+                      <div>
+                        <p className="text-sm font-bold text-[#242035]">Daily Streak Target</p>
+                        <p className="text-xs text-[#6e6782]">
+                          Talk {walletSummary.dailyStreak.targetMinutes} paid mins today to earn +₹
+                          {(walletSummary.dailyStreak.bonusPaise / 100).toFixed(0)} bonus
+                        </p>
+                      </div>
+                      <span className="rounded-full bg-[#fff9eb] px-2.5 py-1 text-xs font-bold text-[#b45309] tabular-nums">
+                        {walletSummary.dailyStreak.todayMinutes} / {walletSummary.dailyStreak.targetMinutes}m
+                      </span>
+                    </div>
+                    <div className="h-2.5 w-full overflow-hidden rounded-full bg-[#f0edff]">
+                      <div
+                        style={{
+                          width: `${Math.min(
+                            100,
+                            Math.round(
+                              (walletSummary.dailyStreak.todayMinutes / walletSummary.dailyStreak.targetMinutes) * 100
+                            )
+                          )}%`,
+                        }}
+                        className="h-full rounded-full bg-[#6845d7] transition-all duration-500"
+                      />
+                    </div>
+                    {walletSummary.dailyStreak.claimedToday ? (
+                      <div className="rounded-xl bg-[#ecf8f1] px-3 py-2 text-center text-xs font-bold text-[#107758]">
+                        ₹{(walletSummary.dailyStreak.bonusPaise / 100).toFixed(0)} streak bonus claimed today ✓
+                      </div>
+                    ) : (
+                      <button
+                        type="button"
+                        disabled={!walletSummary.dailyStreak.canClaim || claimingStreak}
+                        onClick={handleClaimHostStreak}
+                        className="btn-press w-full rounded-2xl bg-[#107758] py-2.5 text-xs font-bold text-white disabled:opacity-45"
+                      >
+                        {claimingStreak
+                          ? 'Crediting...'
+                          : walletSummary.dailyStreak.canClaim
+                            ? `Claim ₹${(walletSummary.dailyStreak.bonusPaise / 100).toFixed(0)} Bonus`
+                            : `${Math.max(
+                                0,
+                                walletSummary.dailyStreak.targetMinutes - walletSummary.dailyStreak.todayMinutes
+                              )} mins left to unlock ₹${(walletSummary.dailyStreak.bonusPaise / 100).toFixed(0)}`}
+                      </button>
+                    )}
+                  </div>
+                )}
 
                 {/* Real Presence Online/Offline Toggle */}
                 <div className="space-y-3 rounded-[21px] border border-[#e7e4ed] bg-white p-5">
@@ -3283,7 +3570,8 @@ export default function HomePage() {
           </div>
 
           {meTabSection === 'profile' ? (
-            <form onSubmit={handleSaveProfile} className="space-y-4 rounded-[22px] border border-[#e7e4ed] bg-white p-6">
+            <>
+              <form onSubmit={handleSaveProfile} className="space-y-4 rounded-[22px] border border-[#e7e4ed] bg-white p-6">
               <div className="flex flex-wrap items-center justify-between gap-3.5">
                 <div className="flex items-center gap-3.5">
                   <AvatarArt avatarId={editAvatar} nickname={editNickname || me.nickname} size={64} />
@@ -3379,7 +3667,84 @@ export default function HomePage() {
               >
                 {savingProfile ? 'Saving...' : 'Save profile'}
               </button>
-            </form>
+              </form>
+
+              <section className="space-y-4 rounded-[22px] border border-[#e7e4ed] bg-white p-6">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex items-center gap-2 text-base font-bold text-[#242035]">
+                    <Gift className="h-4 w-4 text-[#6845d7]" />
+                    Invite Friends & Earn Coins
+                  </div>
+                  <span className="rounded-full bg-[#f0edff] px-2.5 py-0.5 text-[11px] font-bold text-[#5833c6]">
+                    +50c you · +30c friend
+                  </span>
+                </div>
+                <p className="text-xs leading-relaxed text-[#6e6782]">
+                  Share your private invite code. When a friend redeems it, you earn <strong className="text-[#242035]">50 coins</strong> and they get <strong className="text-[#242035]">30 coins</strong> instantly.
+                </p>
+
+                <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl bg-[#fbfaf8] px-4 py-3 ring-1 ring-[#e7e4ed]">
+                  <div>
+                    <p className="text-[11px] font-bold uppercase tracking-wider text-[#6e6782]">Your Invite Code</p>
+                    <p className="mt-0.5 font-mono text-base font-extrabold tracking-wider text-[#242035]">
+                      {referralSummary?.inviteCode || me.publicHandle}
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const code = referralSummary?.inviteCode || me.publicHandle;
+                      navigator.clipboard?.writeText(code).then(
+                        () => notify('Invite code copied!'),
+                        () => notify(`Your invite code: ${code}`)
+                      );
+                    }}
+                    className="btn-press rounded-xl bg-[#6845d7] px-3.5 py-2 text-xs font-bold text-white"
+                  >
+                    Copy code
+                  </button>
+                </div>
+
+                {referralSummary && (
+                  <div className="grid grid-cols-2 gap-2.5">
+                    <div className="rounded-2xl bg-[#fbfaf8] px-3.5 py-2.5 ring-1 ring-[#e7e4ed]">
+                      <p className="text-[11px] font-semibold text-[#6e6782]">Friends Invited</p>
+                      <p className="mt-0.5 text-base font-extrabold text-[#242035]">{referralSummary.invitedCount}</p>
+                    </div>
+                    <div className="rounded-2xl bg-[#fbfaf8] px-3.5 py-2.5 ring-1 ring-[#e7e4ed]">
+                      <p className="text-[11px] font-semibold text-[#6e6782]">Referral Earned</p>
+                      <p className="mt-0.5 text-base font-extrabold text-[#107758]">+{referralSummary.totalCoinsEarned}c</p>
+                    </div>
+                  </div>
+                )}
+
+                {referralSummary?.hasRedeemedInvite ? (
+                  <div className="flex items-center gap-2 rounded-2xl bg-[#ecf8f1] px-3.5 py-2.5 text-xs font-bold text-[#107758]">
+                    <Check className="h-4 w-4 shrink-0" />
+                    Friend invite code already redeemed on your account.
+                  </div>
+                ) : (
+                  <form onSubmit={handleClaimReferral} className="space-y-2 border-t border-[#efecf4] pt-3">
+                    <label className="block text-xs font-bold text-[#242035]">Have a friend&apos;s invite code?</label>
+                    <div className="flex gap-2">
+                      <input
+                        value={referralCodeInput}
+                        onChange={(e) => setReferralCodeInput(e.target.value.toUpperCase())}
+                        placeholder="e.g. KD-1234"
+                        className="min-w-0 flex-1 rounded-2xl border border-[#e7e4ed] bg-[#fbfaf8] px-3.5 py-2 text-sm font-semibold uppercase outline-none focus:border-[#6845d7]"
+                      />
+                      <button
+                        type="submit"
+                        disabled={claimingReferral || !referralCodeInput.trim()}
+                        className="btn-press shrink-0 rounded-2xl bg-[#242035] px-4 py-2 text-xs font-bold text-white disabled:opacity-50"
+                      >
+                        {claimingReferral ? 'Claiming...' : 'Redeem'}
+                      </button>
+                    </div>
+                  </form>
+                )}
+              </section>
+            </>
           ) : (
             <section className="space-y-4 rounded-[22px] border border-[#e7e4ed] bg-white p-6">
               <div className="flex items-center gap-2 text-base font-bold text-[#242035]">

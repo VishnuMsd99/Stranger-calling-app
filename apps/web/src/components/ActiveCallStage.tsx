@@ -772,7 +772,7 @@ export default function ActiveCallStage({
   useEffect(() => {
     if (me.gender !== 'MALE') return;
     apiFetch<{ packs: QuickPack[] }>('/api/wallet/packs')
-      .then((res) => setQuickPacks(res.packs))
+      .then((res) => setQuickPacks(res.packs.filter((p) => p.id !== 'pack-welcome')))
       .catch(() => undefined);
   }, [me.gender]);
 

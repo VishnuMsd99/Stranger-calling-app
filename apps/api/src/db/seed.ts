@@ -40,6 +40,7 @@ export async function seedDatabase(database: AppDatabase): Promise<void> {
   );
 
   const packs = [
+    { id: 'pack-welcome', title: 'Welcome Offer', coins: 150, bonus_coins: 150, price_inr_paise: 1900, play_sku: 'stranger_coins_welcome' },
     { id: 'pack-starter', title: 'Starter Pack', coins: 450, bonus_coins: 0, price_inr_paise: 4900, play_sku: 'stranger_coins_450' },
     { id: 'pack-popular', title: 'Popular Pack', coins: 900, bonus_coins: 0, price_inr_paise: 9900, play_sku: 'stranger_coins_900' },
     { id: 'pack-value', title: 'Super Talker', coins: 2250, bonus_coins: 150, price_inr_paise: 24900, play_sku: 'stranger_coins_2400' },
