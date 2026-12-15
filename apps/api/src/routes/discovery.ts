@@ -4,6 +4,7 @@ import { config } from '../config';
 import { db } from '../db/adapter';
 import { AuthenticatedRequest, requireUser } from '../middleware/auth';
 import { getPlatformSettings } from '../services/settings';
+import { broadcastHostsChanged } from '../socket';
 import { safeJsonParseArray, toPublicProfile, UserRow } from '../types';
 
 export const discoveryRouter = Router();
@@ -76,6 +77,7 @@ discoveryRouter.post('/presence', requireUser, async (req: AuthenticatedRequest,
   try {
     const body = z.object({ isOnline: z.boolean() }).parse(req.body);
     await db.execute('UPDATE users SET is_online = $1 WHERE id = $2', [body.isOnline ? 1 : 0, req.user!.id]);
+    broadcastHostsChanged();
     res.json({ isOnline: body.isOnline });
   } catch (err) {
     res.status(400).json({ error: err instanceof Error ? err.message : 'Failed to update presence' });

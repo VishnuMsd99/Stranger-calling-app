@@ -8,7 +8,7 @@ import { createMediaSession } from '../services/media';
 import { getPlatformSettings } from '../services/settings';
 import { CallRow, processCallHeartbeat, sendVirtualGift } from '../services/wallet';
 import { toPublicProfile, UserRow } from '../types';
-import { emitToUser, endCallById } from '../socket';
+import { broadcastHostsChanged, emitToUser, endCallById } from '../socket';
 
 export const callsRouter = Router();
 
@@ -63,6 +63,7 @@ async function createCallRecord(params: {
 
   const callerMedia = await createMediaSession(roomName, params.caller.id, params.caller.nickname);
   const calleeMedia = await createMediaSession(roomName, params.callee.id, params.callee.nickname);
+  broadcastHostsChanged();
 
   return { callId, roomName, callerMedia, calleeMedia };
 }

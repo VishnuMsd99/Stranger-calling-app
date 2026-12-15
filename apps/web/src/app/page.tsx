@@ -198,6 +198,9 @@ export default function HomePage() {
   const [activeCall, setActiveCall] = useState<ActiveCallSession | null>(null);
   const [callReceipt, setCallReceipt] = useState<CallEndSummary | null>(null);
   const [incomingCall, setIncomingCall] = useState<ActiveCallSession | null>(null);
+  const incomingCallRef = useRef<ActiveCallSession | null>(null);
+  incomingCallRef.current = incomingCall;
+  const [hostsRotation, setHostsRotation] = useState(0);
   const [socketConnected, setSocketConnected] = useState(false);
   const socketRef = useRef<Socket | null>(null);
   const [socketState, setSocketState] = useState<Socket | null>(null);
@@ -291,14 +294,29 @@ export default function HomePage() {
       refreshProfileAndData(token).catch(() => undefined);
     });
 
+    s.on('hosts:changed', () => {
+      apiFetch<{ hosts: PublicProfile[] }>('/api/discovery/hosts', {}, token)
+        .then((res) => setHosts(res.hosts))
+        .catch(() => undefined);
+    });
+
+    const onIncomingCancelled = (data: { callId: string }) => {
+      if (incomingCallRef.current?.callId === data.callId) {
+        setIncomingCall(null);
+      }
+    };
+    s.on('call:ended', onIncomingCancelled);
+    s.on('call:force-ended', onIncomingCancelled);
+
     return () => {
       setSocketConnected(false);
       s.disconnect();
     };
   }, [token, refreshProfileAndData]);
 
+  // Poll incoming/cancelled calls so ringtone stops promptly if caller hangs up
   useEffect(() => {
-    if (!token || activeCall || incomingCall) return;
+    if (!token || activeCall) return;
     const poller = setInterval(async () => {
       try {
         const res = await apiFetch<{ call: ActiveCallSession | null }>('/api/calls/incoming', {}, token);
@@ -306,13 +324,111 @@ export default function HomePage() {
           setSearchingRoulette(false);
           setQueueWaitSec(0);
           setIncomingCall(res.call);
+        } else if (!res.call && incomingCallRef.current) {
+          setIncomingCall(null);
         }
       } catch {
         // Ignore transient poll error
       }
-    }, 4000);
+    }, 3500);
     return () => clearInterval(poller);
-  }, [token, activeCall, incomingCall]);
+  }, [token, activeCall]);
+
+  // Live refresh & rotation of online hosts on the Host Live home page
+  useEffect(() => {
+    if (!token || tab !== 'meet' || activeCall) return;
+    const liveRefresh = setInterval(() => {
+      apiFetch<{ hosts: PublicProfile[] }>('/api/discovery/hosts', {}, token)
+        .then((res) => setHosts(res.hosts))
+        .catch(() => undefined);
+    }, 10000);
+    const rotator = setInterval(() => {
+      setHostsRotation((r) => r + 1);
+    }, 20000);
+    return () => {
+      clearInterval(liveRefresh);
+      clearInterval(rotator);
+    };
+  }, [token, tab, activeCall]);
+
+  // Incoming Call Ringtone (Web Audio chime + vibration) & Browser Notification
+  useEffect(() => {
+    if (!incomingCall) return;
+
+    let closed = false;
+    let ctx: AudioContext | null = null;
+    let ringNotification: Notification | null = null;
+
+    function playChime() {
+      if (closed || typeof window === 'undefined') return;
+      try {
+        const AudioCtx = window.AudioContext || (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+        if (!AudioCtx) return;
+        if (!ctx) ctx = new AudioCtx();
+        if (ctx.state === 'suspended') {
+          ctx.resume().catch(() => undefined);
+        }
+        const now = ctx.currentTime;
+        const notes = [523.25, 659.25, 783.99];
+        notes.forEach((freq, i) => {
+          if (!ctx) return;
+          const osc = ctx.createOscillator();
+          const gain = ctx.createGain();
+          osc.type = 'sine';
+          osc.frequency.setValueAtTime(freq, now + i * 0.14);
+          gain.gain.setValueAtTime(0.001, now + i * 0.14);
+          gain.gain.exponentialRampToValueAtTime(0.16, now + i * 0.14 + 0.03);
+          gain.gain.exponentialRampToValueAtTime(0.001, now + i * 0.14 + 0.28);
+          osc.connect(gain);
+          gain.connect(ctx.destination);
+          osc.start(now + i * 0.14);
+          osc.stop(now + i * 0.14 + 0.3);
+        });
+      } catch {
+        // Browser may block audio until first user gesture
+      }
+      if (typeof navigator !== 'undefined' && 'vibrate' in navigator) {
+        try {
+          navigator.vibrate([220, 120, 220]);
+        } catch {
+          // Ignore unsupported vibration
+        }
+      }
+    }
+
+    playChime();
+    const ringInterval = setInterval(playChime, 2200);
+
+    if (typeof window !== 'undefined' && 'Notification' in window && Notification.permission === 'granted') {
+      try {
+        ringNotification = new Notification(`Incoming ${incomingCall.callType.toLowerCase()} call`, {
+          body: `${incomingCall.peer.nickname} is calling on ${appName}`,
+          tag: `incoming-${incomingCall.callId}`,
+          requireInteraction: true,
+        });
+        ringNotification.onclick = () => {
+          window.focus();
+          ringNotification?.close();
+        };
+      } catch {
+        // Ignore notification errors
+      }
+    }
+
+    return () => {
+      closed = true;
+      clearInterval(ringInterval);
+      if (typeof navigator !== 'undefined' && 'vibrate' in navigator) {
+        try {
+          navigator.vibrate(0);
+        } catch {
+          // Ignore
+        }
+      }
+      ctx?.close().catch(() => undefined);
+      ringNotification?.close();
+    };
+  }, [incomingCall, appName]);
 
   useEffect(() => {
     if (!searchingRoulette) {
@@ -469,6 +585,9 @@ export default function HomePage() {
   async function toggleHostPresence() {
     if (!token || !me) return;
     const nextOnline = !me.isOnline;
+    if (nextOnline && typeof window !== 'undefined' && 'Notification' in window && Notification.permission === 'default') {
+      Notification.requestPermission().catch(() => undefined);
+    }
     try {
       await apiFetch('/api/discovery/presence', { method: 'POST', body: JSON.stringify({ isOnline: nextOnline }) }, token);
       setMe({ ...me, isOnline: nextOnline });
@@ -669,7 +788,14 @@ export default function HomePage() {
   const currentLang = languages.find((l) => l.code === selectedLang) || languages[0];
   const currentRate = rouletteCallType === 'VIDEO' ? rates.videoCoinsPerMin : rates.audioCoinsPerMin;
   const coinsPerSec = Math.max(1, Math.round(currentRate / 60));
-  const visibleHosts = hostFilterLang ? hosts.filter((h) => h.languages.includes(hostFilterLang)) : hosts;
+  const filteredHosts = hostFilterLang ? hosts.filter((h) => h.languages.includes(hostFilterLang)) : hosts;
+  const onlineAvailableHosts = filteredHosts.filter((h) => h.isOnline && !h.isBusy);
+  const busyHosts = filteredHosts.filter((h) => h.isBusy);
+  const offlineHosts = filteredHosts.filter((h) => !h.isOnline && !h.isBusy);
+  const shift = onlineAvailableHosts.length > 1 ? hostsRotation % onlineAvailableHosts.length : 0;
+  const rotatedOnlineHosts =
+    shift > 0 ? [...onlineAvailableHosts.slice(shift), ...onlineAvailableHosts.slice(0, shift)] : onlineAvailableHosts;
+  const visibleHosts = [...rotatedOnlineHosts, ...busyHosts, ...offlineHosts];
 
   // ACTIVE CALL BOOTH
   if (activeCall && me && token) {

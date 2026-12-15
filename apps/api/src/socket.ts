@@ -41,6 +41,7 @@ export async function endCallById(
   const otherId = call.caller_id === actorUserId ? call.callee_id : call.caller_id;
   emitToUser(otherId, 'call:ended', { callId: call.id, reason: 'PEER_ENDED' });
   emitToUser(actorUserId, 'call:ended', { callId: call.id, reason: safeReason });
+  broadcastHostsChanged();
   return 'OK';
 }
 
@@ -51,6 +52,11 @@ export function emitToUser(userId: string, event: string, payload: unknown): voi
   for (const socketId of sockets) {
     ioInstance.to(socketId).emit(event, payload);
   }
+}
+
+export function broadcastHostsChanged(): void {
+  if (!ioInstance) return;
+  ioInstance.emit('hosts:changed');
 }
 
 export function initSocketServer(httpServer: http.Server): SocketIOServer {
@@ -85,6 +91,7 @@ export function initSocketServer(httpServer: http.Server): SocketIOServer {
     userSockets.get(userId)!.add(socket.id);
 
     await db.execute('UPDATE users SET is_online = 1 WHERE id = $1', [userId]).catch(() => undefined);
+    broadcastHostsChanged();
 
     // WebRTC Signaling Relay for local browser Web MVP testing (LiveKit handles production SFU)
     socket.on('webrtc:ready', (data: { toUserId: string; callId: string }) => {
@@ -123,6 +130,7 @@ export function initSocketServer(httpServer: http.Server): SocketIOServer {
         .catch(() => undefined);
       await db.execute('UPDATE users SET is_busy = 0 WHERE id IN ($1, $2)', [userId, data.callerId]).catch(() => undefined);
       emitToUser(data.callerId, 'call:rejected', { callId: data.callId });
+      broadcastHostsChanged();
     });
 
     socket.on('call:icebreaker', (data: { toUserId: string; callId: string; card: unknown }) => {
@@ -152,6 +160,7 @@ export function initSocketServer(httpServer: http.Server): SocketIOServer {
           userSockets.delete(userId);
           matchmakingQueue.leave(userId);
           await db.execute('UPDATE users SET is_online = 0 WHERE id = $1', [userId]).catch(() => undefined);
+          broadcastHostsChanged();
 
           // Grace period: if user closed tab or dropped offline for >10s, end lingering active/ringing calls
           const timer = setTimeout(async () => {
