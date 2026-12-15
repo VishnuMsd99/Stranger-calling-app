@@ -1210,62 +1210,17 @@ export default function HomePage() {
           </nav>
         </header>
 
-        <main className="mx-auto grid max-w-6xl grid-cols-1 items-center gap-7 px-4 pb-12 pt-2 sm:gap-10 sm:px-6 sm:pb-16 lg:grid-cols-12 lg:pt-6">
-          {/* Features Highlight FIRST on Mobile + Left Stage on Desktop */}
-          <section className="order-1 space-y-5 lg:col-span-7">
-            <div className="space-y-3">
-              <span className="inline-flex items-center gap-2 rounded-full bg-[#f0edff] px-3.5 py-1.5 text-xs font-bold text-[#6845d7]">
-                <Lock className="h-3.5 w-3.5" />
-                18+ Private Voice & Consent Video
-              </span>
-              <h1 className="max-w-xl text-3xl font-bold leading-[1.12] tracking-[-0.035em] text-[#242035] sm:text-5xl">
-                A better first conversation in Malayalam & Indian languages.
-              </h1>
-              <p className="max-w-lg text-sm leading-relaxed text-[#706b80] sm:text-base">
-                Pick a topic, talk by alias without sharing your mobile number, and keep cameras off until mutual
-                consent. Every call starts with a {rates.freeVibeCheckSeconds}-second free preview before paid coins begin.
-              </p>
-            </div>
+        <main className="mx-auto flex max-w-2xl flex-col items-center gap-6 px-4 pb-12 pt-3 sm:px-6 sm:pb-16 sm:pt-6">
+          {/* 18+ Private Voice & Consent Video Pill */}
+          <div className="flex justify-center">
+            <span className="inline-flex items-center gap-2 rounded-full bg-[#f0edff] px-4 py-1.5 text-xs font-bold text-[#6845d7]">
+              <Lock className="h-3.5 w-3.5" />
+              18+ Private Voice & Consent Video
+            </span>
+          </div>
 
-            <div className="hero-banner max-w-xl rounded-[28px] p-5 text-white sm:p-6">
-              <div className="flex items-center justify-between text-xs font-bold text-[#efeaff]">
-                <span className="inline-flex items-center gap-2">
-                  <span className="h-2 w-2 rounded-full bg-[#25bb88]" />
-                  {rates.freeVibeCheckSeconds}s free intro · Paid after
-                </span>
-                <span className="rounded-full bg-white/15 px-3 py-1">Malayalam + 5</span>
-              </div>
-              <h2 className="mt-2.5 text-xl font-bold tracking-tight text-white sm:text-2xl">Who’s on your wave?</h2>
-              <BuddyPairIllustration className="mx-auto my-2 max-h-32 w-full sm:max-h-36" />
-
-              <div className="mt-3 grid grid-cols-1 gap-2.5 sm:grid-cols-3">
-                <div className="rounded-2xl bg-white/12 p-3 backdrop-blur-sm">
-                  <p className="text-xs font-bold text-white">{rates.freeVibeCheckSeconds}s Free Check</p>
-                  <p className="mt-1 text-[11px] leading-snug text-[#efeaff]">
-                    0 coins charged in first {rates.freeVibeCheckSeconds}s; {rates.audioCoinsPerMin}c/min after.
-                  </p>
-                </div>
-                <div className="rounded-2xl bg-white/12 p-3 backdrop-blur-sm">
-                  <p className="flex items-center gap-1 text-xs font-bold text-white">
-                    <EyeOff className="h-3.5 w-3.5" />
-                    Consent Video
-                  </p>
-                  <p className="mt-1 text-[11px] leading-snug text-[#efeaff]">
-                    Zero camera frames transmitted until both people agree.
-                  </p>
-                </div>
-                <div className="rounded-2xl bg-white/12 p-3 backdrop-blur-sm">
-                  <p className="text-xs font-bold text-[#fff4b5]">Hosts Earn Safely</p>
-                  <p className="mt-1 text-[11px] leading-snug text-[#efeaff]">
-                    Women join free & verified hosts earn INR rewards per paid call.
-                  </p>
-                </div>
-              </div>
-            </div>
-          </section>
-
-          {/* Login / Mobile Number & Quick Login Card BELOW Features on Mobile, Right on Desktop */}
-          <section className="order-2 lg:col-span-5">
+          {/* Login / Mobile Number & Quick Login Card ON TOP */}
+          <section className="w-full max-w-md">
             <div className="rounded-[26px] border border-[#e7e4ed] bg-white p-6 shadow-sm sm:p-7">
               <div className="flex items-center justify-between gap-2">
                 <h2 className="text-2xl font-bold tracking-tight text-[#242035]">Quick login</h2>
@@ -1495,6 +1450,47 @@ export default function HomePage() {
                   </button>
                   .
                 </p>
+              </div>
+            </div>
+          </section>
+
+          {/* Feature Highlight Hero Card BELOW Quick Login */}
+          <section className="w-full">
+            <div className="hero-banner rounded-[28px] p-5 text-white shadow-sm sm:p-7">
+              <div className="flex items-center justify-between text-xs font-bold text-[#efeaff]">
+                <span className="inline-flex items-center gap-2">
+                  <span className="h-2 w-2 rounded-full bg-[#25bb88]" />
+                  {rates.freeVibeCheckSeconds}s free intro · Paid after
+                </span>
+                <span className="rounded-full bg-white/15 px-3 py-1">Malayalam + 5</span>
+              </div>
+              <div className="mt-3 flex flex-col items-center text-center">
+                <h2 className="text-xl font-bold tracking-tight text-white sm:text-2xl">Who’s on your wave?</h2>
+                <BuddyPairIllustration className="mx-auto my-2 max-h-32 w-full sm:max-h-36" />
+              </div>
+
+              <div className="mt-3 grid grid-cols-1 gap-2.5 sm:grid-cols-3">
+                <div className="rounded-2xl bg-white/12 p-3.5 backdrop-blur-sm">
+                  <p className="text-xs font-bold text-white">{rates.freeVibeCheckSeconds}s Free Check</p>
+                  <p className="mt-1 text-[11px] leading-snug text-[#efeaff]">
+                    0 coins charged in first {rates.freeVibeCheckSeconds}s; {rates.audioCoinsPerMin}c/min after.
+                  </p>
+                </div>
+                <div className="rounded-2xl bg-white/12 p-3.5 backdrop-blur-sm">
+                  <p className="flex items-center gap-1 text-xs font-bold text-white">
+                    <EyeOff className="h-3.5 w-3.5" />
+                    Consent Video
+                  </p>
+                  <p className="mt-1 text-[11px] leading-snug text-[#efeaff]">
+                    Zero camera frames transmitted until both people agree.
+                  </p>
+                </div>
+                <div className="rounded-2xl bg-white/12 p-3.5 backdrop-blur-sm">
+                  <p className="text-xs font-bold text-[#fff4b5]">Hosts Earn Safely</p>
+                  <p className="mt-1 text-[11px] leading-snug text-[#efeaff]">
+                    Women join free & verified hosts earn INR rewards per paid call.
+                  </p>
+                </div>
               </div>
             </div>
           </section>
@@ -1999,6 +1995,47 @@ export default function HomePage() {
                     {m}
                   </button>
                 ))}
+              </div>
+            </div>
+          </section>
+
+          {/* Feature Highlight Hero Card BELOW Quick Login */}
+          <section className="w-full">
+            <div className="hero-banner rounded-[28px] p-5 text-white shadow-sm sm:p-7">
+              <div className="flex items-center justify-between text-xs font-bold text-[#efeaff]">
+                <span className="inline-flex items-center gap-2">
+                  <span className="h-2 w-2 rounded-full bg-[#25bb88]" />
+                  {rates.freeVibeCheckSeconds}s free intro · Paid after
+                </span>
+                <span className="rounded-full bg-white/15 px-3 py-1">Malayalam + 5</span>
+              </div>
+              <div className="mt-3 flex flex-col items-center text-center">
+                <h2 className="text-xl font-bold tracking-tight text-white sm:text-2xl">Who’s on your wave?</h2>
+                <BuddyPairIllustration className="mx-auto my-2 max-h-32 w-full sm:max-h-36" />
+              </div>
+
+              <div className="mt-3 grid grid-cols-1 gap-2.5 sm:grid-cols-3">
+                <div className="rounded-2xl bg-white/12 p-3.5 backdrop-blur-sm">
+                  <p className="text-xs font-bold text-white">{rates.freeVibeCheckSeconds}s Free Check</p>
+                  <p className="mt-1 text-[11px] leading-snug text-[#efeaff]">
+                    0 coins charged in first {rates.freeVibeCheckSeconds}s; {rates.audioCoinsPerMin}c/min after.
+                  </p>
+                </div>
+                <div className="rounded-2xl bg-white/12 p-3.5 backdrop-blur-sm">
+                  <p className="flex items-center gap-1 text-xs font-bold text-white">
+                    <EyeOff className="h-3.5 w-3.5" />
+                    Consent Video
+                  </p>
+                  <p className="mt-1 text-[11px] leading-snug text-[#efeaff]">
+                    Zero camera frames transmitted until both people agree.
+                  </p>
+                </div>
+                <div className="rounded-2xl bg-white/12 p-3.5 backdrop-blur-sm">
+                  <p className="text-xs font-bold text-[#fff4b5]">Hosts Earn Safely</p>
+                  <p className="mt-1 text-[11px] leading-snug text-[#efeaff]">
+                    Women join free & verified hosts earn INR rewards per paid call.
+                  </p>
+                </div>
               </div>
             </div>
           </section>
