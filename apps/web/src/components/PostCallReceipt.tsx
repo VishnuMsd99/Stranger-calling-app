@@ -139,7 +139,7 @@ export function PostCallReceipt({
           onClick={onClose}
           className="min-h-[48px] w-full rounded-2xl bg-[#242035] py-3 text-sm font-bold text-white"
         >
-          Back to Meet
+          Back to Host Live
         </button>
 
         <div className="flex justify-center gap-3">
