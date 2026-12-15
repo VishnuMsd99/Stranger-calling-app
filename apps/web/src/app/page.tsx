@@ -164,9 +164,13 @@ export default function HomePage() {
 
   // Onboarding / Auth state
   const [phone, setPhone] = useState('');
+  const [otpPhone, setOtpPhone] = useState('');
   const [otpSent, setOtpSent] = useState(false);
   const [otpCode, setOtpCode] = useState('');
   const [otpCooldown, setOtpCooldown] = useState(0);
+  const [sendingOtp, setSendingOtp] = useState(false);
+  const [verifyingOtp, setVerifyingOtp] = useState(false);
+  const [otpError, setOtpError] = useState<string | null>(null);
   const [devOtpHint, setDevOtpHint] = useState<string | null>(null);
   const [nickname, setNickname] = useState('');
   const [gender, setGender] = useState<'MALE' | 'FEMALE'>('MALE');
@@ -174,6 +178,7 @@ export default function HomePage() {
   const [truecallerBusy, setTruecallerBusy] = useState(false);
   const [legalModalTab, setLegalModalTab] = useState<'terms' | 'privacy' | null>(null);
   const phoneInputRef = useRef<HTMLInputElement | null>(null);
+  const otpInputRef = useRef<HTMLInputElement | null>(null);
 
   // Discovery / Meet state
   const [languages, setLanguages] = useState<LanguageMeta[]>([
@@ -651,9 +656,13 @@ export default function HomePage() {
     return () => clearTimeout(t);
   }, [otpCooldown]);
 
-  // Browser WebOTP auto-read for Android Chrome SMS OTPs
+  // Auto-focus OTP input and activate WebOTP SMS autofill when OTP step opens
   useEffect(() => {
-    if (!otpSent || typeof window === 'undefined' || !('OTPCredential' in window)) return;
+    if (!otpSent) return;
+    const focusTimer = setTimeout(() => otpInputRef.current?.focus(), 60);
+    if (typeof window === 'undefined' || !('OTPCredential' in window)) {
+      return () => clearTimeout(focusTimer);
+    }
     const ac = new AbortController();
     (navigator.credentials as unknown as {
       get: (opts: Record<string, unknown>) => Promise<{ code?: string } | null>;
@@ -661,48 +670,75 @@ export default function HomePage() {
       .get({ otp: { transport: ['sms'] }, signal: ac.signal })
       .then((cred) => {
         if (cred?.code) {
-          setOtpCode(cred.code);
+          setOtpCode(cred.code.replace(/\D/g, '').slice(0, 6));
         }
       })
       .catch(() => undefined);
-    return () => ac.abort();
+    return () => {
+      clearTimeout(focusTimer);
+      ac.abort();
+    };
   }, [otpSent]);
 
+  function cleanLocalPhoneInput(rawVal: string): string {
+    const digits = rawVal.replace(/\D/g, '');
+    if (digits.length > 10 && digits.startsWith('91')) return digits.slice(2, 12);
+    if (digits.length > 10 && digits.startsWith('0')) return digits.slice(1, 11);
+    return digits.slice(0, 10);
+  }
+
   async function requestOtpForNumber(rawNumber?: string) {
-    const targetPhone = (rawNumber ?? phone).trim();
-    if (!targetPhone || targetPhone.replace(/\D/g, '').length < 10) {
+    const digits = (rawNumber ?? phone).replace(/\D/g, '');
+    if (digits.length < 10) {
       notify('Enter a valid 10-digit mobile number.');
       phoneInputRef.current?.focus();
       return;
     }
+    setSendingOtp(true);
+    setOtpError(null);
     try {
+      const normalized = digits.length === 10 ? `+91${digits}` : `+${digits}`;
       const res = await apiFetch<{ phone: string; devOtp?: string }>('/api/auth/otp/send', {
         method: 'POST',
-        body: JSON.stringify({ phone: targetPhone }),
+        body: JSON.stringify({ phone: normalized }),
       });
+      setOtpPhone(res.phone);
       setOtpSent(true);
       setOtpCooldown(30);
       setDevOtpHint(res.devOtp ?? null);
-      if (res.devOtp) setOtpCode(res.devOtp);
+      setOtpCode(res.devOtp ?? '');
       notify(res.devOtp ? `Test OTP: ${res.devOtp}` : 'OTP sent to your mobile number');
     } catch (err) {
-      notify(err instanceof Error ? err.message : 'Failed to send OTP');
+      const msg = err instanceof Error ? err.message : 'Failed to send OTP';
+      setOtpError(msg);
+      notify(msg);
+    } finally {
+      setSendingOtp(false);
     }
   }
 
   async function handleSendOtp(e: React.FormEvent) {
     e.preventDefault();
+    if (sendingOtp) return;
     await requestOtpForNumber();
   }
 
   async function handleVerifyOtp(e: React.FormEvent) {
     e.preventDefault();
+    const cleanedOtp = otpCode.replace(/\D/g, '').slice(0, 6);
+    if (cleanedOtp.length < 4) {
+      setOtpError('Enter the 6-digit OTP code.');
+      otpInputRef.current?.focus();
+      return;
+    }
+    setVerifyingOtp(true);
+    setOtpError(null);
     try {
       const res = await apiFetch<{ token: string; user: SelfProfile }>('/api/auth/otp/verify', {
         method: 'POST',
         body: JSON.stringify({
-          phone,
-          code: otpCode,
+          phone: otpPhone || phone,
+          code: cleanedOtp,
           nickname: nickname.trim() || undefined,
           gender,
           languages: [selectedLang, 'en'],
@@ -715,7 +751,11 @@ export default function HomePage() {
       setToken(res.token);
       await refreshProfileAndData(res.token);
     } catch (err) {
-      notify(err instanceof Error ? err.message : 'Verification failed');
+      const msg = err instanceof Error ? err.message : 'Verification failed';
+      setOtpError(msg);
+      notify(msg);
+    } finally {
+      setVerifyingOtp(false);
     }
   }
 
@@ -1299,8 +1339,9 @@ export default function HomePage() {
                         type="tel"
                         inputMode="numeric"
                         autoComplete="tel"
+                        maxLength={10}
                         value={phone}
-                        onChange={(e) => setPhone(e.target.value)}
+                        onChange={(e) => setPhone(cleanLocalPhoneInput(e.target.value))}
                         placeholder="98765 43210"
                         className="w-full bg-transparent px-3.5 py-3 text-sm font-bold tracking-wide text-[#242035] outline-none"
                       />
@@ -1355,48 +1396,113 @@ export default function HomePage() {
 
                   <button
                     type="submit"
-                    className="min-h-[48px] w-full rounded-2xl bg-[#6845d7] py-3 text-sm font-bold text-white transition hover:brightness-95"
+                    disabled={sendingOtp}
+                    className="min-h-[48px] w-full rounded-2xl bg-[#6845d7] py-3 text-sm font-bold text-white transition hover:brightness-95 disabled:opacity-60"
                   >
-                    Get OTP
+                    {sendingOtp ? 'Sending OTP...' : 'Get OTP'}
                   </button>
                 </form>
               ) : (
                 <form onSubmit={handleVerifyOtp} className="mt-4 space-y-4">
-                  <p className="text-xs leading-relaxed text-[#706b80]">
-                    Enter the 6-digit OTP sent to <strong className="text-[#242035]">{phone}</strong>
-                    {devOtpHint && <span className="ml-1.5 font-bold text-[#107758]">(Test OTP: {devOtpHint})</span>}
-                  </p>
-                  <input
-                    required
-                    type="tel"
-                    inputMode="numeric"
-                    autoComplete="one-time-code"
-                    value={otpCode}
-                    onChange={(e) => setOtpCode(e.target.value)}
-                    placeholder="123456"
-                    className="w-full rounded-2xl border border-[#e7e4ed] bg-[#fbfaf8] px-4 py-3 text-center text-lg font-bold tracking-widest text-[#242035] outline-none focus:border-[#6845d7]"
-                  />
-                  <div className="flex gap-2">
+                  <div className="flex items-center justify-between gap-2 rounded-2xl bg-[#fbfaf8] px-3.5 py-2.5 ring-1 ring-[#e7e4ed]">
+                    <div className="min-w-0">
+                      <p className="text-[11px] font-bold uppercase tracking-wider text-[#706b80]">OTP sent to</p>
+                      <p className="truncate text-sm font-bold text-[#242035]">{otpPhone || `+91 ${phone}`}</p>
+                    </div>
                     <button
                       type="button"
-                      onClick={() => setOtpSent(false)}
-                      className="rounded-2xl bg-[#f0edff] px-4 py-3 text-xs font-bold text-[#5833c6]"
+                      onClick={() => {
+                        setOtpSent(false);
+                        setOtpError(null);
+                        setTimeout(() => phoneInputRef.current?.focus(), 60);
+                      }}
+                      className="shrink-0 rounded-xl bg-[#f0edff] px-3 py-1.5 text-xs font-bold text-[#5833c6] hover:brightness-95"
                     >
-                      Change
+                      Edit
                     </button>
+                  </div>
+
+                  {devOtpHint && (
                     <button
                       type="button"
-                      disabled={otpCooldown > 0}
-                      onClick={() => requestOtpForNumber()}
-                      className="rounded-2xl border border-[#e7e4ed] bg-white px-3.5 py-3 text-xs font-bold text-[#242035] disabled:opacity-50"
+                      onClick={() => {
+                        setOtpCode(devOtpHint);
+                        setOtpError(null);
+                      }}
+                      className="flex w-full items-center justify-between rounded-2xl bg-[#ecf8f1] px-3.5 py-2 text-xs font-bold text-[#107758]"
                     >
-                      {otpCooldown > 0 ? `Resend (${otpCooldown}s)` : 'Resend OTP'}
+                      <span>Test OTP ready: {devOtpHint}</span>
+                      <span className="underline">Tap to fill</span>
                     </button>
-                    <button
-                      type="submit"
-                      className="flex-1 rounded-2xl bg-[#6845d7] py-3 text-sm font-bold text-white"
+                  )}
+
+                  {/* Clean 6-Box Segmented OTP Input with single accessible SMS-autofill input overlay */}
+                  <div>
+                    <label className="mb-2 block text-xs font-bold text-[#242035]">Enter 6-digit OTP</label>
+                    <div
+                      onClick={() => otpInputRef.current?.focus()}
+                      className="relative cursor-text select-none"
                     >
-                      Verify & Enter
+                      <input
+                        ref={otpInputRef}
+                        type="tel"
+                        inputMode="numeric"
+                        autoComplete="one-time-code"
+                        maxLength={6}
+                        value={otpCode}
+                        onChange={(e) => {
+                          setOtpCode(e.target.value.replace(/\D/g, '').slice(0, 6));
+                          if (otpError) setOtpError(null);
+                        }}
+                        aria-label="6-digit OTP code"
+                        className="absolute inset-0 z-10 h-full w-full cursor-text opacity-0"
+                      />
+                      <div className="grid grid-cols-6 gap-2">
+                        {[0, 1, 2, 3, 4, 5].map((idx) => {
+                          const digit = otpCode[idx] || '';
+                          const isActive = idx === Math.min(otpCode.length, 5);
+                          return (
+                            <div
+                              key={idx}
+                              className={`flex h-12 items-center justify-center rounded-2xl border text-lg font-bold transition sm:h-14 ${
+                                otpError
+                                  ? 'border-[#fc6149] bg-[#fff6f7] text-[#b62f3d]'
+                                  : isActive
+                                    ? 'border-[#6845d7] bg-[#f0edff]/60 text-[#242035] ring-2 ring-[#6845d7]/20'
+                                    : digit
+                                      ? 'border-[#6845d7]/40 bg-white text-[#242035]'
+                                      : 'border-[#e7e4ed] bg-[#fbfaf8] text-[#706b80]'
+                              }`}
+                            >
+                              {digit || (isActive ? <span className="h-5 w-0.5 animate-pulse bg-[#6845d7]" /> : '•')}
+                            </div>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  </div>
+
+                  {otpError && (
+                    <p className="rounded-xl bg-[#ffebed] px-3 py-2 text-xs font-bold text-[#b62f3d]">{otpError}</p>
+                  )}
+
+                  <button
+                    type="submit"
+                    disabled={verifyingOtp || otpCode.length < 4}
+                    className="min-h-[48px] w-full rounded-2xl bg-[#6845d7] py-3 text-sm font-bold text-white transition hover:brightness-95 disabled:opacity-50"
+                  >
+                    {verifyingOtp ? 'Verifying...' : 'Verify & Enter'}
+                  </button>
+
+                  <div className="flex items-center justify-between pt-1 text-xs">
+                    <span className="text-[#706b80]">Didn’t receive code?</span>
+                    <button
+                      type="button"
+                      disabled={otpCooldown > 0 || sendingOtp}
+                      onClick={() => requestOtpForNumber(otpPhone || phone)}
+                      className="font-bold text-[#6845d7] hover:underline disabled:text-[#706b80] disabled:no-underline"
+                    >
+                      {otpCooldown > 0 ? `Resend in ${otpCooldown}s` : sendingOtp ? 'Sending...' : 'Resend OTP'}
                     </button>
                   </div>
                 </form>
