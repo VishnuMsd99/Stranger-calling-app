@@ -7,6 +7,42 @@ import { matchmakingQueue } from './services/matchmaking';
 
 let ioInstance: SocketIOServer | null = null;
 const userSockets = new Map<string, Set<string>>();
+const disconnectGraceTimers = new Map<string, ReturnType<typeof setTimeout>>();
+
+export async function endCallById(
+  callId: string,
+  actorUserId: string,
+  rawReason = 'USER_ENDED'
+): Promise<'OK' | 'NOT_FOUND' | 'FORBIDDEN'> {
+  const call = await db.queryOne<{ id: string; caller_id: string; callee_id: string }>(
+    'SELECT id, caller_id, callee_id FROM calls WHERE id = $1',
+    [callId]
+  );
+  if (!call) return 'NOT_FOUND';
+  if (call.caller_id !== actorUserId && call.callee_id !== actorUserId) return 'FORBIDDEN';
+
+  const safeReason = ['USER_ENDED', 'PEER_DISCONNECTED', 'REJECTED'].includes(rawReason)
+    ? rawReason
+    : 'USER_ENDED';
+  const now = new Date().toISOString();
+
+  await db.withTransaction(async (tx) => {
+    await tx.execute(
+      `UPDATE calls
+       SET status = CASE WHEN status = 'KILLED' THEN 'KILLED' ELSE 'ENDED' END,
+           ended_at = COALESCE(ended_at, $1),
+           end_reason = COALESCE(end_reason, $2)
+       WHERE id = $3`,
+      [now, safeReason, call.id]
+    );
+    await tx.execute('UPDATE users SET is_busy = 0 WHERE id IN ($1, $2)', [call.caller_id, call.callee_id]);
+  });
+
+  const otherId = call.caller_id === actorUserId ? call.callee_id : call.caller_id;
+  emitToUser(otherId, 'call:ended', { callId: call.id, reason: 'PEER_ENDED' });
+  emitToUser(actorUserId, 'call:ended', { callId: call.id, reason: safeReason });
+  return 'OK';
+}
 
 export function emitToUser(userId: string, event: string, payload: unknown): void {
   if (!ioInstance) return;
@@ -40,6 +76,11 @@ export function initSocketServer(httpServer: http.Server): SocketIOServer {
 
   io.on('connection', async (socket) => {
     const userId = socket.data.userId as string;
+    const pendingTimer = disconnectGraceTimers.get(userId);
+    if (pendingTimer) {
+      clearTimeout(pendingTimer);
+      disconnectGraceTimers.delete(userId);
+    }
     if (!userSockets.has(userId)) userSockets.set(userId, new Set());
     userSockets.get(userId)!.add(socket.id);
 
@@ -88,6 +129,12 @@ export function initSocketServer(httpServer: http.Server): SocketIOServer {
       emitToUser(data.toUserId, 'call:icebreaker', { callId: data.callId, card: data.card });
     });
 
+    socket.on('call:end', async (data: { callId: string }) => {
+      if (data?.callId) {
+        await endCallById(data.callId, userId, 'USER_ENDED').catch(() => undefined);
+      }
+    });
+
     socket.on('disconnect', async () => {
       const set = userSockets.get(userId);
       if (set) {
@@ -96,6 +143,25 @@ export function initSocketServer(httpServer: http.Server): SocketIOServer {
           userSockets.delete(userId);
           matchmakingQueue.leave(userId);
           await db.execute('UPDATE users SET is_online = 0 WHERE id = $1', [userId]).catch(() => undefined);
+
+          // Grace period: if user closed tab or dropped offline for >10s, end lingering active/ringing calls
+          const timer = setTimeout(async () => {
+            disconnectGraceTimers.delete(userId);
+            if (userSockets.has(userId)) return;
+            try {
+              const lingering = await db.query<{ id: string }>(
+                `SELECT id FROM calls
+                 WHERE (caller_id = $1 OR callee_id = $1) AND status IN ('RINGING', 'ACTIVE')`,
+                [userId]
+              );
+              for (const row of lingering) {
+                await endCallById(row.id, userId, 'PEER_DISCONNECTED');
+              }
+            } catch {
+              // Ignore cleanup error
+            }
+          }, 10000);
+          disconnectGraceTimers.set(userId, timer);
         }
       }
     });

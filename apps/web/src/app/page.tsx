@@ -533,6 +533,8 @@ export default function HomePage() {
           if (reason === 'INSUFFICIENT_COINS') notify('Call ended because coin balance reached 0');
           else if (reason === 'ADMIN_KILL_SWITCH') notify('Call ended by safety moderation');
           else if (reason === 'SAFETY_REPORT') notify('User reported and blocked');
+          else if (reason === 'PEER_ENDED' || reason === 'PEER_DISCONNECTED') notify('Call ended by peer');
+          else if (reason === 'REJECTED') notify('Call was declined');
           if (token) refreshProfileAndData(token).catch(() => undefined);
         }}
       />

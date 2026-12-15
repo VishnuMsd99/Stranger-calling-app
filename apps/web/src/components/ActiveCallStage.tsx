@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Room, RoomEvent, Track } from 'livekit-client';
 import {
   AlertTriangle,
@@ -18,7 +18,7 @@ import {
   VideoOff,
 } from 'lucide-react';
 import { Socket } from 'socket.io-client';
-import { ActiveCallSession, apiFetch, SelfProfile } from '@/lib/api';
+import { ActiveCallSession, apiFetch, getApiUrl, SelfProfile } from '@/lib/api';
 
 interface ChatItem {
   id: string;
@@ -96,6 +96,65 @@ export default function ActiveCallStage({ session, me, token, socket, onBalanceC
   const pendingOfferRef = useRef<RTCSessionDescriptionInit | null>(null);
   const pendingIceRef = useRef<RTCIceCandidateInit[]>([]);
   const wakeLockRef = useRef<{ release: () => Promise<void> } | null>(null);
+  const endedRef = useRef(false);
+  const onCallEndedRef = useRef(onCallEnded);
+  onCallEndedRef.current = onCallEnded;
+  const onBalanceChangeRef = useRef(onBalanceChange);
+  onBalanceChangeRef.current = onBalanceChange;
+
+  const finishCall = useCallback((reason?: string) => {
+    if (endedRef.current) return;
+    endedRef.current = true;
+    try {
+      lkRoomRef.current?.disconnect();
+    } catch {
+      // Ignore
+    }
+    lkRoomRef.current = null;
+    try {
+      pcRef.current?.close();
+    } catch {
+      // Ignore
+    }
+    pcRef.current = null;
+    localStreamRef.current?.getTracks().forEach((t) => t.stop());
+    onCallEndedRef.current(reason);
+  }, []);
+
+  const endCallOnServer = useCallback(
+    async (reason: 'USER_ENDED' | 'PEER_DISCONNECTED' | 'REJECTED', keepalive = false) => {
+      try {
+        await fetch(`${getApiUrl()}/api/calls/${session.callId}/end`, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: `Bearer ${token}`,
+          },
+          body: JSON.stringify({ reason }),
+          keepalive,
+          cache: 'no-store',
+        });
+      } catch {
+        // Ignore network errors during hangup cleanup
+      }
+    },
+    [session.callId, token]
+  );
+
+  // Ensure unexpected tab close / refresh notifies backend & peer immediately
+  useEffect(() => {
+    const handleUnload = () => {
+      if (endedRef.current) return;
+      socket?.emit('call:end', { callId: session.callId });
+      void endCallOnServer('PEER_DISCONNECTED', true);
+    };
+    window.addEventListener('pagehide', handleUnload);
+    window.addEventListener('beforeunload', handleUnload);
+    return () => {
+      window.removeEventListener('pagehide', handleUnload);
+      window.removeEventListener('beforeunload', handleUnload);
+    };
+  }, [socket, session.callId, endCallOnServer]);
 
   useEffect(() => {
     darkPausedRef.current = darkScreenPaused;
@@ -230,6 +289,25 @@ export default function ActiveCallStage({ session, me, token, socket, onBalanceC
 
           room.on(RoomEvent.ParticipantConnected, () => {
             setCallAccepted(true);
+          });
+
+          room.on(RoomEvent.ParticipantDisconnected, () => {
+            if (cancelled || endedRef.current) return;
+            if (room.remoteParticipants.size === 0) {
+              void endCallOnServer('PEER_DISCONNECTED', true);
+              finishCall('PEER_ENDED');
+            }
+          });
+
+          room.on(RoomEvent.Disconnected, () => {
+            if (cancelled || endedRef.current) return;
+            apiFetch<{ status: string; endReason?: string }>(`/api/calls/${session.callId}/status`, {}, token)
+              .then((statusRes) => {
+                if (statusRes.status === 'ENDED' || statusRes.status === 'KILLED') {
+                  finishCall(statusRes.endReason || 'PEER_ENDED');
+                }
+              })
+              .catch(() => undefined);
           });
 
           await room.connect(session.media.livekitUrl, session.media.token);
@@ -379,6 +457,9 @@ export default function ActiveCallStage({ session, me, token, socket, onBalanceC
     session.media.livekitUrl,
     session.media.token,
     socket,
+    token,
+    endCallOnServer,
+    finishCall,
   ]);
 
   // Socket events for WebRTC signaling, chat, gifts, reveal, icebreakers, force-end
@@ -497,13 +578,19 @@ export default function ActiveCallStage({ session, me, token, socket, onBalanceC
       setRemainingCoins(data.callerCoinBalance);
       setSessionEarnedPaise(data.hostEarnedPaiseTotal);
       if (me.gender === 'MALE') {
-        onBalanceChange(data.callerCoinBalance);
+        onBalanceChangeRef.current(data.callerCoinBalance);
       }
     };
 
     const onEnded = (data: { callId: string; reason?: string }) => {
       if (data.callId === session.callId) {
-        onCallEnded(data.reason);
+        finishCall(data.reason);
+      }
+    };
+
+    const onRejected = (data: { callId: string }) => {
+      if (data.callId === session.callId) {
+        finishCall('REJECTED');
       }
     };
 
@@ -517,6 +604,7 @@ export default function ActiveCallStage({ session, me, token, socket, onBalanceC
     socket.on('call:icebreaker', onIcebreaker);
     socket.on('call:ended', onEnded);
     socket.on('call:force-ended', onEnded);
+    socket.on('call:rejected', onRejected);
 
     return () => {
       socket.off('webrtc:ready', onReady);
@@ -529,16 +617,45 @@ export default function ActiveCallStage({ session, me, token, socket, onBalanceC
       socket.off('call:icebreaker', onIcebreaker);
       socket.off('call:ended', onEnded);
       socket.off('call:force-ended', onEnded);
+      socket.off('call:rejected', onRejected);
     };
-  }, [socket, session.callId, session.peer.id, session.isInitiator, me.gender, onBalanceChange, onCallEnded]);
+  }, [socket, session.callId, session.peer.id, session.isInitiator, me.gender, finishCall]);
 
-  // 1-second UI stopwatch (starts only after peer accepts) + 5-second authoritative billing & timer sync
+  // Fallback status poll while still ringing so missed socket accept/reject/end is caught promptly
+  useEffect(() => {
+    if (callAccepted) return;
+
+    const ringPoller = setInterval(async () => {
+      if (endedRef.current) return;
+      try {
+        const statusRes = await apiFetch<{
+          status: string;
+          durationSeconds: number;
+          endReason?: string;
+        }>(`/api/calls/${session.callId}/status`, {}, token);
+        if (endedRef.current) return;
+        if (statusRes.status === 'ACTIVE') {
+          setCallAccepted(true);
+          setElapsedSeconds(statusRes.durationSeconds);
+        } else if (statusRes.status === 'ENDED' || statusRes.status === 'KILLED') {
+          finishCall(statusRes.endReason || 'PEER_ENDED');
+        }
+      } catch {
+        // Ignore transient network blip
+      }
+    }, 2500);
+
+    return () => clearInterval(ringPoller);
+  }, [callAccepted, session.callId, token, finishCall]);
+
+  // 1-second UI stopwatch (starts only after peer accepts) + authoritative billing & status sync
   useEffect(() => {
     if (!callAccepted) return;
 
     const coinsPerSec = Math.max(1, Math.round((session.ratePerMin ?? 120) / 60));
 
     const timer = setInterval(() => {
+      if (endedRef.current) return;
       setElapsedSeconds((prev) => {
         const next = prev + 1;
         const free = next <= session.freeVibeCheckSeconds;
@@ -550,7 +667,9 @@ export default function ActiveCallStage({ session, me, token, socket, onBalanceC
       });
     }, 1000);
 
+    const syncIntervalMs = session.isInitiator ? 5000 : 3000;
     const heartbeat = setInterval(async () => {
+      if (endedRef.current) return;
       try {
         if (session.isInitiator) {
           const res = await apiFetch<{
@@ -572,18 +691,19 @@ export default function ActiveCallStage({ session, me, token, socket, onBalanceC
             },
             token
           );
+          if (endedRef.current) return;
           setElapsedSeconds(res.durationSeconds);
           setInFreeVibeCheck(res.inFreeVibeCheck);
           setRemainingCoins(res.callerCoinBalance);
           setSessionEarnedPaise(res.hostEarnedPaiseTotal);
           if (me.gender === 'MALE') {
-            onBalanceChange(res.callerCoinBalance);
+            onBalanceChangeRef.current(res.callerCoinBalance);
           }
           if (res.shouldTerminate) {
-            onCallEnded(res.terminateReason);
+            finishCall(res.terminateReason || 'ENDED');
           }
         } else {
-          // Callee fallback sync every 5s in case socket push was missed behind CDN
+          // Callee fallback sync every 3s in case socket push was missed behind CDN
           const statusRes = await apiFetch<{
             status: string;
             durationSeconds: number;
@@ -592,34 +712,37 @@ export default function ActiveCallStage({ session, me, token, socket, onBalanceC
             hostEarnedPaiseTotal: number;
             endReason?: string;
           }>(`/api/calls/${session.callId}/status`, {}, token);
+          if (endedRef.current) return;
           setElapsedSeconds(statusRes.durationSeconds);
           setInFreeVibeCheck(statusRes.inFreeVibeCheck);
           setRemainingCoins(statusRes.callerCoinBalance);
           setSessionEarnedPaise(statusRes.hostEarnedPaiseTotal);
           if (statusRes.status === 'ENDED' || statusRes.status === 'KILLED') {
-            onCallEnded(statusRes.endReason || 'ENDED');
+            finishCall(statusRes.endReason || 'ENDED');
           }
         }
       } catch {
-        // Ignore transient network blip
+        // Check status in case heartbeat failed because call already ended
+        try {
+          const fallback = await apiFetch<{ status: string; endReason?: string }>(
+            `/api/calls/${session.callId}/status`,
+            {},
+            token
+          );
+          if (fallback.status === 'ENDED' || fallback.status === 'KILLED') {
+            finishCall(fallback.endReason || 'ENDED');
+          }
+        } catch {
+          // Ignore transient network blip
+        }
       }
-    }, 5000);
+    }, syncIntervalMs);
 
     return () => {
       clearInterval(timer);
       clearInterval(heartbeat);
     };
-  }, [
-    callAccepted,
-    session.callId,
-    session.isInitiator,
-    session.freeVibeCheckSeconds,
-    session.ratePerMin,
-    me.gender,
-    token,
-    onBalanceChange,
-    onCallEnded,
-  ]);
+  }, [callAccepted, session.callId, session.isInitiator, session.freeVibeCheckSeconds, session.ratePerMin, me.gender, token, finishCall]);
 
   // Anti-Dark-Screen Guard: sample remote video brightness every 3 seconds
   useEffect(() => {
@@ -714,8 +837,11 @@ export default function ActiveCallStage({ session, me, token, socket, onBalanceC
   }
 
   async function hangup() {
-    await apiFetch(`/api/calls/${session.callId}/end`, { method: 'POST' }, token).catch(() => undefined);
-    onCallEnded('USER_ENDED');
+    if (endedRef.current) return;
+    socket?.emit('call:end', { callId: session.callId });
+    const req = endCallOnServer('USER_ENDED', true);
+    await Promise.race([req, new Promise((resolve) => setTimeout(resolve, 1200))]);
+    finishCall('USER_ENDED');
   }
 
   async function submitSafetyReport(e: React.FormEvent) {
@@ -736,7 +862,7 @@ export default function ActiveCallStage({ session, me, token, socket, onBalanceC
         },
         token
       );
-      onCallEnded('SAFETY_REPORT');
+      finishCall('SAFETY_REPORT');
     } finally {
       setSubmittingReport(false);
     }

@@ -8,7 +8,7 @@ import { createMediaSession } from '../services/media';
 import { getPlatformSettings } from '../services/settings';
 import { CallRow, processCallHeartbeat, sendVirtualGift } from '../services/wallet';
 import { toPublicProfile, UserRow } from '../types';
-import { emitToUser } from '../socket';
+import { emitToUser, endCallById } from '../socket';
 
 export const callsRouter = Router();
 
@@ -514,29 +514,17 @@ callsRouter.post('/:callId/gift', requireUser, async (req: AuthenticatedRequest,
 });
 
 callsRouter.post('/:callId/end', requireUser, async (req: AuthenticatedRequest, res) => {
-  const call = await db.queryOne<CallRow>('SELECT * FROM calls WHERE id = $1', [String(req.params.callId)]);
-  if (!call) {
+  const reason = typeof req.body?.reason === 'string' ? req.body.reason : 'USER_ENDED';
+  const result = await endCallById(String(req.params.callId), req.user!.id, reason);
+  if (result === 'NOT_FOUND') {
     res.status(404).json({ error: 'Call not found' });
     return;
   }
-  const me = req.user!;
-  if (call.caller_id !== me.id && call.callee_id !== me.id) {
+  if (result === 'FORBIDDEN') {
     res.status(403).json({ error: 'Not authorized' });
     return;
   }
-
-  const now = new Date().toISOString();
-  await db.withTransaction(async (tx) => {
-    await tx.execute(
-      `UPDATE calls SET status = 'ENDED', ended_at = COALESCE(ended_at, $1), end_reason = COALESCE(end_reason, 'USER_ENDED') WHERE id = $2`,
-      [now, call.id]
-    );
-    await tx.execute('UPDATE users SET is_busy = 0 WHERE id IN ($1, $2)', [call.caller_id, call.callee_id]);
-  });
-
-  const otherId = call.caller_id === me.id ? call.callee_id : call.caller_id;
-  emitToUser(otherId, 'call:ended', { callId: call.id, reason: 'PEER_ENDED' });
-  res.json({ ended: true, callId: call.id });
+  res.json({ ended: true, callId: String(req.params.callId) });
 });
 
 // Mandatory Play Store UGC In-App Report & Block (Kills active call immediately if requested!)
