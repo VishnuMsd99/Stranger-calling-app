@@ -217,6 +217,7 @@ export default function ActiveCallStage({ session, me, token, socket, onBalanceC
           lkRoomRef.current = room;
 
           room.on(RoomEvent.TrackSubscribed, (track) => {
+            setCallAccepted(true);
             if (track.kind === Track.Kind.Video && remoteVideoRef.current) {
               track.attach(remoteVideoRef.current);
               setMediaStatus('LiveKit HD Connected');
@@ -225,6 +226,10 @@ export default function ActiveCallStage({ session, me, token, socket, onBalanceC
               track.attach(remoteAudioRef.current);
               setMediaStatus('LiveKit Audio Connected');
             }
+          });
+
+          room.on(RoomEvent.ParticipantConnected, () => {
+            setCallAccepted(true);
           });
 
           await room.connect(session.media.livekitUrl, session.media.token);
@@ -249,6 +254,7 @@ export default function ActiveCallStage({ session, me, token, socket, onBalanceC
         pcRef.current = pc;
 
         pc.ontrack = (event) => {
+          setCallAccepted(true);
           const rStream = remoteStreamRef.current ?? new MediaStream();
           remoteStreamRef.current = rStream;
           if (!rStream.getTracks().some((t) => t.id === event.track.id)) {
@@ -545,36 +551,54 @@ export default function ActiveCallStage({ session, me, token, socket, onBalanceC
     }, 1000);
 
     const heartbeat = setInterval(async () => {
-      if (!session.isInitiator) return;
       try {
-        const res = await apiFetch<{
-          durationSeconds: number;
-          inFreeVibeCheck: boolean;
-          totalCoinsCharged: number;
-          callerCoinBalance: number;
-          hostEarnedPaiseTotal: number;
-          shouldTerminate: boolean;
-          terminateReason?: string;
-        }>(
-          `/api/calls/${session.callId}/heartbeat`,
-          {
-            method: 'POST',
-            body: JSON.stringify({
-              deltaSeconds: 5,
-              isDarkScreenPaused: darkPausedRef.current,
-            }),
-          },
-          token
-        );
-        setElapsedSeconds(res.durationSeconds);
-        setInFreeVibeCheck(res.inFreeVibeCheck);
-        setRemainingCoins(res.callerCoinBalance);
-        setSessionEarnedPaise(res.hostEarnedPaiseTotal);
-        if (me.gender === 'MALE') {
-          onBalanceChange(res.callerCoinBalance);
-        }
-        if (res.shouldTerminate) {
-          onCallEnded(res.terminateReason);
+        if (session.isInitiator) {
+          const res = await apiFetch<{
+            durationSeconds: number;
+            inFreeVibeCheck: boolean;
+            totalCoinsCharged: number;
+            callerCoinBalance: number;
+            hostEarnedPaiseTotal: number;
+            shouldTerminate: boolean;
+            terminateReason?: string;
+          }>(
+            `/api/calls/${session.callId}/heartbeat`,
+            {
+              method: 'POST',
+              body: JSON.stringify({
+                deltaSeconds: 5,
+                isDarkScreenPaused: darkPausedRef.current,
+              }),
+            },
+            token
+          );
+          setElapsedSeconds(res.durationSeconds);
+          setInFreeVibeCheck(res.inFreeVibeCheck);
+          setRemainingCoins(res.callerCoinBalance);
+          setSessionEarnedPaise(res.hostEarnedPaiseTotal);
+          if (me.gender === 'MALE') {
+            onBalanceChange(res.callerCoinBalance);
+          }
+          if (res.shouldTerminate) {
+            onCallEnded(res.terminateReason);
+          }
+        } else {
+          // Callee fallback sync every 5s in case socket push was missed behind CDN
+          const statusRes = await apiFetch<{
+            status: string;
+            durationSeconds: number;
+            inFreeVibeCheck: boolean;
+            callerCoinBalance: number;
+            hostEarnedPaiseTotal: number;
+            endReason?: string;
+          }>(`/api/calls/${session.callId}/status`, {}, token);
+          setElapsedSeconds(statusRes.durationSeconds);
+          setInFreeVibeCheck(statusRes.inFreeVibeCheck);
+          setRemainingCoins(statusRes.callerCoinBalance);
+          setSessionEarnedPaise(statusRes.hostEarnedPaiseTotal);
+          if (statusRes.status === 'ENDED' || statusRes.status === 'KILLED') {
+            onCallEnded(statusRes.endReason || 'ENDED');
+          }
         }
       } catch {
         // Ignore transient network blip

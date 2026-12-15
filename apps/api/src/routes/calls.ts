@@ -273,6 +273,7 @@ callsRouter.post('/roulette/join', requireUser, async (req: AuthenticatedRequest
       ratePerMin,
       callStatus: 'ACTIVE',
       durationSeconds: 0,
+      isInitiator: peerRow.id === caller.id,
     });
 
     res.json({
@@ -286,6 +287,7 @@ callsRouter.post('/roulette/join', requireUser, async (req: AuthenticatedRequest
       ratePerMin,
       callStatus: 'ACTIVE',
       durationSeconds: 0,
+      isInitiator: seeker.id === caller.id,
     });
   } catch (err) {
     res.status(400).json({ error: err instanceof Error ? err.message : 'Matchmaking error' });
@@ -312,6 +314,34 @@ callsRouter.post('/:callId/accept', requireUser, async (req: AuthenticatedReques
   emitToUser(call.caller_id, 'call:accepted', { callId: call.id, calleeId: req.user!.id, startedAt: now });
   emitToUser(call.callee_id, 'call:accepted', { callId: call.id, calleeId: req.user!.id, startedAt: now });
   res.json({ accepted: true, callId: call.id, startedAt: now });
+});
+
+// Status polling endpoint so both Caller & Callee stay synced even if a socket tick is missed
+callsRouter.get('/:callId/status', requireUser, async (req: AuthenticatedRequest, res) => {
+  const call = await db.queryOne<CallRow>('SELECT * FROM calls WHERE id = $1', [String(req.params.callId)]);
+  if (!call) {
+    res.status(404).json({ error: 'Call not found' });
+    return;
+  }
+  const me = req.user!;
+  if (call.caller_id !== me.id && call.callee_id !== me.id) {
+    res.status(403).json({ error: 'Not authorized' });
+    return;
+  }
+  const settings = await getPlatformSettings();
+  const caller = await db.queryOne<{ coin_balance: number }>('SELECT coin_balance FROM users WHERE id = $1', [
+    call.caller_id,
+  ]);
+  const effectiveActive = Math.max(0, call.duration_seconds - call.dark_screen_paused_seconds);
+  res.json({
+    callId: call.id,
+    status: call.status,
+    durationSeconds: call.duration_seconds,
+    inFreeVibeCheck: effectiveActive <= settings.freeVibeCheckSeconds,
+    callerCoinBalance: Number(caller?.coin_balance ?? 0),
+    hostEarnedPaiseTotal: call.host_earned_paise,
+    endReason: call.end_reason,
+  });
 });
 
 // 5s Heartbeat Coin Billing + 15s Free Vibe Check + Anti-Dark-Screen Auto-Pause + Timer Sync

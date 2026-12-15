@@ -207,9 +207,13 @@ export default function HomePage() {
       setIncomingCall({ ...payload, isInitiator: false });
     });
 
-    s.on('roulette:matched', (payload: Omit<ActiveCallSession, 'isInitiator'>) => {
+    s.on('roulette:matched', (payload: ActiveCallSession) => {
       setSearchingRoulette(false);
-      setActiveCall({ ...payload, isInitiator: false });
+      setActiveCall({
+        ...payload,
+        callStatus: payload.callStatus ?? 'ACTIVE',
+        isInitiator: Boolean(payload.isInitiator),
+      });
     });
 
     return () => {
@@ -322,7 +326,7 @@ export default function HomePage() {
     try {
       setSearchingRoulette(true);
       const res = await apiFetch<
-        { matched: false; queueSize: number } | ({ matched: true } & Omit<ActiveCallSession, 'isInitiator'>)
+        { matched: false; queueSize: number } | ({ matched: true } & ActiveCallSession)
       >(
         '/api/calls/roulette/join',
         {
@@ -345,7 +349,10 @@ export default function HomePage() {
           peer: res.peer,
           media: res.media,
           freeVibeCheckSeconds: res.freeVibeCheckSeconds,
-          isInitiator: true,
+          ratePerMin: res.ratePerMin,
+          callStatus: res.callStatus ?? 'ACTIVE',
+          durationSeconds: res.durationSeconds ?? 0,
+          isInitiator: res.isInitiator ?? me?.gender === 'MALE',
         });
       }
     } catch (err) {
