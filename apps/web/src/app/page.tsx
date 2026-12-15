@@ -2150,40 +2150,43 @@ export default function HomePage() {
             </div>
           )}
 
-          {/* Main Home Section: Host Live List */}
-          <section className="space-y-3">
-            <div className="flex items-center justify-between gap-2">
+          {/* Main Home Section: Editorial Audio-First Live Lounge */}
+          <section className="space-y-4">
+            <div className="flex items-end justify-between gap-2">
               <div className="min-w-0">
-                <div className="flex items-center gap-2">
-                  <h1 className="text-xl font-bold tracking-tight text-[#242035] sm:text-2xl">Host Live</h1>
-                  <span className="rounded-full bg-[#ecf8f1] px-2.5 py-0.5 text-[11px] font-bold text-[#107758]">
-                    {hosts.filter((h) => h.isOnline && !h.isBusy).length} online
+                <div className="flex items-center gap-2.5">
+                  <h1 className="text-2xl font-bold tracking-[-0.03em] text-[#242035] sm:text-3xl">Host Live</h1>
+                  <span className="inline-flex items-center gap-1.5 rounded-full bg-[#ecf8f1] px-2.5 py-0.5 text-xs font-bold text-[#107758]">
+                    <span className="relative flex h-2 w-2">
+                      <span className="animate-online-ring absolute inline-flex h-full w-full rounded-full bg-[#25bb88]" />
+                      <span className="relative inline-flex h-2 w-2 rounded-full bg-[#25bb88]" />
+                    </span>
+                    {rotatedOnlineHosts.length} available
                   </span>
                 </div>
-                <p className="mt-0.5 text-[11px] text-[#706b80] sm:text-xs">
-                  First {rates.freeVibeCheckSeconds}s free · {rates.audioCoinsPerMin}c/min (
-                  {Math.round(rates.audioCoinsPerMin / 60)}c/sec) after.
+                <p className="mt-1 text-xs text-[#6e6782]">
+                  {rates.freeVibeCheckSeconds}s free preview first, then {rates.audioCoinsPerMin} coins per minute
                 </p>
               </div>
               <button
                 type="button"
                 onClick={() => setLangModalOpen(true)}
-                className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-full border border-[#6845d7]/30 bg-[#f0edff] px-3 py-1.5 text-xs font-bold text-[#5833c6]"
+                className="btn-press inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border border-[#e7e4ed] bg-white px-3.5 py-2 text-xs font-bold text-[#242035] hover:border-[#6845d7]/40 hover:text-[#6845d7]"
               >
-                <Languages className="h-3.5 w-3.5" />
+                <Languages className="h-3.5 w-3.5 text-[#6845d7]" />
                 All ({languages.length})
               </button>
             </div>
 
-            {/* Single-line Horizontal Scrollable Language Chips on Mobile */}
+            {/* Single-line Horizontal Language Filter Ribbon */}
             <div className="flex items-center gap-1.5 overflow-x-auto pb-1 sm:flex-wrap sm:overflow-visible sm:pb-0">
               <button
                 onClick={() => setHostFilterLang('')}
-                className={`shrink-0 whitespace-nowrap rounded-full px-3.5 py-1.5 text-xs font-bold ${
-                  hostFilterLang === '' ? 'bg-[#242035] text-white' : 'border border-[#e7e4ed] bg-white text-[#706b80]'
+                className={`btn-press shrink-0 whitespace-nowrap rounded-full px-4 py-1.5 text-xs font-bold ${
+                  hostFilterLang === '' ? 'bg-[#242035] text-white' : 'border border-[#e7e4ed] bg-white text-[#6e6782]'
                 }`}
               >
-                All
+                All hosts
               </button>
               {[
                 ...(hostFilterLang ? languages.filter((l) => l.code === hostFilterLang) : []),
@@ -2194,10 +2197,10 @@ export default function HomePage() {
                   <button
                     key={l.code}
                     onClick={() => applyLanguageChoice(l.code, false)}
-                    className={`shrink-0 whitespace-nowrap rounded-full px-3.5 py-1.5 text-xs font-bold ${
+                    className={`btn-press shrink-0 whitespace-nowrap rounded-full px-4 py-1.5 text-xs font-bold ${
                       hostFilterLang === l.code
                         ? 'bg-[#242035] text-white'
-                        : 'border border-[#e7e4ed] bg-white text-[#706b80]'
+                        : 'border border-[#e7e4ed] bg-white text-[#6e6782]'
                     }`}
                   >
                     {l.label}
@@ -2205,139 +2208,222 @@ export default function HomePage() {
                 ))}
             </div>
 
-            <div className="space-y-3">
-              {visibleHosts.map((host) => {
-                const isPlaying = playingHostId === host.id;
-                return (
-                  <div
-                    key={host.id}
-                    className={`card-interactive flex flex-col justify-between gap-3.5 rounded-[20px] border p-3.5 sm:flex-row sm:items-center sm:rounded-[21px] sm:p-4 ${
-                      host.isOnline && !host.isBusy
-                        ? 'border-[#25bb88]/35 bg-[#fcfffd]'
-                        : 'border-[#e7e4ed] bg-white'
-                    }`}
-                  >
-                    <div className="flex items-start gap-3">
-                      <div className="relative shrink-0">
-                        <AvatarArt avatarId={host.avatarId} nickname={host.nickname} size={50} />
-                        {host.isOnline && !host.isBusy && (
-                          <span className="animate-online-ring absolute -bottom-0.5 -right-0.5 h-3.5 w-3.5 rounded-full bg-[#25bb88]" />
-                        )}
-                        <span
-                          className={`absolute -bottom-0.5 -right-0.5 h-3.5 w-3.5 rounded-full ring-2 ring-white ${
-                            host.isBusy ? 'bg-amber-400' : host.isOnline ? 'bg-[#25bb88]' : 'bg-zinc-400'
-                          }`}
-                        />
-                      </div>
-                      <div className="min-w-0 flex-1 space-y-1">
-                        <div className="flex flex-wrap items-center gap-1.5">
-                          <span className="truncate font-bold text-[#242035]">{host.nickname}</span>
-                          <BadgeCheck className="h-4 w-4 shrink-0 text-[#107758]" />
-                          <span
-                            className={`rounded-full px-2 py-0.5 text-[10px] font-bold sm:px-2.5 sm:text-[11px] ${
-                              host.isBusy
-                                ? 'bg-amber-50 text-amber-800'
-                                : host.isOnline
-                                  ? 'bg-[#ecf8f1] text-[#107758]'
-                                  : 'bg-[#f4f2f7] text-[#706b80]'
-                            }`}
-                          >
-                            {host.isBusy ? 'In call' : host.isOnline ? 'Online' : 'Offline'}
-                          </span>
+            {/* Tier 1: Live Now Editorial Portrait Stage */}
+            {rotatedOnlineHosts.length > 0 && (
+              <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2">
+                {rotatedOnlineHosts.map((host, idx) => {
+                  const isPlaying = playingHostId === host.id;
+                  const primaryLang =
+                    languages.find((l) => l.code === host.languages[0])?.label || host.languages[0]?.toUpperCase() || '';
+                  return (
+                    <article
+                      key={host.id}
+                      className={`card-interactive relative flex flex-col justify-between gap-4 rounded-[24px] border p-4 sm:p-5 ${
+                        idx === 0
+                          ? 'border-[#6845d7]/30 bg-gradient-to-br from-white via-white to-[#f6f3ff]'
+                          : 'border-[#e7e4ed] bg-white'
+                      }`}
+                    >
+                      {/* Top Header: Portrait + Name + Docked Favorite Heart */}
+                      <div className="flex items-start justify-between gap-3">
+                        <div className="flex min-w-0 items-center gap-3.5">
+                          <div className="relative shrink-0">
+                            <div className="rounded-2xl bg-[#fbfaf8] p-0.5 ring-2 ring-[#25bb88]/45">
+                              <AvatarArt avatarId={host.avatarId} nickname={host.nickname} size={60} />
+                            </div>
+                            <span className="absolute -bottom-1 -right-1 flex items-center gap-1 rounded-full bg-[#107758] px-2 py-0.5 text-[10px] font-bold text-white ring-2 ring-white">
+                              <span className="h-1.5 w-1.5 rounded-full bg-[#8ff0c9]" />
+                              Live
+                            </span>
+                          </div>
+
+                          <div className="min-w-0 space-y-1">
+                            <div className="flex items-center gap-1.5">
+                              <h2 className="truncate text-base font-bold tracking-tight text-[#242035]">
+                                {host.nickname}
+                              </h2>
+                              <BadgeCheck className="h-4 w-4 shrink-0 text-[#107758]" />
+                            </div>
+                            <div className="flex flex-wrap items-center gap-1.5 text-[11px] font-semibold">
+                              {primaryLang && (
+                                <span className="rounded-full bg-[#fbfaf8] px-2.5 py-0.5 text-[#242035] ring-1 ring-[#e7e4ed]">
+                                  {primaryLang}
+                                </span>
+                              )}
+                              {host.moods[0] && (
+                                <span className="rounded-full bg-[#ffe6d7]/70 px-2.5 py-0.5 text-[#4b2331]">
+                                  {host.moods[0]}
+                                </span>
+                              )}
+                            </div>
+                          </div>
                         </div>
-                        {host.bio && (
-                          <p className="line-clamp-2 text-xs leading-relaxed text-[#706b80] sm:line-clamp-none">
-                            {host.bio}
-                          </p>
-                        )}
-                        <div className="flex flex-wrap items-center gap-1.5 pt-0.5 text-[11px] text-[#706b80]">
-                          <span>{host.languages.join(' · ').toUpperCase()}</span>
-                          <span>•</span>
-                          <span className="truncate">{host.moods.join(', ')}</span>
+
+                        {!isFemaleUser && (
                           <button
                             type="button"
-                            onClick={() => playDemoVoiceIntro(host.id, host.nickname)}
-                            className="inline-flex items-center gap-1 rounded-full bg-[#f0edff] px-2.5 py-0.5 font-bold text-[#5833c6]"
+                            onClick={() => toggleFavoriteUser(host.id)}
+                            title={favoriteIdSet.has(host.id) ? 'Remove from Favorites' : 'Add to Favorites'}
+                            className={`btn-press flex h-9 w-9 shrink-0 items-center justify-center rounded-full border transition ${
+                              favoriteIdSet.has(host.id)
+                                ? 'border-[#fc6149]/30 bg-[#ffebed] text-[#d63647]'
+                                : 'border-[#e7e4ed] bg-[#fbfaf8] text-[#6e6782] hover:bg-[#f0edff]'
+                            }`}
                           >
-                            <VoiceWave active={isPlaying} />
-                            {isPlaying ? 'Stop' : 'Intro'}
+                            <Heart className={`h-4 w-4 ${favoriteIdSet.has(host.id) ? 'fill-current' : ''}`} />
                           </button>
-                        </div>
+                        )}
                       </div>
-                    </div>
 
-                    <div className="flex w-full shrink-0 items-center gap-2 sm:w-auto">
-                      {!isFemaleUser && (
+                      {/* Bio + Interactive Voice Sample Player Strip */}
+                      <div className="space-y-2.5">
+                        {host.bio && <p className="line-clamp-2 text-xs leading-relaxed text-[#6e6782]">{host.bio}</p>}
+
                         <button
                           type="button"
-                          onClick={() => toggleFavoriteUser(host.id)}
-                          title={favoriteIdSet.has(host.id) ? 'Remove from Favorites' : 'Add to Favorites'}
-                          className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl border transition ${
-                            favoriteIdSet.has(host.id)
-                              ? 'border-[#fc6149]/30 bg-[#ffebed] text-[#d63647]'
-                              : 'border-[#e7e4ed] bg-white text-[#706b80] hover:bg-[#f0edff]'
+                          onClick={() => playDemoVoiceIntro(host.id, host.nickname)}
+                          className={`btn-press flex w-full items-center justify-between rounded-2xl px-3.5 py-2 text-xs font-bold transition ${
+                            isPlaying
+                              ? 'bg-[#242035] text-white'
+                              : 'bg-[#fbfaf8] text-[#5833c6] ring-1 ring-[#e7e4ed] hover:bg-[#f0edff]'
                           }`}
                         >
-                          <Heart className={`h-4 w-4 ${favoriteIdSet.has(host.id) ? 'fill-current' : ''}`} />
+                          <span className="flex items-center gap-2">
+                            <VoiceWave active={isPlaying} />
+                            <span>{isPlaying ? 'Playing voice sample' : 'Hear voice intro'}</span>
+                          </span>
+                          <span className="text-[11px] font-semibold opacity-75">
+                            {isPlaying ? 'Stop' : '5s clip'}
+                          </span>
                         </button>
-                      )}
-                      <button
-                        disabled={host.isBusy}
-                        onClick={() => startDirectCall(host.id, 'AUDIO', host.moods[0])}
-                        className="inline-flex min-h-[42px] flex-1 items-center justify-center gap-1.5 whitespace-nowrap rounded-2xl bg-[#6845d7] px-3.5 py-2 text-xs font-bold text-white disabled:opacity-50 sm:flex-initial sm:px-4"
-                      >
-                        <PhoneCall className="h-3.5 w-3.5 shrink-0" />
-                        Audio {me.gender === 'MALE' ? `· ${rates.audioCoinsPerMin}c` : ''}
-                      </button>
-                      <button
-                        disabled={host.isBusy}
-                        onClick={() => startDirectCall(host.id, 'VIDEO', host.moods[0])}
-                        className="inline-flex min-h-[42px] flex-1 items-center justify-center gap-1.5 whitespace-nowrap rounded-2xl bg-[#f0edff] px-3.5 py-2 text-xs font-bold text-[#5833c6] disabled:opacity-50 sm:flex-initial sm:px-4"
-                      >
-                        <Video className="h-3.5 w-3.5 shrink-0" />
-                        Video
-                      </button>
-                    </div>
-                  </div>
-                );
-              })}
+                      </div>
 
-              {visibleHosts.length === 0 && (
-                <div className="space-y-3 rounded-[21px] border border-[#e7e4ed] bg-white p-6 text-center">
-                  <p className="text-xs font-medium text-[#706b80]">
-                    No hosts live in{' '}
-                    <strong className="text-[#242035]">
-                      {languages.find((l) => l.code === hostFilterLang)?.label || currentLang?.label || 'this language'}
-                    </strong>{' '}
-                    right now.
-                  </p>
-                  <div className="flex flex-wrap justify-center gap-2">
+                      {/* Equal 50/50 Voice & Video Stage Actions */}
+                      <div className="grid grid-cols-2 gap-2">
+                        <button
+                          onClick={() => startDirectCall(host.id, 'AUDIO', host.moods[0])}
+                          className="btn-press inline-flex min-h-[44px] items-center justify-center gap-1.5 whitespace-nowrap rounded-2xl bg-[#6845d7] px-3 py-2.5 text-xs font-bold text-white"
+                        >
+                          <PhoneCall className="h-3.5 w-3.5 shrink-0" />
+                          <span>Audio {me.gender === 'MALE' ? `(${rates.audioCoinsPerMin}c)` : ''}</span>
+                        </button>
+                        <button
+                          onClick={() => startDirectCall(host.id, 'VIDEO', host.moods[0])}
+                          className="btn-press inline-flex min-h-[44px] items-center justify-center gap-1.5 whitespace-nowrap rounded-2xl bg-[#f0edff] px-3 py-2.5 text-xs font-bold text-[#5833c6]"
+                        >
+                          <Video className="h-3.5 w-3.5 shrink-0" />
+                          <span>Video</span>
+                        </button>
+                      </div>
+                    </article>
+                  );
+                })}
+              </div>
+            )}
+
+            {/* Tier 2: Quiet Compact Rows for Busy / Offline Hosts */}
+            {[...busyHosts, ...offlineHosts].length > 0 && (
+              <div className="space-y-2 pt-2">
+                <div className="flex items-center justify-between px-1">
+                  <h2 className="text-xs font-bold text-[#6e6782]">In a call or offline</h2>
+                  <span className="text-[11px] text-[#6e6782]">
+                    {[...busyHosts, ...offlineHosts].length} hosts
+                  </span>
+                </div>
+                <div className="divide-y divide-[#e7e4ed] overflow-hidden rounded-[20px] border border-[#e7e4ed] bg-white">
+                  {[...busyHosts, ...offlineHosts].map((host) => (
+                    <div key={host.id} className="flex items-center justify-between gap-3 px-3.5 py-3">
+                      <div className="flex min-w-0 items-center gap-3">
+                        <div className="relative shrink-0 opacity-85">
+                          <AvatarArt avatarId={host.avatarId} nickname={host.nickname} size={42} />
+                          <span
+                            className={`absolute -bottom-0.5 -right-0.5 h-3 w-3 rounded-full ring-2 ring-white ${
+                              host.isBusy ? 'bg-amber-400' : 'bg-zinc-400'
+                            }`}
+                          />
+                        </div>
+                        <div className="min-w-0">
+                          <div className="flex items-center gap-1.5">
+                            <span className="truncate text-sm font-bold text-[#242035]">{host.nickname}</span>
+                            <span
+                              className={`shrink-0 rounded-full px-2 py-0.5 text-[10px] font-bold ${
+                                host.isBusy ? 'bg-amber-50 text-amber-800' : 'bg-[#f4f2f7] text-[#6e6782]'
+                              }`}
+                            >
+                              {host.isBusy ? 'In call' : 'Offline'}
+                            </span>
+                          </div>
+                          <p className="truncate text-[11px] text-[#6e6782]">
+                            {languages.find((l) => l.code === host.languages[0])?.label || host.languages[0]}
+                            {host.moods[0] ? ` · ${host.moods[0]}` : ''}
+                          </p>
+                        </div>
+                      </div>
+
+                      <div className="flex shrink-0 items-center gap-1.5">
+                        {!isFemaleUser && (
+                          <button
+                            type="button"
+                            onClick={() => toggleFavoriteUser(host.id)}
+                            title={favoriteIdSet.has(host.id) ? 'Remove from Favorites' : 'Add to Favorites'}
+                            className={`flex h-9 w-9 items-center justify-center rounded-xl border transition ${
+                              favoriteIdSet.has(host.id)
+                                ? 'border-[#fc6149]/30 bg-[#ffebed] text-[#d63647]'
+                                : 'border-[#e7e4ed] bg-[#fbfaf8] text-[#6e6782]'
+                            }`}
+                          >
+                            <Heart className={`h-3.5 w-3.5 ${favoriteIdSet.has(host.id) ? 'fill-current' : ''}`} />
+                          </button>
+                        )}
+                        <button
+                          disabled={host.isBusy}
+                          onClick={() => startDirectCall(host.id, 'AUDIO', host.moods[0])}
+                          className="btn-press rounded-xl bg-[#f0edff] px-3 py-2 text-xs font-bold text-[#5833c6] disabled:opacity-45"
+                        >
+                          {host.isBusy ? 'Busy' : 'Ring'}
+                        </button>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            {visibleHosts.length === 0 && (
+              <div className="space-y-3 rounded-[22px] border border-[#e7e4ed] bg-white p-6 text-center">
+                <p className="text-xs font-medium text-[#6e6782]">
+                  No hosts are online for{' '}
+                  <strong className="text-[#242035]">
+                    {languages.find((l) => l.code === hostFilterLang)?.label || currentLang?.label || 'this language'}
+                  </strong>{' '}
+                  right now.
+                </p>
+                <div className="flex flex-wrap justify-center gap-2">
+                  <button
+                    type="button"
+                    onClick={toggleRoulette}
+                    className="btn-press rounded-2xl bg-[#6845d7] px-4 py-2.5 text-xs font-bold text-white"
+                  >
+                    Try Quick Match in {currentLang?.label}
+                  </button>
+                  {hostFilterLang && (
                     <button
                       type="button"
-                      onClick={toggleRoulette}
-                      className="rounded-2xl bg-[#6845d7] px-4 py-2 text-xs font-bold text-white"
+                      onClick={() => setHostFilterLang('')}
+                      className="btn-press rounded-2xl border border-[#e7e4ed] bg-[#fbfaf8] px-4 py-2.5 text-xs font-bold text-[#242035]"
                     >
-                      Quick Match in {currentLang?.label}
+                      Show all languages
                     </button>
-                    {hostFilterLang && (
-                      <button
-                        type="button"
-                        onClick={() => setHostFilterLang('')}
-                        className="rounded-2xl border border-[#e7e4ed] bg-[#fbfaf8] px-4 py-2 text-xs font-bold text-[#242035]"
-                      >
-                        Show All Languages
-                      </button>
-                    )}
-                  </div>
+                  )}
                 </div>
-              )}
-            </div>
+              </div>
+            )}
 
             {/* Topic Selector Strip (Horizontal Scroll on Mobile) */}
             <div className="pt-2">
               <div className="mb-2 flex items-center justify-between">
-                <h3 className="text-xs font-bold uppercase tracking-wider text-[#706b80]">Topics</h3>
-                <span className="text-[11px] text-[#706b80]">Quick Match & Two Takes</span>
+                <h3 className="text-xs font-bold text-[#242035]">Pick a conversation topic</h3>
+                <span className="text-[11px] text-[#6e6782]">Used in Quick Match</span>
               </div>
               <div className="flex items-center gap-1.5 overflow-x-auto pb-1 sm:flex-wrap sm:overflow-visible sm:pb-0">
                 {moods.map((m) => (
@@ -2348,7 +2434,7 @@ export default function HomePage() {
                       setSelectedMood(m);
                       setPromptIdx(0);
                     }}
-                    className={`shrink-0 whitespace-nowrap rounded-full border px-3 py-1.5 text-xs font-bold transition ${
+                    className={`btn-press shrink-0 whitespace-nowrap rounded-full border px-3.5 py-1.5 text-xs font-bold transition ${
                       selectedMood === m
                         ? 'border-[#242035] bg-[#242035] text-white'
                         : 'border-[#e7e4ed] bg-white text-[#242035] hover:bg-[#f0edff]'
