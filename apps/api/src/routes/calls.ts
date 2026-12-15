@@ -199,6 +199,100 @@ callsRouter.delete('/reconnects/:inviteId', requireUser, async (req: Authenticat
   res.json({ removed: true });
 });
 
+// Recent Call History (for "Again" tab)
+callsRouter.get('/recent', requireUser, async (req: AuthenticatedRequest, res) => {
+  const me = req.user!;
+  const blocked = await getBlockedUserIds(me.id);
+  const favRows = await db.query<{ favorite_user_id: string }>(
+    'SELECT favorite_user_id FROM user_favorites WHERE user_id = $1',
+    [me.id]
+  );
+  const favSet = new Set(favRows.map((f) => f.favorite_user_id));
+
+  const rows = await db.query<CallRow>(
+    `SELECT * FROM calls
+     WHERE caller_id = $1 OR callee_id = $1
+     ORDER BY started_at DESC LIMIT 30`,
+    [me.id]
+  );
+
+  const recentCalls = [];
+  for (const call of rows) {
+    const peerId = call.caller_id === me.id ? call.callee_id : call.caller_id;
+    if (blocked.has(peerId)) continue;
+    const peer = await db.queryOne<UserRow>('SELECT * FROM users WHERE id = $1 AND deleted_at IS NULL', [peerId]);
+    if (!peer) continue;
+    recentCalls.push({
+      callId: call.id,
+      callType: call.call_type,
+      matchMode: call.match_mode,
+      status: call.status,
+      durationSeconds: Number(call.duration_seconds),
+      coinsCharged: Number(call.coins_charged),
+      hostEarnedPaise: Number(call.host_earned_paise),
+      startedAt: call.started_at,
+      endedAt: call.ended_at,
+      endReason: call.end_reason,
+      isInitiator: call.caller_id === me.id,
+      isFavorite: favSet.has(peer.id),
+      peer: toPublicProfile(peer),
+    });
+  }
+
+  res.json({ calls: recentCalls });
+});
+
+// Favorites list & toggle endpoints
+callsRouter.get('/favorites', requireUser, async (req: AuthenticatedRequest, res) => {
+  const me = req.user!;
+  const blocked = await getBlockedUserIds(me.id);
+  const rows = await db.query<UserRow & { favorited_at: string }>(
+    `SELECT u.*, f.created_at AS favorited_at
+     FROM user_favorites f
+     JOIN users u ON u.id = f.favorite_user_id
+     WHERE f.user_id = $1 AND u.is_banned = 0 AND u.deleted_at IS NULL
+     ORDER BY u.is_online DESC, u.is_busy ASC, f.created_at DESC`,
+    [me.id]
+  );
+
+  res.json({
+    favorites: rows
+      .filter((u) => !blocked.has(u.id))
+      .map((u) => ({
+        ...toPublicProfile(u),
+        favoritedAt: u.favorited_at,
+      })),
+  });
+});
+
+callsRouter.post('/favorites/:targetUserId', requireUser, async (req: AuthenticatedRequest, res) => {
+  const me = req.user!;
+  const targetId = String(req.params.targetUserId);
+  if (targetId === me.id) {
+    res.status(400).json({ error: 'Cannot favorite yourself' });
+    return;
+  }
+  const blocked = await getBlockedUserIds(me.id);
+  if (blocked.has(targetId)) {
+    res.status(403).json({ error: 'Cannot favorite a blocked user' });
+    return;
+  }
+  await db.execute(
+    `INSERT INTO user_favorites (user_id, favorite_user_id, created_at)
+     VALUES ($1, $2, $3)
+     ON CONFLICT (user_id, favorite_user_id) DO NOTHING`,
+    [me.id, targetId, new Date().toISOString()]
+  );
+  res.json({ favorited: true, targetUserId: targetId });
+});
+
+callsRouter.delete('/favorites/:targetUserId', requireUser, async (req: AuthenticatedRequest, res) => {
+  const me = req.user!;
+  const targetId = String(req.params.targetUserId);
+  await db.execute('DELETE FROM user_favorites WHERE user_id = $1 AND favorite_user_id = $2', [me.id, targetId]);
+  res.json({ favorited: false, targetUserId: targetId });
+});
+
 // Fallback polling endpoint for incoming/matched calls (ensures delivery even behind strict CDN proxies)
 callsRouter.get('/incoming', requireUser, async (req: AuthenticatedRequest, res) => {
   const me = req.user!;

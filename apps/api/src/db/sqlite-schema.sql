@@ -54,6 +54,13 @@ CREATE TABLE IF NOT EXISTS user_blocks (
   PRIMARY KEY (blocker_id, blocked_id)
 );
 
+CREATE TABLE IF NOT EXISTS user_favorites (
+  user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  favorite_user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  created_at TEXT NOT NULL,
+  PRIMARY KEY (user_id, favorite_user_id)
+);
+
 CREATE TABLE IF NOT EXISTS reconnect_invites (
   id TEXT PRIMARY KEY,
   call_id TEXT NOT NULL REFERENCES calls(id) ON DELETE CASCADE,

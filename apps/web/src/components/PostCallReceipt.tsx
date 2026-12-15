@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useState } from 'react';
-import { Ban, CheckCircle2, Flag, RotateCcw } from 'lucide-react';
+import { Ban, CheckCircle2, Flag, Heart, RotateCcw } from 'lucide-react';
 import { AvatarArt } from '@/components/AvatarArt';
 import { apiFetch, CallEndSummary } from '@/lib/api';
 
@@ -9,6 +9,8 @@ interface Props {
   summary: CallEndSummary;
   userGender: 'MALE' | 'FEMALE';
   token: string;
+  initialFavorited?: boolean;
+  onFavoriteChange?: (userId: string, favorited: boolean) => void;
   onClose: () => void;
   onReconnected: () => void;
   onBlockedOrReported: (msg: string) => void;
@@ -18,11 +20,14 @@ export function PostCallReceipt({
   summary,
   userGender,
   token,
+  initialFavorited = false,
+  onFavoriteChange,
   onClose,
   onReconnected,
   onBlockedOrReported,
 }: Props) {
   const [inviteStatus, setInviteStatus] = useState<'IDLE' | 'PENDING' | 'MUTUAL'>('IDLE');
+  const [favorited, setFavorited] = useState(initialFavorited);
   const [busy, setBusy] = useState(false);
 
   const mm = String(Math.floor(summary.durationSeconds / 60)).padStart(2, '0');
@@ -70,6 +75,21 @@ export function PostCallReceipt({
     onBlockedOrReported('Case logged in Safety Centre');
   }
 
+  async function toggleFavorite() {
+    const next = !favorited;
+    setFavorited(next);
+    try {
+      await apiFetch(
+        `/api/calls/favorites/${summary.peer.id}`,
+        { method: next ? 'POST' : 'DELETE' },
+        token
+      );
+      onFavoriteChange?.(summary.peer.id, next);
+    } catch {
+      setFavorited(!next);
+    }
+  }
+
   return (
     <main className="mx-auto max-w-md px-4 py-8">
       <div className="space-y-5">
@@ -99,6 +119,17 @@ export function PostCallReceipt({
           <p className="text-xs text-[#706b80]">
             First {summary.freeVibeCheckSeconds}s free intro excluded. Connected seconds only.
           </p>
+
+          <button
+            type="button"
+            onClick={toggleFavorite}
+            className={`flex min-h-[44px] w-full items-center justify-center gap-2 rounded-2xl py-2.5 text-xs font-bold transition ${
+              favorited ? 'bg-[#ffebed] text-[#d63647]' : 'bg-[#fbfaf8] text-[#242035] ring-1 ring-[#e7e4ed]'
+            }`}
+          >
+            <Heart className={`h-4 w-4 ${favorited ? 'fill-current' : ''}`} />
+            {favorited ? 'Saved in Favorites' : 'Add to Favorites'}
+          </button>
 
           <button
             type="button"

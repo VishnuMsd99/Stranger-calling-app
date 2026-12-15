@@ -9,6 +9,7 @@ import {
   EyeOff,
   Flag,
   Gift,
+  Heart,
   Languages,
   MessageCircle,
   Mic,
@@ -48,6 +49,8 @@ interface Props {
   me: SelfProfile;
   token: string;
   socket: Socket | null;
+  initialFavorited?: boolean;
+  onFavoriteChange?: (userId: string, favorited: boolean) => void;
   onBalanceChange: (newCoins: number) => void;
   onCallEnded: (reason?: string, summary?: CallEndSummary) => void;
 }
@@ -59,7 +62,17 @@ const GIFTS = [
   { name: 'Crown', coins: 100 },
 ];
 
-export default function ActiveCallStage({ session, me, token, socket, onBalanceChange, onCallEnded }: Props) {
+export default function ActiveCallStage({
+  session,
+  me,
+  token,
+  socket,
+  initialFavorited = false,
+  onFavoriteChange,
+  onBalanceChange,
+  onCallEnded,
+}: Props) {
+  const [favorited, setFavorited] = useState(initialFavorited);
   const [callAccepted, setCallAccepted] = useState(!session.isInitiator || session.callStatus === 'ACTIVE');
   const [elapsedSeconds, setElapsedSeconds] = useState(session.durationSeconds ?? 0);
   const [inFreeVibeCheck, setInFreeVibeCheck] = useState(
@@ -1037,6 +1050,21 @@ export default function ActiveCallStage({ session, me, token, socket, onBalanceC
     }
   }
 
+  async function toggleFavoriteInCall() {
+    const next = !favorited;
+    setFavorited(next);
+    try {
+      await apiFetch(
+        `/api/calls/favorites/${session.peer.id}`,
+        { method: next ? 'POST' : 'DELETE' },
+        token
+      );
+      onFavoriteChange?.(session.peer.id, next);
+    } catch {
+      setFavorited(!next);
+    }
+  }
+
   const mm = String(Math.floor(elapsedSeconds / 60)).padStart(2, '0');
   const ss = String(elapsedSeconds % 60).padStart(2, '0');
   const vibeRemaining = Math.max(0, session.freeVibeCheckSeconds - elapsedSeconds);
@@ -1062,13 +1090,28 @@ export default function ActiveCallStage({ session, me, token, socket, onBalanceC
             </div>
           </div>
 
-          <button
-            onClick={() => setReportOpen(true)}
-            className="inline-flex shrink-0 items-center gap-1.5 rounded-full border border-[#e7e4ed] bg-white px-3 py-1.5 text-xs font-bold text-[#242035] hover:bg-[#ffebed] hover:text-[#b62f3d]"
-          >
-            <Flag className="h-3.5 w-3.5" />
-            Report
-          </button>
+          <div className="flex shrink-0 items-center gap-1.5">
+            <button
+              onClick={toggleFavoriteInCall}
+              title={favorited ? 'Remove from Favorites' : 'Add to Favorites'}
+              className={`inline-flex items-center gap-1 rounded-full border px-3 py-1.5 text-xs font-bold transition ${
+                favorited
+                  ? 'border-[#fc6149]/30 bg-[#ffebed] text-[#d63647]'
+                  : 'border-[#e7e4ed] bg-white text-[#242035] hover:bg-[#f0edff]'
+              }`}
+            >
+              <Heart className={`h-3.5 w-3.5 ${favorited ? 'fill-current' : ''}`} />
+              <span className="hidden sm:inline">{favorited ? 'Saved' : 'Fav'}</span>
+            </button>
+
+            <button
+              onClick={() => setReportOpen(true)}
+              className="inline-flex shrink-0 items-center gap-1.5 rounded-full border border-[#e7e4ed] bg-white px-3 py-1.5 text-xs font-bold text-[#242035] hover:bg-[#ffebed] hover:text-[#b62f3d]"
+            >
+              <Flag className="h-3.5 w-3.5" />
+              Report
+            </button>
+          </div>
         </div>
       </header>
 

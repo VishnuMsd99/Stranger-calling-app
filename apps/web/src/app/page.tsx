@@ -12,6 +12,7 @@ import {
   Coins,
   EyeOff,
   Globe,
+  Heart,
   Languages,
   Lock,
   LogOut,
@@ -40,8 +41,10 @@ import {
   ActiveCallSession,
   apiFetch,
   CallEndSummary,
+  FavoriteProfile,
   getApiUrl,
   PublicProfile,
+  RecentCallItem,
   SelfProfile,
 } from '@/lib/api';
 import { GENERATED_ALIASES, getTopicDeck } from '@/lib/prompts';
@@ -112,7 +115,7 @@ interface SafetyOverview {
   }>;
 }
 
-type TabKey = 'meet' | 'again' | 'wallet' | 'me';
+type TabKey = 'meet' | 'again' | 'favorites' | 'wallet' | 'me';
 
 declare global {
   interface Window {
@@ -173,8 +176,10 @@ export default function HomePage() {
   const [hosts, setHosts] = useState<PublicProfile[]>([]);
   const [playingHostId, setPlayingHostId] = useState<string | null>(null);
 
-  // Reconnects & Safety Centre state
+  // Reconnects, Recent Calls, Favorites & Safety Centre state
   const [reconnects, setReconnects] = useState<ReconnectInvite[]>([]);
+  const [recentCalls, setRecentCalls] = useState<RecentCallItem[]>([]);
+  const [favorites, setFavorites] = useState<FavoriteProfile[]>([]);
   const [safetyOverview, setSafetyOverview] = useState<SafetyOverview>({ reports: [], blocks: [] });
 
   // Wallet / Studio / KYC state
@@ -213,15 +218,22 @@ export default function HomePage() {
   }, []);
 
   const refreshProfileAndData = useCallback(async (authToken: string) => {
-    const [meRes, metaRes, hostsRes, packsRes, walletRes, reconnectRes, safetyRes] = await Promise.all([
-      apiFetch<{ user: SelfProfile }>('/api/auth/me', {}, authToken),
-      apiFetch<{ appName?: string; languages: LanguageMeta[]; moods: string[]; rates: typeof rates }>('/api/discovery/meta'),
-      apiFetch<{ hosts: PublicProfile[] }>('/api/discovery/hosts', {}, authToken),
-      apiFetch<{ packs: CoinPack[] }>('/api/wallet/packs'),
-      apiFetch<WalletSummary>('/api/wallet/summary', {}, authToken),
-      apiFetch<{ invites: ReconnectInvite[] }>('/api/calls/reconnects', {}, authToken).catch(() => ({ invites: [] })),
-      apiFetch<SafetyOverview>('/api/calls/safety/overview', {}, authToken).catch(() => ({ reports: [], blocks: [] })),
-    ]);
+    const [meRes, metaRes, hostsRes, packsRes, walletRes, reconnectRes, recentRes, favRes, safetyRes] =
+      await Promise.all([
+        apiFetch<{ user: SelfProfile }>('/api/auth/me', {}, authToken),
+        apiFetch<{ appName?: string; languages: LanguageMeta[]; moods: string[]; rates: typeof rates }>(
+          '/api/discovery/meta'
+        ),
+        apiFetch<{ hosts: PublicProfile[] }>('/api/discovery/hosts', {}, authToken),
+        apiFetch<{ packs: CoinPack[] }>('/api/wallet/packs'),
+        apiFetch<WalletSummary>('/api/wallet/summary', {}, authToken),
+        apiFetch<{ invites: ReconnectInvite[] }>('/api/calls/reconnects', {}, authToken).catch(() => ({ invites: [] })),
+        apiFetch<{ calls: RecentCallItem[] }>('/api/calls/recent', {}, authToken).catch(() => ({ calls: [] })),
+        apiFetch<{ favorites: FavoriteProfile[] }>('/api/calls/favorites', {}, authToken).catch(() => ({
+          favorites: [],
+        })),
+        apiFetch<SafetyOverview>('/api/calls/safety/overview', {}, authToken).catch(() => ({ reports: [], blocks: [] })),
+      ]);
     setMe(meRes.user);
     setEditNickname(meRes.user.nickname);
     setEditBio(meRes.user.bio || '');
@@ -234,6 +246,8 @@ export default function HomePage() {
     setPacks(packsRes.packs);
     setWalletSummary(walletRes);
     setReconnects(reconnectRes.invites);
+    setRecentCalls(recentRes.calls);
+    setFavorites(favRes.favorites);
     setSafetyOverview(safetyRes);
   }, []);
 
@@ -797,6 +811,18 @@ export default function HomePage() {
     await refreshProfileAndData(token);
   }
 
+  async function toggleFavoriteUser(targetUserId: string) {
+    if (!token) return;
+    const isFav = favorites.some((f) => f.id === targetUserId);
+    try {
+      await apiFetch(`/api/calls/favorites/${targetUserId}`, { method: isFav ? 'DELETE' : 'POST' }, token);
+      notify(isFav ? 'Removed from Favorites' : 'Added to Favorites');
+      await refreshProfileAndData(token);
+    } catch (err) {
+      notify(err instanceof Error ? err.message : 'Could not update favorites');
+    }
+  }
+
   function playDemoVoiceIntro(hostId: string, hostName: string) {
     if (playingHostId === hostId) {
       if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
@@ -840,6 +866,8 @@ export default function HomePage() {
     shift > 0 ? [...onlineAvailableHosts.slice(shift), ...onlineAvailableHosts.slice(0, shift)] : onlineAvailableHosts;
   const visibleHosts = [...rotatedOnlineHosts, ...busyHosts, ...offlineHosts];
 
+  const favoriteIdSet = new Set(favorites.map((f) => f.id));
+
   // ACTIVE CALL BOOTH
   if (activeCall && me && token) {
     return (
@@ -848,6 +876,10 @@ export default function HomePage() {
         me={me}
         token={token}
         socket={socketState}
+        initialFavorited={favoriteIdSet.has(activeCall.peer.id)}
+        onFavoriteChange={() => {
+          if (token) refreshProfileAndData(token).catch(() => undefined);
+        }}
         onBalanceChange={(coins) => setMe((prev) => (prev ? { ...prev, coinBalance: coins } : prev))}
         onCallEnded={(reason, summary) => {
           setActiveCall(null);
@@ -874,6 +906,10 @@ export default function HomePage() {
           summary={callReceipt}
           userGender={me.gender}
           token={token}
+          initialFavorited={favoriteIdSet.has(callReceipt.peer.id)}
+          onFavoriteChange={() => {
+            refreshProfileAndData(token).catch(() => undefined);
+          }}
           onClose={() => {
             setCallReceipt(null);
             refreshProfileAndData(token).catch(() => undefined);
@@ -1160,11 +1196,12 @@ export default function HomePage() {
             </span>
           </div>
 
-          {/* Desktop 4-tab pill bar */}
+          {/* Desktop 5-tab pill bar */}
           <nav className="hidden items-center gap-1 rounded-full border border-[#e7e4ed] bg-white p-1 md:flex">
             {[
               { key: 'meet', label: 'Host Live' },
               { key: 'again', label: 'Again' },
+              { key: 'favorites', label: 'Favorites' },
               { key: 'wallet', label: fourthTabLabel },
               { key: 'me', label: 'Me' },
             ].map((item) => (
@@ -1534,7 +1571,19 @@ export default function HomePage() {
                       </div>
                     </div>
 
-                    <div className="flex shrink-0 gap-2">
+                    <div className="flex shrink-0 items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() => toggleFavoriteUser(host.id)}
+                        title={favoriteIdSet.has(host.id) ? 'Remove from Favorites' : 'Add to Favorites'}
+                        className={`flex h-10 w-10 items-center justify-center rounded-2xl border transition ${
+                          favoriteIdSet.has(host.id)
+                            ? 'border-[#fc6149]/30 bg-[#ffebed] text-[#d63647]'
+                            : 'border-[#e7e4ed] bg-white text-[#706b80] hover:bg-[#f0edff]'
+                        }`}
+                      >
+                        <Heart className={`h-4 w-4 ${favoriteIdSet.has(host.id) ? 'fill-current' : ''}`} />
+                      </button>
                       <button
                         disabled={host.isBusy}
                         onClick={() => startDirectCall(host.id, 'AUDIO', host.moods[0])}
@@ -1593,39 +1642,110 @@ export default function HomePage() {
         </main>
       )}
 
-      {/* TAB 2: AGAIN (24H MUTUAL RECONNECTIONS) */}
+      {/* TAB 2: AGAIN (RECENT CALL LIST + 24H MUTUAL RECONNECTS) */}
       {tab === 'again' && (
-        <main className="mx-auto max-w-3xl space-y-4 px-4 pt-6 sm:px-6">
+        <main className="mx-auto max-w-3xl space-y-6 px-4 pt-6 sm:px-6">
           <div>
-            <h1 className="text-2xl font-bold tracking-tight text-[#242035]">Talk again</h1>
+            <h1 className="text-2xl font-bold tracking-tight text-[#242035]">Again · Recent Calls</h1>
             <p className="mt-1 text-xs text-[#706b80]">
-              Only mutual invitations unlock reconnection for 24 hours. Neither person sees an unreciprocated request.
+              Your recent conversations, quick favorites, and 24-hour mutual reconnect invites.
             </p>
           </div>
 
-          {reconnects.length === 0 ? (
-            <div className="space-y-4 rounded-[21px] bg-[#f0ecff] p-6">
-              <h2 className="text-base font-bold text-[#242035]">No invitations yet</h2>
-              <p className="text-xs leading-relaxed text-[#706b80]">
-                After finishing a call, tap <strong>Ask to meet again</strong> on the session receipt to stay reachable by
-                alias for 24 hours.
-              </p>
-              <button
-                onClick={() => setTab('meet')}
-                className="rounded-2xl bg-[#6845d7] px-5 py-3 text-xs font-bold text-white"
-              >
-                Browse Host Live
-              </button>
-            </div>
-          ) : (
-            <div className="space-y-3">
+          {/* Recent Call List */}
+          <section className="space-y-3">
+            <h2 className="text-sm font-bold text-[#242035]">Recent Call History</h2>
+            {recentCalls.length === 0 ? (
+              <div className="space-y-3 rounded-[21px] bg-[#f0ecff] p-6">
+                <p className="text-xs leading-relaxed text-[#706b80]">
+                  No calls yet. Call any host on <strong>Host Live</strong> to see your call history here.
+                </p>
+                <button
+                  onClick={() => setTab('meet')}
+                  className="rounded-2xl bg-[#6845d7] px-5 py-2.5 text-xs font-bold text-white"
+                >
+                  Browse Host Live
+                </button>
+              </div>
+            ) : (
+              recentCalls.map((item) => {
+                const durMm = String(Math.floor(item.durationSeconds / 60)).padStart(2, '0');
+                const durSs = String(item.durationSeconds % 60).padStart(2, '0');
+                const isFav = favoriteIdSet.has(item.peer.id);
+                return (
+                  <div
+                    key={item.callId}
+                    className="flex flex-col justify-between gap-3 rounded-[21px] border border-[#e7e4ed] bg-white p-4 sm:flex-row sm:items-center"
+                  >
+                    <div className="flex items-center gap-3">
+                      <AvatarArt avatarId={item.peer.avatarId} nickname={item.peer.nickname} size={48} />
+                      <div>
+                        <div className="flex flex-wrap items-center gap-2">
+                          <span className="text-sm font-bold text-[#242035]">{item.peer.nickname}</span>
+                          <span className="rounded-full bg-[#f0edff] px-2 py-0.5 text-[10px] font-bold text-[#5833c6]">
+                            {item.callType} · {durMm}:{durSs}
+                          </span>
+                          {me.gender === 'MALE' ? (
+                            <span className="text-[11px] font-bold text-[#706b80] tabular-nums">
+                              {item.coinsCharged}c
+                            </span>
+                          ) : (
+                            <span className="text-[11px] font-bold text-[#107758] tabular-nums">
+                              +₹{(item.hostEarnedPaise / 100).toFixed(2)}
+                            </span>
+                          )}
+                        </div>
+                        <p className="mt-0.5 text-[11px] text-[#706b80]">
+                          {new Date(item.startedAt).toLocaleString()} · {item.status}
+                        </p>
+                      </div>
+                    </div>
+
+                    <div className="flex flex-wrap items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() => toggleFavoriteUser(item.peer.id)}
+                        title={isFav ? 'Remove from Favorites' : 'Add to Favorites'}
+                        className={`flex h-9 w-9 items-center justify-center rounded-2xl border transition ${
+                          isFav
+                            ? 'border-[#fc6149]/30 bg-[#ffebed] text-[#d63647]'
+                            : 'border-[#e7e4ed] bg-white text-[#706b80] hover:bg-[#f0edff]'
+                        }`}
+                      >
+                        <Heart className={`h-4 w-4 ${isFav ? 'fill-current' : ''}`} />
+                      </button>
+                      <button
+                        onClick={() => startDirectCall(item.peer.id, 'AUDIO', item.peer.moods?.[0])}
+                        className="inline-flex items-center gap-1.5 rounded-2xl bg-[#6845d7] px-3.5 py-2 text-xs font-bold text-white"
+                      >
+                        <PhoneCall className="h-3.5 w-3.5" />
+                        Audio
+                      </button>
+                      <button
+                        onClick={() => startDirectCall(item.peer.id, 'VIDEO', item.peer.moods?.[0])}
+                        className="inline-flex items-center gap-1.5 rounded-2xl bg-[#f0edff] px-3.5 py-2 text-xs font-bold text-[#5833c6]"
+                      >
+                        <Video className="h-3.5 w-3.5" />
+                        Video
+                      </button>
+                    </div>
+                  </div>
+                );
+              })
+            )}
+          </section>
+
+          {/* 24h Mutual Reconnect Invites */}
+          {reconnects.length > 0 && (
+            <section className="space-y-3">
+              <h2 className="text-sm font-bold text-[#242035]">24h Mutual Reconnect Invites</h2>
               {reconnects.map((item) => (
                 <div
                   key={item.id}
                   className="flex flex-col justify-between gap-4 rounded-[21px] border border-[#e7e4ed] bg-white p-4 sm:flex-row sm:items-center"
                 >
                   <div className="flex items-center gap-3">
-                    <AvatarArt avatarId={item.peer.avatarId} nickname={item.peer.nickname} size={50} />
+                    <AvatarArt avatarId={item.peer.avatarId} nickname={item.peer.nickname} size={48} />
                     <div>
                       <div className="flex items-center gap-2">
                         <span className="text-sm font-bold text-[#242035]">{item.peer.nickname}</span>
@@ -1668,6 +1788,101 @@ export default function HomePage() {
                       className="rounded-2xl border border-[#e7e4ed] bg-white px-3.5 py-2 text-xs font-bold text-[#706b80] hover:text-[#b62f3d]"
                     >
                       Remove
+                    </button>
+                  </div>
+                </div>
+              ))}
+            </section>
+          )}
+        </main>
+      )}
+
+      {/* TAB 3: FAVORITES */}
+      {tab === 'favorites' && (
+        <main className="mx-auto max-w-3xl space-y-5 px-4 pt-6 sm:px-6">
+          <div>
+            <h1 className="text-2xl font-bold tracking-tight text-[#242035]">Favorites</h1>
+            <p className="mt-1 text-xs text-[#706b80]">
+              Your saved hosts & listeners. Call them directly whenever they are online.
+            </p>
+          </div>
+
+          {favorites.length === 0 ? (
+            <div className="space-y-4 rounded-[21px] bg-[#f0ecff] p-6">
+              <h2 className="text-base font-bold text-[#242035]">No favorites saved yet</h2>
+              <p className="text-xs leading-relaxed text-[#706b80]">
+                Tap the heart icon on any host in <strong>Host Live</strong>, during a call, or on your call receipt to
+                save them here.
+              </p>
+              <button
+                onClick={() => setTab('meet')}
+                className="rounded-2xl bg-[#6845d7] px-5 py-3 text-xs font-bold text-white"
+              >
+                Browse Host Live
+              </button>
+            </div>
+          ) : (
+            <div className="space-y-3">
+              {favorites.map((fav) => (
+                <div
+                  key={fav.id}
+                  className="flex flex-col justify-between gap-4 rounded-[21px] border border-[#e7e4ed] bg-white p-4 sm:flex-row sm:items-center"
+                >
+                  <div className="flex items-center gap-3.5">
+                    <div className="relative">
+                      <AvatarArt avatarId={fav.avatarId} nickname={fav.nickname} size={52} />
+                      <span
+                        className={`absolute -bottom-0.5 -right-0.5 h-3.5 w-3.5 rounded-full ring-2 ring-white ${
+                          fav.isBusy ? 'bg-amber-400' : fav.isOnline ? 'bg-[#25bb88]' : 'bg-zinc-400'
+                        }`}
+                      />
+                    </div>
+                    <div>
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="font-bold text-[#242035]">{fav.nickname}</span>
+                        <BadgeCheck className="h-4 w-4 text-[#107758]" />
+                        <span
+                          className={`rounded-full px-2.5 py-0.5 text-[11px] font-bold ${
+                            fav.isBusy
+                              ? 'bg-amber-50 text-amber-800'
+                              : fav.isOnline
+                                ? 'bg-[#ecf8f1] text-[#107758]'
+                                : 'bg-[#f4f2f7] text-[#706b80]'
+                          }`}
+                        >
+                          {fav.isBusy ? 'In call' : fav.isOnline ? 'Online' : 'Offline'}
+                        </span>
+                      </div>
+                      <p className="mt-0.5 text-xs text-[#706b80]">
+                        {fav.languages.join(' · ').toUpperCase()} · {fav.moods.join(', ')}
+                      </p>
+                    </div>
+                  </div>
+
+                  <div className="flex shrink-0 items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => toggleFavoriteUser(fav.id)}
+                      title="Remove from Favorites"
+                      className="flex h-10 w-10 items-center justify-center rounded-2xl border border-[#fc6149]/30 bg-[#ffebed] text-[#d63647]"
+                    >
+                      <Heart className="h-4 w-4 fill-current" />
+                    </button>
+                    <button
+                      disabled={fav.isBusy}
+                      onClick={() => startDirectCall(fav.id, 'AUDIO', fav.moods[0])}
+                      className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-2xl bg-[#6845d7] px-4 py-2.5 text-xs font-bold text-white disabled:opacity-50 sm:flex-initial"
+                    >
+                      <PhoneCall className="h-3.5 w-3.5" />
+                      Audio
+                    </button>
+                    <button
+                      disabled={fav.isBusy}
+                      onClick={() => startDirectCall(fav.id, 'VIDEO', fav.moods[0])}
+                      className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-2xl bg-[#f0edff] px-4 py-2.5 text-xs font-bold text-[#5833c6] disabled:opacity-50 sm:flex-initial"
+                    >
+                      <Video className="h-3.5 w-3.5" />
+                      Video
                     </button>
                   </div>
                 </div>
@@ -2076,12 +2291,13 @@ export default function HomePage() {
         </main>
       )}
 
-      {/* Mobile 4-Tab Bottom Navigation */}
+      {/* Mobile 5-Tab Bottom Navigation */}
       <nav className="fixed bottom-0 left-0 right-0 z-30 border-t border-[#e7e4ed] bg-[#fffeff]/95 backdrop-blur-lg md:hidden">
-        <div className="mx-auto grid max-w-md grid-cols-4 py-2">
+        <div className="mx-auto grid max-w-md grid-cols-5 py-2">
           {[
             { key: 'meet', label: 'Host Live', Icon: Phone },
             { key: 'again', label: 'Again', Icon: RotateCcw },
+            { key: 'favorites', label: 'Favorites', Icon: Heart },
             { key: 'wallet', label: fourthTabLabel, Icon: me.gender === 'MALE' ? Coins : BarChart3 },
             { key: 'me', label: 'Me', Icon: User },
           ].map(({ key, label, Icon }) => (

@@ -90,6 +90,26 @@ export interface CallEndSummary {
   reason?: string;
 }
 
+export interface RecentCallItem {
+  callId: string;
+  callType: 'AUDIO' | 'VIDEO';
+  matchMode: string;
+  status: string;
+  durationSeconds: number;
+  coinsCharged: number;
+  hostEarnedPaise: number;
+  startedAt: string;
+  endedAt: string | null;
+  endReason: string | null;
+  isInitiator: boolean;
+  isFavorite: boolean;
+  peer: PublicProfile;
+}
+
+export interface FavoriteProfile extends PublicProfile {
+  favoritedAt: string;
+}
+
 export async function apiFetch<T>(path: string, options: RequestInit = {}, token?: string | null): Promise<T> {
   const headers: Record<string, string> = {
     'Content-Type': 'application/json',
