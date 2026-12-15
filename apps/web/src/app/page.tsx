@@ -360,6 +360,7 @@ export default function HomePage() {
       setSelectedLang(chosen);
       setHostFilterLang(chosen);
       setLangGateSelection(chosen);
+      setShowLanguageGate(false);
     } else {
       const initialCode = meRes.user.languages?.[0] || 'ml';
       setLangGateSelection(initialCode);
@@ -778,7 +779,7 @@ export default function HomePage() {
     setVerifyingOtp(true);
     setOtpError(null);
     try {
-      const res = await apiFetch<{ token: string; user: SelfProfile }>('/api/auth/otp/verify', {
+      const res = await apiFetch<{ token: string; isNewUser?: boolean; user: SelfProfile }>('/api/auth/otp/verify', {
         method: 'POST',
         body: JSON.stringify({
           phone: otpPhone || phone,
@@ -792,8 +793,14 @@ export default function HomePage() {
       });
       localStorage.setItem('app_auth_token', res.token);
       rememberAccount(res.token, res.user);
-      setLangGateSelection(res.user.languages?.[0] || selectedLang || 'ml');
-      setShowLanguageGate(true);
+      const alreadyChosen =
+        typeof window !== 'undefined' ? localStorage.getItem(`app_lang_chosen_${res.user.id}`) : null;
+      if (res.isNewUser || !alreadyChosen) {
+        setLangGateSelection(res.user.languages?.[0] || selectedLang || 'ml');
+        setShowLanguageGate(true);
+      } else {
+        setShowLanguageGate(false);
+      }
       setToken(res.token);
       await refreshProfileAndData(res.token);
     } catch (err) {
@@ -808,7 +815,10 @@ export default function HomePage() {
   async function quickResumeAccount(acc: SavedAccount) {
     try {
       localStorage.setItem('app_auth_token', acc.token);
-      setShowLanguageGate(true);
+      if (typeof window !== 'undefined' && !localStorage.getItem(`app_lang_chosen_${acc.userId}`)) {
+        localStorage.setItem(`app_lang_chosen_${acc.userId}`, selectedLang || 'ml');
+      }
+      setShowLanguageGate(false);
       setToken(acc.token);
       await refreshProfileAndData(acc.token);
     } catch {
@@ -869,8 +879,14 @@ export default function HomePage() {
           setTruecallerBusy(false);
           localStorage.setItem('app_auth_token', res.token);
           rememberAccount(res.token, res.user);
-          setLangGateSelection(res.user.languages?.[0] || selectedLang || 'ml');
-          setShowLanguageGate(true);
+          const alreadyChosen =
+            typeof window !== 'undefined' ? localStorage.getItem(`app_lang_chosen_${res.user.id}`) : null;
+          if (!alreadyChosen) {
+            setLangGateSelection(res.user.languages?.[0] || selectedLang || 'ml');
+            setShowLanguageGate(true);
+          } else {
+            setShowLanguageGate(false);
+          }
           setToken(res.token);
           await refreshProfileAndData(res.token);
         } else if (res.status === 'REJECTED') {
@@ -892,8 +908,10 @@ export default function HomePage() {
       });
       localStorage.setItem('app_auth_token', res.token);
       rememberAccount(res.token, res.user);
-      setLangGateSelection(res.user.languages?.[0] || selectedLang || 'ml');
-      setShowLanguageGate(true);
+      if (typeof window !== 'undefined' && !localStorage.getItem(`app_lang_chosen_${res.user.id}`)) {
+        localStorage.setItem(`app_lang_chosen_${res.user.id}`, res.user.languages?.[0] || 'ml');
+      }
+      setShowLanguageGate(false);
       setToken(res.token);
       await refreshProfileAndData(res.token);
     } catch (err) {
@@ -2224,34 +2242,6 @@ export default function HomePage() {
             </div>
           </section>
 
-          {/* Compact Female Host Online Switch */}
-          {isFemaleUser && (
-            <div className="flex items-center justify-between gap-3 rounded-[18px] border border-[#e7e4ed] bg-white px-4 py-2.5">
-              <div className="flex min-w-0 items-center gap-2.5">
-                <span
-                  className={`h-2.5 w-2.5 shrink-0 rounded-full ${me.isOnline ? 'bg-[#25bb88]' : 'bg-zinc-400'}`}
-                />
-                <div className="min-w-0">
-                  <p className="truncate text-xs font-bold text-[#242035]">
-                    {me.isOnline ? 'You are Online for callers' : 'You are currently Offline'}
-                  </p>
-                  <p className="truncate text-[11px] text-[#706b80]">
-                    {me.isVerifiedHost ? 'Verified Host · Earning live calls' : 'Toggle online anytime'}
-                  </p>
-                </div>
-              </div>
-              <button
-                type="button"
-                onClick={toggleHostPresence}
-                className={`shrink-0 whitespace-nowrap rounded-xl px-3.5 py-2 text-xs font-bold transition ${
-                  me.isOnline ? 'bg-[#f0edff] text-[#5833c6]' : 'bg-[#107758] text-white'
-                }`}
-              >
-                {me.isOnline ? 'Go Offline' : 'Go Online'}
-              </button>
-            </div>
-          )}
-
           {/* Main Home Section: Editorial Audio-First Live Lounge */}
           <section className="space-y-4">
             <div className="flex items-end justify-between gap-2">
@@ -2276,15 +2266,15 @@ export default function HomePage() {
                 className="btn-press inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border border-[#e7e4ed] bg-white px-3.5 py-2 text-xs font-bold text-[#242035] hover:border-[#6845d7]/40 hover:text-[#6845d7]"
               >
                 <Languages className="h-3.5 w-3.5 text-[#6845d7]" />
-                All ({languages.length})
+                {hostFilterLang ? languages.find((l) => l.code === hostFilterLang)?.label || 'Language' : 'All languages'}
               </button>
             </div>
 
-            {/* Single-line Horizontal Language Filter Ribbon */}
-            <div className="flex items-center gap-1.5 overflow-x-auto pb-1 sm:flex-wrap sm:overflow-visible sm:pb-0">
+            {/* Clean Non-Scrolling Language Quick Bar */}
+            <div className="flex flex-wrap items-center gap-1.5">
               <button
                 onClick={() => setHostFilterLang('')}
-                className={`btn-press shrink-0 whitespace-nowrap rounded-full px-4 py-1.5 text-xs font-bold ${
+                className={`btn-press whitespace-nowrap rounded-full px-3.5 py-1.5 text-xs font-bold ${
                   hostFilterLang === '' ? 'bg-[#242035] text-white' : 'border border-[#e7e4ed] bg-white text-[#6e6782]'
                 }`}
               >
@@ -2292,14 +2282,15 @@ export default function HomePage() {
               </button>
               {[
                 ...(hostFilterLang ? languages.filter((l) => l.code === hostFilterLang) : []),
-                ...languages.slice(0, 5),
+                ...languages.filter((l) => l.code === 'ml' || l.code === 'en'),
               ]
                 .filter((l, idx, arr) => arr.findIndex((x) => x.code === l.code) === idx)
+                .slice(0, 3)
                 .map((l) => (
                   <button
                     key={l.code}
                     onClick={() => applyLanguageChoice(l.code, false)}
-                    className={`btn-press shrink-0 whitespace-nowrap rounded-full px-4 py-1.5 text-xs font-bold ${
+                    className={`btn-press whitespace-nowrap rounded-full px-3.5 py-1.5 text-xs font-bold ${
                       hostFilterLang === l.code
                         ? 'bg-[#242035] text-white'
                         : 'border border-[#e7e4ed] bg-white text-[#6e6782]'
@@ -2308,6 +2299,13 @@ export default function HomePage() {
                     {l.label}
                   </button>
                 ))}
+              <button
+                type="button"
+                onClick={() => setLangModalOpen(true)}
+                className="btn-press inline-flex items-center gap-1 whitespace-nowrap rounded-full border border-[#6845d7]/30 bg-[#f0edff] px-3 py-1.5 text-xs font-bold text-[#5833c6]"
+              >
+                +{Math.max(0, languages.length - 3)} more
+              </button>
             </div>
 
             {/* Tier 1: Live Now Editorial Portrait Stage */}
@@ -2542,13 +2540,13 @@ export default function HomePage() {
               </div>
             )}
 
-            {/* Topic Selector Strip (Horizontal Scroll on Mobile) */}
+            {/* Topic Selector Strip (Clean Wrapped Pills — No Scrollbar) */}
             <div className="pt-2">
               <div className="mb-2 flex items-center justify-between">
                 <h3 className="text-xs font-bold text-[#242035]">Pick a conversation topic</h3>
                 <span className="text-[11px] text-[#6e6782]">Used in Quick Match</span>
               </div>
-              <div className="flex items-center gap-1.5 overflow-x-auto pb-1 sm:flex-wrap sm:overflow-visible sm:pb-0">
+              <div className="flex flex-wrap gap-1.5">
                 {moods.map((m) => (
                   <button
                     key={m}
@@ -2557,7 +2555,7 @@ export default function HomePage() {
                       setSelectedMood(m);
                       setPromptIdx(0);
                     }}
-                    className={`btn-press shrink-0 whitespace-nowrap rounded-full border px-3.5 py-1.5 text-xs font-bold transition ${
+                    className={`btn-press whitespace-nowrap rounded-full border px-3.5 py-1.5 text-xs font-bold transition ${
                       selectedMood === m
                         ? 'border-[#242035] bg-[#242035] text-white'
                         : 'border-[#e7e4ed] bg-white text-[#242035] hover:bg-[#f0edff]'
