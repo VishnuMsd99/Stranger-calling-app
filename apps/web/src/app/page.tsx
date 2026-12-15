@@ -196,6 +196,8 @@ export default function HomePage() {
 
   // Call, incoming & receipt state
   const [activeCall, setActiveCall] = useState<ActiveCallSession | null>(null);
+  const activeCallRef = useRef<ActiveCallSession | null>(null);
+  activeCallRef.current = activeCall;
   const [callReceipt, setCallReceipt] = useState<CallEndSummary | null>(null);
   const [incomingCall, setIncomingCall] = useState<ActiveCallSession | null>(null);
   const incomingCallRef = useRef<ActiveCallSession | null>(null);
@@ -275,6 +277,7 @@ export default function HomePage() {
     s.on('disconnect', () => setSocketConnected(false));
 
     s.on('call:incoming', (payload: Omit<ActiveCallSession, 'isInitiator'>) => {
+      if (activeCallRef.current) return;
       setCallReceipt(null);
       setIncomingCall({ ...payload, isInitiator: false });
     });
@@ -317,9 +320,11 @@ export default function HomePage() {
   // Poll incoming/cancelled calls so ringtone stops promptly if caller hangs up
   useEffect(() => {
     if (!token || activeCall) return;
+    let cancelled = false;
     const poller = setInterval(async () => {
       try {
         const res = await apiFetch<{ call: ActiveCallSession | null }>('/api/calls/incoming', {}, token);
+        if (cancelled || activeCallRef.current) return;
         if (res.call && !res.call.isInitiator) {
           setSearchingRoulette(false);
           setQueueWaitSec(0);
@@ -331,7 +336,10 @@ export default function HomePage() {
         // Ignore transient poll error
       }
     }, 3500);
-    return () => clearInterval(poller);
+    return () => {
+      cancelled = true;
+      clearInterval(poller);
+    };
   }, [token, activeCall]);
 
   // Live refresh & rotation of online hosts on the Host Live home page
@@ -351,45 +359,64 @@ export default function HomePage() {
     };
   }, [token, tab, activeCall]);
 
-  // Incoming Call Ringtone (Web Audio chime + vibration) & Browser Notification
+  // Incoming Call Ringtone (Louder melodic phone chime + vibration) & Browser Notification
   useEffect(() => {
-    if (!incomingCall) return;
+    if (!incomingCall || activeCall) return;
 
     let closed = false;
     let ctx: AudioContext | null = null;
+    let masterGain: GainNode | null = null;
+    let activeOscs: OscillatorNode[] = [];
     let ringNotification: Notification | null = null;
 
     function playChime() {
       if (closed || typeof window === 'undefined') return;
       try {
-        const AudioCtx = window.AudioContext || (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+        const AudioCtx =
+          window.AudioContext || (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
         if (!AudioCtx) return;
-        if (!ctx) ctx = new AudioCtx();
+        if (!ctx) {
+          ctx = new AudioCtx();
+          masterGain = ctx.createGain();
+          masterGain.gain.setValueAtTime(0.65, ctx.currentTime);
+          masterGain.connect(ctx.destination);
+        }
         if (ctx.state === 'suspended') {
           ctx.resume().catch(() => undefined);
         }
+        if (!masterGain) return;
         const now = ctx.currentTime;
-        const notes = [523.25, 659.25, 783.99];
-        notes.forEach((freq, i) => {
-          if (!ctx) return;
+        // Crisp two-pulse uplifting bell-phone ringtone (E5 -> A5 -> B5 -> E6)
+        const pattern = [
+          { freq: 659.25, offset: 0 },
+          { freq: 880.0, offset: 0.11 },
+          { freq: 987.77, offset: 0.22 },
+          { freq: 1318.51, offset: 0.33 },
+          { freq: 880.0, offset: 0.56 },
+          { freq: 1318.51, offset: 0.67 },
+        ];
+
+        pattern.forEach(({ freq, offset }) => {
+          if (!ctx || !masterGain) return;
           const osc = ctx.createOscillator();
           const gain = ctx.createGain();
-          osc.type = 'sine';
-          osc.frequency.setValueAtTime(freq, now + i * 0.14);
-          gain.gain.setValueAtTime(0.001, now + i * 0.14);
-          gain.gain.exponentialRampToValueAtTime(0.16, now + i * 0.14 + 0.03);
-          gain.gain.exponentialRampToValueAtTime(0.001, now + i * 0.14 + 0.28);
+          osc.type = 'triangle';
+          osc.frequency.setValueAtTime(freq, now + offset);
+          gain.gain.setValueAtTime(0.001, now + offset);
+          gain.gain.exponentialRampToValueAtTime(0.75, now + offset + 0.02);
+          gain.gain.exponentialRampToValueAtTime(0.001, now + offset + 0.22);
           osc.connect(gain);
-          gain.connect(ctx.destination);
-          osc.start(now + i * 0.14);
-          osc.stop(now + i * 0.14 + 0.3);
+          gain.connect(masterGain);
+          osc.start(now + offset);
+          osc.stop(now + offset + 0.24);
+          activeOscs.push(osc);
         });
       } catch {
         // Browser may block audio until first user gesture
       }
       if (typeof navigator !== 'undefined' && 'vibrate' in navigator) {
         try {
-          navigator.vibrate([220, 120, 220]);
+          navigator.vibrate([260, 120, 260, 120, 260]);
         } catch {
           // Ignore unsupported vibration
         }
@@ -397,7 +424,7 @@ export default function HomePage() {
     }
 
     playChime();
-    const ringInterval = setInterval(playChime, 2200);
+    const ringInterval = setInterval(playChime, 2000);
 
     if (typeof window !== 'undefined' && 'Notification' in window && Notification.permission === 'granted') {
       try {
@@ -418,6 +445,22 @@ export default function HomePage() {
     return () => {
       closed = true;
       clearInterval(ringInterval);
+      if (masterGain && ctx) {
+        try {
+          masterGain.gain.setValueAtTime(0, ctx.currentTime);
+        } catch {
+          // Ignore
+        }
+      }
+      for (const osc of activeOscs) {
+        try {
+          osc.stop();
+          osc.disconnect();
+        } catch {
+          // Ignore already stopped
+        }
+      }
+      activeOscs = [];
       if (typeof navigator !== 'undefined' && 'vibrate' in navigator) {
         try {
           navigator.vibrate(0);
@@ -428,7 +471,7 @@ export default function HomePage() {
       ctx?.close().catch(() => undefined);
       ringNotification?.close();
     };
-  }, [incomingCall, appName]);
+  }, [incomingCall, activeCall, appName]);
 
   useEffect(() => {
     if (!searchingRoulette) {
@@ -1201,16 +1244,17 @@ export default function HomePage() {
                 Decline
               </button>
               <button
-                onClick={async () => {
+                onClick={() => {
+                  const acceptedCall = incomingCall;
+                  setIncomingCall(null);
+                  setActiveCall({ ...acceptedCall, callStatus: 'ACTIVE', durationSeconds: 0 });
                   socketRef.current?.emit('call:accept', {
-                    callId: incomingCall.callId,
-                    callerId: incomingCall.peer.id,
+                    callId: acceptedCall.callId,
+                    callerId: acceptedCall.peer.id,
                   });
-                  await apiFetch(`/api/calls/${incomingCall.callId}/accept`, { method: 'POST' }, token).catch(
+                  apiFetch(`/api/calls/${acceptedCall.callId}/accept`, { method: 'POST' }, token).catch(
                     () => undefined
                   );
-                  setActiveCall({ ...incomingCall, callStatus: 'ACTIVE', durationSeconds: 0 });
-                  setIncomingCall(null);
                 }}
                 className="rounded-2xl bg-[#107758] px-5 py-2.5 text-xs font-bold text-white"
               >
