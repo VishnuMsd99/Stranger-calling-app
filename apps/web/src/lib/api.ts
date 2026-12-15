@@ -65,6 +65,9 @@ export interface ActiveCallSession {
   callId: string;
   roomName: string;
   callType: 'AUDIO' | 'VIDEO';
+  topic?: string;
+  matchMode?: string;
+  language?: string;
   peer: PublicProfile;
   media: MediaSessionInfo;
   freeVibeCheckSeconds: number;
@@ -72,6 +75,19 @@ export interface ActiveCallSession {
   callStatus?: 'RINGING' | 'ACTIVE' | 'ENDED' | 'KILLED';
   durationSeconds?: number;
   isInitiator: boolean;
+}
+
+export interface CallEndSummary {
+  callId: string;
+  callType: 'AUDIO' | 'VIDEO';
+  topic: string;
+  language: string;
+  peer: PublicProfile;
+  durationSeconds: number;
+  coinsSpent: number;
+  hostEarnedPaise: number;
+  freeVibeCheckSeconds: number;
+  reason?: string;
 }
 
 export async function apiFetch<T>(path: string, options: RequestInit = {}, token?: string | null): Promise<T> {

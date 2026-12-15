@@ -20,6 +20,11 @@ const ICEBREAKER_CARDS = [
   { id: 'ice-5', text: 'Tea (Chaya) or Filter Coffee? Describe your ideal rainy evening snack.', malayalam: 'ചായയാണോ കാപ്പിയാണോ ഇഷ്ടം? മഴയുള്ള വൈകുന്നേരത്ത് നിങ്ങളുടെ ഇഷ്ട ഭക്ഷണം എന്താണ്?' },
 ];
 
+function containsRestrictedContactInfo(text: string): boolean {
+  const compact = text.normalize('NFKC').replace(/[\s()+-]/g, '');
+  return /[0-9]{5}|@|https?:|www\.|\.(com|in|org|net)\b|whatsapp|telegram|instagram|\bupi\b/i.test(compact);
+}
+
 async function getBlockedUserIds(userId: string): Promise<Set<string>> {
   const rows = await db.query<{ blocker_id: string; blocked_id: string }>(
     'SELECT blocker_id, blocked_id FROM user_blocks WHERE blocker_id = $1 OR blocked_id = $1',
@@ -64,6 +69,133 @@ async function createCallRecord(params: {
 
 callsRouter.get('/icebreakers', (_req, res) => {
   res.json({ cards: ICEBREAKER_CARDS });
+});
+
+// Safety Centre: user's submitted reports & blocked accounts
+callsRouter.get('/safety/overview', requireUser, async (req: AuthenticatedRequest, res) => {
+  const me = req.user!;
+  const reports = await db.query<{
+    id: string;
+    reported_nickname: string;
+    reason: string;
+    status: string;
+    created_at: string;
+  }>(
+    `SELECT r.id, COALESCE(u.nickname, 'Unknown') AS reported_nickname, r.reason, r.status, r.created_at
+     FROM reports r
+     LEFT JOIN users u ON u.id = r.reported_user_id
+     WHERE r.reporter_id = $1
+     ORDER BY r.created_at DESC LIMIT 25`,
+    [me.id]
+  );
+
+  const blocks = await db.query<{
+    blocked_id: string;
+    nickname: string;
+    public_handle: string;
+    avatar_id: string;
+    created_at: string;
+  }>(
+    `SELECT b.blocked_id, u.nickname, u.public_handle, u.avatar_id, b.created_at
+     FROM user_blocks b
+     JOIN users u ON u.id = b.blocked_id
+     WHERE b.blocker_id = $1
+     ORDER BY b.created_at DESC`,
+    [me.id]
+  );
+
+  res.json({ reports, blocks });
+});
+
+callsRouter.post('/safety/block', requireUser, async (req: AuthenticatedRequest, res) => {
+  try {
+    const body = z.object({ targetUserId: z.string().min(1) }).parse(req.body);
+    const me = req.user!;
+    const now = new Date().toISOString();
+    await db.withTransaction(async (tx) => {
+      await tx.execute(
+        `INSERT INTO user_blocks (blocker_id, blocked_id, created_at)
+         VALUES ($1, $2, $3)
+         ON CONFLICT (blocker_id, blocked_id) DO NOTHING`,
+        [me.id, body.targetUserId, now]
+      );
+      await tx.execute(
+        `UPDATE reconnect_invites SET status = 'REMOVED'
+         WHERE (from_user_id = $1 AND to_user_id = $2) OR (from_user_id = $2 AND to_user_id = $1)`,
+        [me.id, body.targetUserId]
+      );
+    });
+    res.json({ blocked: true, targetUserId: body.targetUserId });
+  } catch (err) {
+    res.status(400).json({ error: err instanceof Error ? err.message : 'Block failed' });
+  }
+});
+
+callsRouter.delete('/safety/blocks/:blockedId', requireUser, async (req: AuthenticatedRequest, res) => {
+  const me = req.user!;
+  await db.execute('DELETE FROM user_blocks WHERE blocker_id = $1 AND blocked_id = $2', [
+    me.id,
+    String(req.params.blockedId),
+  ]);
+  res.json({ unblocked: true });
+});
+
+// Mutual 24-hour alias reconnections ("Again" tab)
+callsRouter.get('/reconnects', requireUser, async (req: AuthenticatedRequest, res) => {
+  const me = req.user!;
+  const blocked = await getBlockedUserIds(me.id);
+  const now = new Date().toISOString();
+
+  const rows = await db.query<{
+    id: string;
+    call_id: string;
+    from_user_id: string;
+    to_user_id: string;
+    topic: string;
+    language: string;
+    status: string;
+    expires_at: string;
+    created_at: string;
+  }>(
+    `SELECT * FROM reconnect_invites
+     WHERE (from_user_id = $1 OR to_user_id = $1)
+       AND status != 'REMOVED'
+       AND expires_at > $2
+     ORDER BY created_at DESC LIMIT 30`,
+    [me.id, now]
+  );
+
+  // Only reveal pending requests SENT by me, OR mutual connections agreed by BOTH sides!
+  // Never expose unreciprocated incoming requests as a rejection pressure signal.
+  const invites = [];
+  for (const r of rows) {
+    if (r.status === 'PENDING' && r.from_user_id !== me.id) continue;
+    const peerId = r.from_user_id === me.id ? r.to_user_id : r.from_user_id;
+    if (blocked.has(peerId)) continue;
+    const peer = await db.queryOne<UserRow>('SELECT * FROM users WHERE id = $1 AND deleted_at IS NULL', [peerId]);
+    if (!peer) continue;
+    invites.push({
+      id: r.id,
+      callId: r.call_id,
+      topic: r.topic,
+      language: r.language,
+      status: r.status,
+      expiresAt: r.expires_at,
+      peer: toPublicProfile(peer),
+    });
+  }
+
+  res.json({ invites });
+});
+
+callsRouter.delete('/reconnects/:inviteId', requireUser, async (req: AuthenticatedRequest, res) => {
+  const me = req.user!;
+  await db.execute(
+    `UPDATE reconnect_invites SET status = 'REMOVED'
+     WHERE id = $1 AND (from_user_id = $2 OR to_user_id = $2)`,
+    [String(req.params.inviteId), me.id]
+  );
+  res.json({ removed: true });
 });
 
 // Fallback polling endpoint for incoming/matched calls (ensures delivery even behind strict CDN proxies)
@@ -424,10 +556,14 @@ callsRouter.post('/:callId/reveal', requireUser, async (req: AuthenticatedReques
   }
 });
 
-// In-Call Chat Messages
+// In-Call Chat Messages (filters contact & payment handles to keep anonymity intact)
 callsRouter.post('/:callId/chat', requireUser, async (req: AuthenticatedRequest, res) => {
   try {
-    const body = z.object({ content: z.string().min(1).max(400) }).parse(req.body);
+    const body = z.object({ content: z.string().min(1).max(240) }).parse(req.body);
+    if (containsRestrictedContactInfo(body.content)) {
+      res.status(400).json({ error: 'Message held: please keep phone numbers, social handles, and payment details private.' });
+      return;
+    }
     const call = await db.queryOne<CallRow>('SELECT * FROM calls WHERE id = $1', [String(req.params.callId)]);
     if (!call) {
       res.status(404).json({ error: 'Call not found' });
@@ -527,6 +663,69 @@ callsRouter.post('/:callId/end', requireUser, async (req: AuthenticatedRequest, 
   res.json({ ended: true, callId: String(req.params.callId) });
 });
 
+// Mutual 24h reconnect invitation ("Ask to meet again")
+callsRouter.post('/:callId/reconnect', requireUser, async (req: AuthenticatedRequest, res) => {
+  try {
+    const call = await db.queryOne<CallRow>('SELECT * FROM calls WHERE id = $1', [String(req.params.callId)]);
+    if (!call) {
+      res.status(404).json({ error: 'Call not found' });
+      return;
+    }
+    const me = req.user!;
+    if (call.caller_id !== me.id && call.callee_id !== me.id) {
+      res.status(403).json({ error: 'Not authorized' });
+      return;
+    }
+    const otherId = call.caller_id === me.id ? call.callee_id : call.caller_id;
+    const blocked = await getBlockedUserIds(me.id);
+    if (blocked.has(otherId)) {
+      res.status(403).json({ error: 'Cannot reconnect with a blocked account' });
+      return;
+    }
+
+    const topic = typeof req.body?.topic === 'string' && req.body.topic.trim() ? req.body.topic.trim().slice(0, 40) : 'Chill Talk';
+    const now = new Date();
+    const nowIso = now.toISOString();
+    const expiresAt = new Date(now.getTime() + 24 * 60 * 60 * 1000).toISOString();
+
+    const reciprocal = await db.queryOne<{ id: string; status: string }>(
+      `SELECT id, status FROM reconnect_invites
+       WHERE call_id = $1 AND from_user_id = $2 AND to_user_id = $3 AND status != 'REMOVED' AND expires_at > $4`,
+      [call.id, otherId, me.id, nowIso]
+    );
+
+    if (reciprocal) {
+      await db.execute("UPDATE reconnect_invites SET status = 'MUTUAL', expires_at = $1 WHERE id = $2", [
+        expiresAt,
+        reciprocal.id,
+      ]);
+      emitToUser(otherId, 'reconnect:updated', { callId: call.id, status: 'MUTUAL' });
+      res.json({ id: reciprocal.id, status: 'MUTUAL', expiresAt });
+      return;
+    }
+
+    const existing = await db.queryOne<{ id: string; status: string }>(
+      `SELECT id, status FROM reconnect_invites
+       WHERE call_id = $1 AND from_user_id = $2 AND to_user_id = $3 AND status != 'REMOVED'`,
+      [call.id, me.id, otherId]
+    );
+    if (existing) {
+      res.json({ id: existing.id, status: existing.status, expiresAt });
+      return;
+    }
+
+    const id = crypto.randomUUID();
+    await db.execute(
+      `INSERT INTO reconnect_invites (id, call_id, from_user_id, to_user_id, topic, language, status, expires_at, created_at)
+       VALUES ($1, $2, $3, $4, $5, $6, 'PENDING', $7, $8)`,
+      [id, call.id, me.id, otherId, topic, call.language, expiresAt, nowIso]
+    );
+    res.json({ id, status: 'PENDING', expiresAt });
+  } catch (err) {
+    res.status(400).json({ error: err instanceof Error ? err.message : 'Reconnect failed' });
+  }
+});
+
 // Mandatory Play Store UGC In-App Report & Block (Kills active call immediately if requested!)
 callsRouter.post('/safety/report', requireUser, async (req: AuthenticatedRequest, res) => {
   try {
@@ -557,6 +756,11 @@ callsRouter.post('/safety/report', requireUser, async (req: AuthenticatedRequest
            VALUES ($1, $2, $3)
            ON CONFLICT (blocker_id, blocked_id) DO NOTHING`,
           [me.id, body.reportedUserId, now]
+        );
+        await tx.execute(
+          `UPDATE reconnect_invites SET status = 'REMOVED'
+           WHERE (from_user_id = $1 AND to_user_id = $2) OR (from_user_id = $2 AND to_user_id = $1)`,
+          [me.id, body.reportedUserId]
         );
       }
 

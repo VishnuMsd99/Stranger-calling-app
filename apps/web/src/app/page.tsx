@@ -4,28 +4,47 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import {
   BadgeCheck,
+  BarChart3,
+  Bell,
   Check,
+  ChevronRight,
   Coins,
   EyeOff,
   Globe,
-  Headphones,
+  Languages,
   Lock,
   LogOut,
+  Mic,
   Phone,
   PhoneCall,
   PhoneIncoming,
-  Radio,
+  RefreshCw,
+  RotateCcw,
   Shield,
+  ShieldAlert,
+  Shuffle,
   Sparkles,
+  Star,
   Trash2,
   User,
   Video,
   Wallet,
+  X,
 } from 'lucide-react';
 import { io, Socket } from 'socket.io-client';
 import ActiveCallStage from '@/components/ActiveCallStage';
-import { AvatarArt, VoiceWave } from '@/components/AvatarArt';
-import { ActiveCallSession, apiFetch, getApiUrl, PublicProfile, SelfProfile } from '@/lib/api';
+import { AvatarArt, BuddyPairIllustration, VoiceWave, WaveMarkLogo } from '@/components/AvatarArt';
+import { HostEarningsCalculator } from '@/components/EarningsCalculator';
+import { PostCallReceipt } from '@/components/PostCallReceipt';
+import {
+  ActiveCallSession,
+  apiFetch,
+  CallEndSummary,
+  getApiUrl,
+  PublicProfile,
+  SelfProfile,
+} from '@/lib/api';
+import { GENERATED_ALIASES, getTopicDeck } from '@/lib/prompts';
 
 interface LanguageMeta {
   code: string;
@@ -66,7 +85,34 @@ interface WalletSummary {
   }>;
 }
 
-type TabKey = 'discover' | 'wallet' | 'profile';
+interface ReconnectInvite {
+  id: string;
+  callId: string;
+  topic: string;
+  language: string;
+  status: 'PENDING' | 'MUTUAL';
+  expiresAt: string;
+  peer: PublicProfile;
+}
+
+interface SafetyOverview {
+  reports: Array<{
+    id: string;
+    reported_nickname: string;
+    reason: string;
+    status: string;
+    created_at: string;
+  }>;
+  blocks: Array<{
+    blocked_id: string;
+    nickname: string;
+    public_handle: string;
+    avatar_id: string;
+    created_at: string;
+  }>;
+}
+
+type TabKey = 'meet' | 'again' | 'hosts' | 'wallet' | 'me';
 
 declare global {
   interface Window {
@@ -81,38 +127,56 @@ export default function HomePage() {
   const [appName, setAppName] = useState(DEFAULT_APP_NAME);
   const [token, setToken] = useState<string | null>(null);
   const [me, setMe] = useState<SelfProfile | null>(null);
-  const [tab, setTab] = useState<TabKey>('discover');
+  const [tab, setTab] = useState<TabKey>('meet');
   const [toast, setToast] = useState<string | null>(null);
 
-  // Auth / Onboarding state
+  // Onboarding / Auth state (both safety checkboxes default to UNCHECKED per review spec)
   const [phone, setPhone] = useState('');
   const [otpSent, setOtpSent] = useState(false);
   const [otpCode, setOtpCode] = useState('');
   const [devOtpHint, setDevOtpHint] = useState<string | null>(null);
   const [nickname, setNickname] = useState('');
   const [gender, setGender] = useState<'MALE' | 'FEMALE'>('MALE');
-  const [acceptTerms, setAcceptTerms] = useState(true);
-  const [confirm18Plus, setConfirm18Plus] = useState(true);
+  const [acceptTerms, setAcceptTerms] = useState(false);
+  const [confirm18Plus, setConfirm18Plus] = useState(false);
 
-  // Discovery state
-  const [languages, setLanguages] = useState<LanguageMeta[]>([]);
-  const [moods, setMoods] = useState<string[]>([]);
+  // Discovery / Meet state
+  const [languages, setLanguages] = useState<LanguageMeta[]>([
+    { code: 'ml', label: 'Malayalam', native: 'മലയാളം' },
+    { code: 'en', label: 'English', native: 'English' },
+    { code: 'hi', label: 'Hindi', native: 'हिन्दी' },
+    { code: 'ta', label: 'Tamil', native: 'தமிழ்' },
+  ]);
+  const [moods, setMoods] = useState<string[]>(['Chill Talk', 'Films', 'Football', 'Music', 'English practice']);
   const [rates, setRates] = useState({
-    audioCoinsPerMin: 10,
-    videoCoinsPerMin: 40,
+    audioCoinsPerMin: 120,
+    videoCoinsPerMin: 120,
     genderFilterCoins: 5,
     freeVibeCheckSeconds: 15,
   });
   const [selectedLang, setSelectedLang] = useState('ml');
   const [hostFilterLang, setHostFilterLang] = useState('');
   const [selectedMood, setSelectedMood] = useState('Chill Talk');
+  const [promptIdx, setPromptIdx] = useState(0);
+  const [promptModalOpen, setPromptModalOpen] = useState(false);
+  const [twoTakePreviewOpen, setTwoTakePreviewOpen] = useState(false);
+  const [twoTakeChoice, setTwoTakeChoice] = useState<number | null>(null);
+  const [langModalOpen, setLangModalOpen] = useState(false);
+  const [rulesModalOpen, setRulesModalOpen] = useState(false);
+  const [teaBreakReminder, setTeaBreakReminder] = useState(false);
+
   const [rouletteCallType, setRouletteCallType] = useState<'AUDIO' | 'VIDEO'>('AUDIO');
   const [preferredGender, setPreferredGender] = useState<'ANY' | 'FEMALE'>('FEMALE');
   const [searchingRoulette, setSearchingRoulette] = useState(false);
+  const [queueWaitSec, setQueueWaitSec] = useState(0);
   const [hosts, setHosts] = useState<PublicProfile[]>([]);
   const [playingHostId, setPlayingHostId] = useState<string | null>(null);
 
-  // Wallet & KYC state
+  // Reconnects & Safety Centre state
+  const [reconnects, setReconnects] = useState<ReconnectInvite[]>([]);
+  const [safetyOverview, setSafetyOverview] = useState<SafetyOverview>({ reports: [], blocks: [] });
+
+  // Wallet / Studio / KYC state
   const [packs, setPacks] = useState<CoinPack[]>([]);
   const [walletSummary, setWalletSummary] = useState<WalletSummary | null>(null);
   const [kycSelfieUrl, setKycSelfieUrl] = useState('https://example.invalid/selfie-liveness.jpg');
@@ -120,6 +184,7 @@ export default function HomePage() {
   const [kycUpiId, setKycUpiId] = useState('');
   const [kycPan, setKycPan] = useState('');
   const [withdrawRupees, setWithdrawRupees] = useState('500');
+  const [payoutModalOpen, setPayoutModalOpen] = useState(false);
 
   // Profile editor state
   const [editNickname, setEditNickname] = useState('');
@@ -127,8 +192,9 @@ export default function HomePage() {
   const [editAvatar, setEditAvatar] = useState('avatar-1');
   const [savingProfile, setSavingProfile] = useState(false);
 
-  // Active call & incoming call state
+  // Call, incoming & receipt state
   const [activeCall, setActiveCall] = useState<ActiveCallSession | null>(null);
+  const [callReceipt, setCallReceipt] = useState<CallEndSummary | null>(null);
   const [incomingCall, setIncomingCall] = useState<ActiveCallSession | null>(null);
   const [socketConnected, setSocketConnected] = useState(false);
   const socketRef = useRef<Socket | null>(null);
@@ -136,18 +202,18 @@ export default function HomePage() {
 
   const notify = useCallback((msg: string) => {
     setToast(msg);
-    setTimeout(() => setToast((cur) => (cur === msg ? null : cur)), 4000);
+    setTimeout(() => setToast((cur) => (cur === msg ? null : cur)), 3800);
   }, []);
 
   const refreshProfileAndData = useCallback(async (authToken: string) => {
-    const [meRes, metaRes, hostsRes, packsRes, walletRes] = await Promise.all([
+    const [meRes, metaRes, hostsRes, packsRes, walletRes, reconnectRes, safetyRes] = await Promise.all([
       apiFetch<{ user: SelfProfile }>('/api/auth/me', {}, authToken),
-      apiFetch<{ appName?: string; languages: LanguageMeta[]; moods: string[]; rates: typeof rates }>(
-        '/api/discovery/meta'
-      ),
+      apiFetch<{ appName?: string; languages: LanguageMeta[]; moods: string[]; rates: typeof rates }>('/api/discovery/meta'),
       apiFetch<{ hosts: PublicProfile[] }>('/api/discovery/hosts', {}, authToken),
       apiFetch<{ packs: CoinPack[] }>('/api/wallet/packs'),
       apiFetch<WalletSummary>('/api/wallet/summary', {}, authToken),
+      apiFetch<{ invites: ReconnectInvite[] }>('/api/calls/reconnects', {}, authToken).catch(() => ({ invites: [] })),
+      apiFetch<SafetyOverview>('/api/calls/safety/overview', {}, authToken).catch(() => ({ reports: [], blocks: [] })),
     ]);
     setMe(meRes.user);
     setEditNickname(meRes.user.nickname);
@@ -160,6 +226,8 @@ export default function HomePage() {
     setHosts(hostsRes.hosts);
     setPacks(packsRes.packs);
     setWalletSummary(walletRes);
+    setReconnects(reconnectRes.invites);
+    setSafetyOverview(safetyRes);
   }, []);
 
   useEffect(() => {
@@ -171,9 +239,7 @@ export default function HomePage() {
         setToken(null);
       });
     } else {
-      apiFetch<{ appName?: string; languages: LanguageMeta[]; moods: string[]; rates: typeof rates }>(
-        '/api/discovery/meta'
-      )
+      apiFetch<{ appName?: string; languages: LanguageMeta[]; moods: string[]; rates: typeof rates }>('/api/discovery/meta')
         .then((m) => {
           if (m.appName) setAppName(m.appName);
           setLanguages(m.languages);
@@ -204,11 +270,14 @@ export default function HomePage() {
     s.on('disconnect', () => setSocketConnected(false));
 
     s.on('call:incoming', (payload: Omit<ActiveCallSession, 'isInitiator'>) => {
+      setCallReceipt(null);
       setIncomingCall({ ...payload, isInitiator: false });
     });
 
     s.on('roulette:matched', (payload: ActiveCallSession) => {
       setSearchingRoulette(false);
+      setQueueWaitSec(0);
+      setCallReceipt(null);
       setActiveCall({
         ...payload,
         callStatus: payload.callStatus ?? 'ACTIVE',
@@ -216,11 +285,15 @@ export default function HomePage() {
       });
     });
 
+    s.on('reconnect:updated', () => {
+      refreshProfileAndData(token).catch(() => undefined);
+    });
+
     return () => {
       setSocketConnected(false);
       s.disconnect();
     };
-  }, [token]);
+  }, [token, refreshProfileAndData]);
 
   useEffect(() => {
     if (!token || activeCall || incomingCall) return;
@@ -229,17 +302,36 @@ export default function HomePage() {
         const res = await apiFetch<{ call: ActiveCallSession | null }>('/api/calls/incoming', {}, token);
         if (res.call && !res.call.isInitiator) {
           setSearchingRoulette(false);
+          setQueueWaitSec(0);
           setIncomingCall(res.call);
         }
       } catch {
-        // ignore transient poll error
+        // Ignore transient poll error
       }
     }, 4000);
     return () => clearInterval(poller);
   }, [token, activeCall, incomingCall]);
 
+  useEffect(() => {
+    if (!searchingRoulette) {
+      setQueueWaitSec(0);
+      return;
+    }
+    const timer = setInterval(() => setQueueWaitSec((s) => s + 1), 1000);
+    return () => clearInterval(timer);
+  }, [searchingRoulette]);
+
+  function pickRandomAlias() {
+    const idx = GENERATED_ALIASES.indexOf(nickname);
+    setNickname(GENERATED_ALIASES[(idx + 1) % GENERATED_ALIASES.length]);
+  }
+
   async function handleSendOtp(e: React.FormEvent) {
     e.preventDefault();
+    if (!confirm18Plus || !acceptTerms) {
+      notify('Confirm you are 18+ and accept the community rules first.');
+      return;
+    }
     try {
       const res = await apiFetch<{ phone: string; devOtp?: string }>('/api/auth/otp/send', {
         method: 'POST',
@@ -248,7 +340,7 @@ export default function HomePage() {
       setOtpSent(true);
       setDevOtpHint(res.devOtp ?? null);
       if (res.devOtp) setOtpCode(res.devOtp);
-      notify(res.devOtp ? `Dev OTP: ${res.devOtp}` : 'OTP sent to your mobile');
+      notify(res.devOtp ? `Test OTP: ${res.devOtp}` : 'OTP sent to your mobile number');
     } catch (err) {
       notify(err instanceof Error ? err.message : 'Failed to send OTP');
     }
@@ -287,7 +379,7 @@ export default function HomePage() {
       setToken(res.token);
       await refreshProfileAndData(res.token);
     } catch (err) {
-      notify(err instanceof Error ? err.message : 'Demo login failed');
+      notify(err instanceof Error ? err.message : 'Beta login disabled or failed');
     }
   }
 
@@ -296,10 +388,11 @@ export default function HomePage() {
     setToken(null);
     setMe(null);
     setActiveCall(null);
+    setCallReceipt(null);
     setOtpSent(false);
   }
 
-  async function startDirectCall(hostId: string, callType: 'AUDIO' | 'VIDEO') {
+  async function startDirectCall(hostId: string, callType: 'AUDIO' | 'VIDEO', topicLabel?: string) {
     if (!token) return;
     try {
       const res = await apiFetch<Omit<ActiveCallSession, 'isInitiator'>>(
@@ -310,7 +403,8 @@ export default function HomePage() {
         },
         token
       );
-      setActiveCall({ ...res, isInitiator: true });
+      setCallReceipt(null);
+      setActiveCall({ ...res, topic: topicLabel || selectedMood, language: selectedLang, isInitiator: true });
     } catch (err) {
       notify(err instanceof Error ? err.message : 'Unable to connect call');
     }
@@ -325,9 +419,7 @@ export default function HomePage() {
     }
     try {
       setSearchingRoulette(true);
-      const res = await apiFetch<
-        { matched: false; queueSize: number } | ({ matched: true } & ActiveCallSession)
-      >(
+      const res = await apiFetch<{ matched: false; queueSize: number } | ({ matched: true } & ActiveCallSession)>(
         '/api/calls/roulette/join',
         {
           method: 'POST',
@@ -342,10 +434,13 @@ export default function HomePage() {
       );
       if (res.matched) {
         setSearchingRoulette(false);
+        setCallReceipt(null);
         setActiveCall({
           callId: res.callId,
           roomName: res.roomName,
           callType: res.callType,
+          topic: selectedMood,
+          language: selectedLang,
           peer: res.peer,
           media: res.media,
           freeVibeCheckSeconds: res.freeVibeCheckSeconds,
@@ -357,7 +452,19 @@ export default function HomePage() {
       }
     } catch (err) {
       setSearchingRoulette(false);
-      notify(err instanceof Error ? err.message : 'Could not join roulette');
+      notify(err instanceof Error ? err.message : 'Could not join queue');
+    }
+  }
+
+  async function toggleHostPresence() {
+    if (!token || !me) return;
+    const nextOnline = !me.isOnline;
+    try {
+      await apiFetch('/api/discovery/presence', { method: 'POST', body: JSON.stringify({ isOnline: nextOnline }) }, token);
+      setMe({ ...me, isOnline: nextOnline });
+      notify(nextOnline ? 'You are online for paid audio & video calls' : 'Studio set to offline');
+    } catch (err) {
+      notify(err instanceof Error ? err.message : 'Could not update presence');
     }
   }
 
@@ -456,6 +563,7 @@ export default function HomePage() {
         { method: 'POST', body: JSON.stringify({ amountPaise }) },
         token
       );
+      setPayoutModalOpen(false);
       notify(`Payout requested: ₹${(res.netPaise / 100).toFixed(0)} net (${res.tdsRatePercent}% TDS)`);
       await refreshProfileAndData(token);
     } catch (err) {
@@ -472,11 +580,7 @@ export default function HomePage() {
         '/api/auth/me',
         {
           method: 'PATCH',
-          body: JSON.stringify({
-            nickname: editNickname,
-            bio: editBio,
-            avatarId: editAvatar,
-          }),
+          body: JSON.stringify({ nickname: editNickname, bio: editBio, avatarId: editAvatar }),
         },
         token
       );
@@ -487,6 +591,20 @@ export default function HomePage() {
     } finally {
       setSavingProfile(false);
     }
+  }
+
+  async function handleUnblock(blockedId: string) {
+    if (!token) return;
+    await apiFetch(`/api/calls/safety/blocks/${blockedId}`, { method: 'DELETE' }, token).catch(() => undefined);
+    notify('Account unblocked');
+    await refreshProfileAndData(token);
+  }
+
+  async function handleRemoveReconnect(inviteId: string) {
+    if (!token) return;
+    await apiFetch(`/api/calls/reconnects/${inviteId}`, { method: 'DELETE' }, token).catch(() => undefined);
+    notify('Connection removed');
+    await refreshProfileAndData(token);
   }
 
   function playDemoVoiceIntro(hostId: string, hostName: string) {
@@ -500,26 +618,32 @@ export default function HomePage() {
     setPlayingHostId(hostId);
     if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
       const utter = new SpeechSynthesisUtterance(
-        `Hi, I am ${hostName} on ${appName}. Let us have a relaxed, friendly conversation.`
+        `Hi, I am ${hostName} on ${appName}. Choose a topic and let us talk cleanly without sharing numbers.`
       );
       utter.rate = 0.96;
       utter.onend = () => setPlayingHostId(null);
       window.speechSynthesis.cancel();
       window.speechSynthesis.speak(utter);
     } else {
-      setTimeout(() => setPlayingHostId(null), 4000);
+      setTimeout(() => setPlayingHostId(null), 3500);
     }
   }
 
   async function handleDeleteOwnAccount() {
-    if (!token || !confirm(`Permanently delete your ${appName} account and profile?`)) return;
+    if (!token || !confirm(`Permanently delete your ${appName} account and alias?`)) return;
     await apiFetch('/api/auth/account', { method: 'DELETE' }, token);
     logout();
     notify('Your account has been deleted');
   }
 
+  const deck = getTopicDeck(selectedMood);
+  const currentPrompt = deck.prompts[promptIdx % deck.prompts.length];
+  const currentLang = languages.find((l) => l.code === selectedLang) || languages[0];
+  const currentRate = rouletteCallType === 'VIDEO' ? rates.videoCoinsPerMin : rates.audioCoinsPerMin;
+  const coinsPerSec = Math.max(1, Math.round(currentRate / 60));
   const visibleHosts = hostFilterLang ? hosts.filter((h) => h.languages.includes(hostFilterLang)) : hosts;
 
+  // ACTIVE CALL BOOTH
   if (activeCall && me && token) {
     return (
       <ActiveCallStage
@@ -528,144 +652,183 @@ export default function HomePage() {
         token={token}
         socket={socketState}
         onBalanceChange={(coins) => setMe((prev) => (prev ? { ...prev, coinBalance: coins } : prev))}
-        onCallEnded={(reason) => {
+        onCallEnded={(reason, summary) => {
           setActiveCall(null);
           if (reason === 'INSUFFICIENT_COINS') notify('Call ended because coin balance reached 0');
           else if (reason === 'ADMIN_KILL_SWITCH') notify('Call ended by safety moderation');
           else if (reason === 'SAFETY_REPORT') notify('User reported and blocked');
           else if (reason === 'PEER_ENDED' || reason === 'PEER_DISCONNECTED') notify('Call ended by peer');
           else if (reason === 'REJECTED') notify('Call was declined');
+
+          if (summary && reason !== 'BLOCKED' && reason !== 'SAFETY_REPORT' && reason !== 'REJECTED') {
+            setCallReceipt(summary);
+          }
           if (token) refreshProfileAndData(token).catch(() => undefined);
         }}
       />
     );
   }
 
-  // LOGGED OUT: Split-Stage Landing + OTP Gate
+  // POST-CALL RECEIPT & MUTUAL RECONNECT SCREEN
+  if (callReceipt && me && token) {
+    return (
+      <div className="min-h-screen">
+        <PostCallReceipt
+          summary={callReceipt}
+          userGender={me.gender}
+          token={token}
+          onClose={() => {
+            setCallReceipt(null);
+            refreshProfileAndData(token).catch(() => undefined);
+          }}
+          onReconnected={() => refreshProfileAndData(token).catch(() => undefined)}
+          onBlockedOrReported={(msg) => {
+            notify(msg);
+            setCallReceipt(null);
+            refreshProfileAndData(token).catch(() => undefined);
+          }}
+        />
+      </div>
+    );
+  }
+
+  // LOGGED-OUT ENTRY & OTP GATE
   if (!token || !me) {
     return (
       <div className="min-h-screen">
         <header className="mx-auto flex max-w-6xl items-center justify-between px-4 py-4 sm:px-6 sm:py-5">
-          <div className="flex items-center gap-2.5">
-            <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-[#ff5e3a] text-sm font-bold text-white">
-              {appName.slice(0, 1).toUpperCase()}
-            </div>
-            <span className="text-base font-bold tracking-tight text-white">{appName}</span>
+          <div className="flex items-center gap-2.5 text-lg font-bold tracking-tight text-[#242035]">
+            <WaveMarkLogo size={34} />
+            <span>{appName}</span>
           </div>
-          <nav className="flex items-center gap-3 text-xs font-medium text-[#9d95b3] sm:gap-5">
-            <Link href="/delete-account" className="hidden hover:text-white sm:inline">
+          <nav className="flex items-center gap-2.5 text-xs font-bold">
+            <Link
+              href="/delete-account"
+              className="hidden rounded-full border border-[#e7e4ed] bg-white px-3.5 py-2 text-[#706b80] hover:text-[#242035] sm:inline-block"
+            >
               Account deletion
             </Link>
-            <Link href="/admin" className="rounded-full bg-[#1b1726] px-3.5 py-1.5 text-white ring-1 ring-white/10 hover:bg-[#252035]">
-              Admin desk
+            <Link
+              href="/admin"
+              className="rounded-full border border-[#e7e4ed] bg-white px-3.5 py-2 text-[#242035] hover:bg-[#f0edff] hover:text-[#6845d7]"
+            >
+              Staff desk
             </Link>
           </nav>
         </header>
 
-        <main className="mx-auto grid max-w-6xl grid-cols-1 items-center gap-8 px-4 pb-12 pt-2 sm:gap-12 sm:px-6 sm:pb-16 lg:grid-cols-12 lg:pt-10">
-          {/* Left Stage on desktop, below login card on mobile */}
-          <section className="order-2 space-y-6 lg:order-1 lg:col-span-7 lg:space-y-8">
-            <div className="space-y-3 sm:space-y-4">
-              <span className="inline-flex items-center gap-2 rounded-full bg-[#1b1726] px-3.5 py-1.5 text-xs font-medium text-[#2ee6b8] ring-1 ring-[#2ee6b8]/20">
+        <main className="mx-auto grid max-w-6xl grid-cols-1 items-center gap-8 px-4 pb-12 pt-2 sm:gap-10 sm:px-6 sm:pb-16 lg:grid-cols-12 lg:pt-6">
+          {/* Left Stage on Desktop, below OTP card on mobile */}
+          <section className="order-2 space-y-6 lg:order-1 lg:col-span-7">
+            <div className="space-y-3">
+              <span className="inline-flex items-center gap-2 rounded-full bg-[#f0edff] px-3.5 py-1.5 text-xs font-bold text-[#6845d7]">
                 <Lock className="h-3.5 w-3.5" />
-                18+ Anonymous Voice & Video Rooms
+                18+ Private Voice & Consent Video
               </span>
-              <h1 className="max-w-xl text-2xl font-bold leading-[1.15] tracking-[-0.03em] text-white sm:text-5xl">
-                Real conversations in Malayalam & Indian languages without sharing your number.
+              <h1 className="max-w-xl text-3xl font-bold leading-[1.12] tracking-[-0.035em] text-[#242035] sm:text-5xl">
+                A better first conversation in Malayalam & Indian languages.
               </h1>
-              <p className="max-w-lg text-sm leading-relaxed text-[#9d95b3] sm:text-base">
-                Match by language and mood in seconds. Start with a 15-second free Vibe Check, keep video softly blurred
-                until both sides agree to reveal, and talk inside an encrypted booth.
+              <p className="max-w-lg text-sm leading-relaxed text-[#706b80] sm:text-base">
+                Pick a topic, talk by alias without sharing your mobile number, and keep cameras off until mutual
+                consent. Every call starts with a {rates.freeVibeCheckSeconds}-second free preview before paid coins begin.
               </p>
             </div>
 
-            {/* Interactive Preview Strip */}
-            <div className="max-w-xl rounded-3xl border border-white/10 bg-[#13101b]/90 p-5 backdrop-blur">
-              <div className="flex items-center justify-between border-b border-white/10 pb-4">
-                <div className="flex items-center gap-3">
-                  <AvatarArt avatarId="avatar-lotus" nickname="Nila" size={44} />
-                  <div>
-                    <div className="flex items-center gap-1.5 text-sm font-semibold text-white">
-                      <span>Nila_M</span>
-                      <BadgeCheck className="h-4 w-4 text-[#2ee6b8]" />
-                    </div>
-                    <p className="text-xs text-[#9d95b3]">Malayalam · Late Night Talk · ID KD-2048</p>
-                  </div>
-                </div>
-                <span className="inline-flex items-center gap-2 rounded-full bg-[#2ee6b8]/10 px-3 py-1 text-xs font-medium text-[#2ee6b8]">
-                  <VoiceWave active />
-                  Live booth
+            <div className="hero-banner max-w-xl rounded-[28px] p-6 text-white">
+              <div className="flex items-center justify-between text-xs font-bold text-[#efeaff]">
+                <span className="inline-flex items-center gap-2">
+                  <span className="h-2 w-2 rounded-full bg-[#25bb88]" />
+                  {rates.freeVibeCheckSeconds}s free intro · Paid after
                 </span>
+                <span className="rounded-full bg-white/15 px-3 py-1">Malayalam + 5</span>
               </div>
+              <h2 className="mt-2.5 text-2xl font-bold tracking-tight text-white">Who’s on your wave?</h2>
+              <BuddyPairIllustration className="mx-auto my-2 max-h-36 w-full" />
 
-              <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-3">
-                <div className="rounded-2xl bg-[#1b1726] p-3.5">
-                  <p className="text-xs font-semibold text-white">15s Free Vibe Check</p>
-                  <p className="mt-1 text-xs text-[#9d95b3]">Zero coins deducted during your first 15 seconds.</p>
-                </div>
-                <div className="rounded-2xl bg-[#1b1726] p-3.5">
-                  <p className="flex items-center gap-1.5 text-xs font-semibold text-white">
-                    <EyeOff className="h-3.5 w-3.5 text-[#2ee6b8]" />
-                    Blur-to-Reveal
+              <div className="mt-3 grid grid-cols-1 gap-2.5 sm:grid-cols-3">
+                <div className="rounded-2xl bg-white/12 p-3 backdrop-blur-sm">
+                  <p className="text-xs font-bold text-white">{rates.freeVibeCheckSeconds}s Free Check</p>
+                  <p className="mt-1 text-[11px] leading-snug text-[#efeaff]">
+                    0 coins charged in first {rates.freeVibeCheckSeconds}s; {rates.audioCoinsPerMin}c/min after.
                   </p>
-                  <p className="mt-1 text-xs text-[#9d95b3]">Video clears only when both callers tap reveal.</p>
                 </div>
-                <div className="rounded-2xl bg-[#1b1726] p-3.5">
-                  <p className="text-xs font-semibold text-[#f2b84b]">Verified Hosts Earn</p>
-                  <p className="mt-1 text-xs text-[#9d95b3]">Women join free and earn INR rewards per call.</p>
+                <div className="rounded-2xl bg-white/12 p-3 backdrop-blur-sm">
+                  <p className="flex items-center gap-1 text-xs font-bold text-white">
+                    <EyeOff className="h-3.5 w-3.5" />
+                    Consent Video
+                  </p>
+                  <p className="mt-1 text-[11px] leading-snug text-[#efeaff]">
+                    Zero camera frames transmitted until both people agree.
+                  </p>
+                </div>
+                <div className="rounded-2xl bg-white/12 p-3 backdrop-blur-sm">
+                  <p className="text-xs font-bold text-[#fff4b5]">Hosts Earn Safely</p>
+                  <p className="mt-1 text-[11px] leading-snug text-[#efeaff]">
+                    Women join free & verified hosts earn INR rewards per paid call.
+                  </p>
                 </div>
               </div>
             </div>
           </section>
 
-          {/* Right Stage on desktop, first screen on mobile */}
+          {/* Right Onboarding Card (First on Mobile!) */}
           <section className="order-1 lg:order-2 lg:col-span-5">
-            <div className="rounded-3xl border border-white/10 bg-[#13101b] p-5 shadow-2xl sm:p-7">
-              <h2 className="text-xl font-bold tracking-tight text-white">Join {appName}</h2>
-              <p className="mt-1 text-xs text-[#9d95b3]">
-                Your phone number is strictly private and never shown to strangers.
+            <div className="rounded-[26px] border border-[#e7e4ed] bg-white p-6 shadow-sm sm:p-7">
+              <h2 className="text-2xl font-bold tracking-tight text-[#242035]">Start by alias</h2>
+              <p className="mt-1 text-xs leading-relaxed text-[#706b80]">
+                Your phone number is for account safety and age/OTP checks only — strangers never see it.
               </p>
 
               {!otpSent ? (
-                <form onSubmit={handleSendOtp} className="mt-6 space-y-4">
+                <form onSubmit={handleSendOtp} className="mt-5 space-y-4">
                   <div>
-                    <label className="block text-xs font-medium text-[#9d95b3]">Mobile number</label>
+                    <label className="block text-xs font-bold text-[#242035]">Mobile number</label>
                     <input
                       required
                       value={phone}
                       onChange={(e) => setPhone(e.target.value)}
                       placeholder="+91 98765 43210"
-                      className="mt-1.5 w-full rounded-xl bg-[#0a080f] px-4 py-3 text-sm text-white outline-none ring-1 ring-white/15 focus:ring-[#ff5e3a]"
+                      className="mt-1.5 w-full rounded-2xl border border-[#e7e4ed] bg-[#fbfaf8] px-4 py-3 text-sm text-[#242035] outline-none focus:border-[#6845d7]"
                     />
                   </div>
 
                   <div>
-                    <label className="block text-xs font-medium text-[#9d95b3]">Public nickname</label>
+                    <div className="flex items-center justify-between">
+                      <label className="block text-xs font-bold text-[#242035]">Public alias</label>
+                      <button
+                        type="button"
+                        onClick={pickRandomAlias}
+                        className="inline-flex items-center gap-1 text-xs font-bold text-[#6845d7] hover:underline"
+                      >
+                        <Shuffle className="h-3 w-3" />
+                        Random alias
+                      </button>
+                    </div>
                     <input
                       value={nickname}
                       onChange={(e) => setNickname(e.target.value)}
-                      placeholder="e.g. KochiOwl"
-                      className="mt-1.5 w-full rounded-xl bg-[#0a080f] px-4 py-2.5 text-sm text-white outline-none ring-1 ring-white/15 focus:ring-[#ff5e3a]"
+                      placeholder="e.g. Violet Fox"
+                      className="mt-1.5 w-full rounded-2xl border border-[#e7e4ed] bg-[#fbfaf8] px-4 py-2.5 text-sm text-[#242035] outline-none focus:border-[#6845d7]"
                     />
                   </div>
 
                   <div>
-                    <label className="block text-xs font-medium text-[#9d95b3]">I am joining as</label>
-                    <div className="mt-1.5 grid grid-cols-2 gap-2 rounded-xl bg-[#0a080f] p-1 ring-1 ring-white/10">
+                    <label className="block text-xs font-bold text-[#242035]">I am joining as</label>
+                    <div className="mt-1.5 grid grid-cols-2 gap-1.5 rounded-2xl bg-[#edeaf1] p-1">
                       <button
                         type="button"
                         onClick={() => setGender('MALE')}
-                        className={`rounded-lg py-2 text-xs font-semibold transition ${
-                          gender === 'MALE' ? 'bg-[#ff5e3a] text-white' : 'text-[#9d95b3] hover:text-white'
+                        className={`rounded-xl py-2.5 text-xs font-bold transition ${
+                          gender === 'MALE' ? 'bg-white text-[#6845d7] shadow-sm' : 'text-[#706b80]'
                         }`}
                       >
-                        Male (Caller)
+                        Male (Paid after 15s)
                       </button>
                       <button
                         type="button"
                         onClick={() => setGender('FEMALE')}
-                        className={`rounded-lg py-2 text-xs font-semibold transition ${
-                          gender === 'FEMALE' ? 'bg-[#2ee6b8] text-[#0a080f]' : 'text-[#9d95b3] hover:text-white'
+                        className={`rounded-xl py-2.5 text-xs font-bold transition ${
+                          gender === 'FEMALE' ? 'bg-white text-[#107758] shadow-sm' : 'text-[#706b80]'
                         }`}
                       >
                         Female (Free + Earn)
@@ -673,81 +836,94 @@ export default function HomePage() {
                     </div>
                   </div>
 
-                  <div className="space-y-2 pt-1 text-xs text-[#9d95b3]">
+                  {/* Both consent boxes default UNCHECKED per Site Review compliance */}
+                  <div className="space-y-2.5 pt-1 text-xs text-[#242035]">
                     <label className="flex items-start gap-2.5">
                       <input
                         type="checkbox"
                         checked={confirm18Plus}
                         onChange={(e) => setConfirm18Plus(e.target.checked)}
-                        className="mt-0.5 accent-[#ff5e3a]"
+                        className="mt-0.5 h-4 w-4 accent-[#6845d7]"
                       />
-                      <span>I confirm I am 18 years or older.</span>
+                      <span>I confirm I am at least 18 years old.</span>
                     </label>
                     <label className="flex items-start gap-2.5">
                       <input
                         type="checkbox"
                         checked={acceptTerms}
                         onChange={(e) => setAcceptTerms(e.target.checked)}
-                        className="mt-0.5 accent-[#ff5e3a]"
+                        className="mt-0.5 h-4 w-4 accent-[#6845d7]"
                       />
-                      <span>I agree to the zero-nudity safety guidelines and terms.</span>
+                      <span>
+                        I accept the{' '}
+                        <button
+                          type="button"
+                          onClick={() => setRulesModalOpen(true)}
+                          className="font-bold text-[#6845d7] underline"
+                        >
+                          community rules & privacy guidelines
+                        </button>
+                        .
+                      </span>
                     </label>
                   </div>
 
                   <button
                     type="submit"
-                    className="w-full rounded-xl bg-[#ff5e3a] py-3 text-sm font-semibold text-white transition hover:bg-[#ff704f]"
+                    className="min-h-[48px] w-full rounded-2xl bg-[#6845d7] py-3 text-sm font-bold text-white transition hover:brightness-95"
                   >
                     Continue with OTP
                   </button>
                 </form>
               ) : (
-                <form onSubmit={handleVerifyOtp} className="mt-6 space-y-4">
-                  <p className="text-xs text-[#9d95b3]">
-                    Enter the 6-digit code sent to <span className="font-medium text-white">{phone}</span>
-                    {devOtpHint && <span className="ml-2 text-[#2ee6b8]">(Test OTP: {devOtpHint})</span>}
+                <form onSubmit={handleVerifyOtp} className="mt-5 space-y-4">
+                  <p className="text-xs leading-relaxed text-[#706b80]">
+                    Enter the 6-digit code sent to <strong className="text-[#242035]">{phone}</strong>
+                    {devOtpHint && <span className="ml-1.5 font-bold text-[#107758]">(Test OTP: {devOtpHint})</span>}
                   </p>
                   <input
                     required
                     value={otpCode}
                     onChange={(e) => setOtpCode(e.target.value)}
                     placeholder="123456"
-                    className="w-full rounded-xl bg-[#0a080f] px-4 py-3 text-center text-lg tracking-widest text-white outline-none ring-1 ring-white/15 focus:ring-[#ff5e3a]"
+                    className="w-full rounded-2xl border border-[#e7e4ed] bg-[#fbfaf8] px-4 py-3 text-center text-lg font-bold tracking-widest text-[#242035] outline-none focus:border-[#6845d7]"
                   />
                   <div className="flex gap-2">
                     <button
                       type="button"
                       onClick={() => setOtpSent(false)}
-                      className="rounded-xl bg-[#1b1726] px-4 py-3 text-xs font-semibold text-[#9d95b3] hover:text-white"
+                      className="rounded-2xl bg-[#f0edff] px-4 py-3 text-xs font-bold text-[#5833c6]"
                     >
                       Back
                     </button>
                     <button
                       type="submit"
-                      className="flex-1 rounded-xl bg-[#ff5e3a] py-3 text-sm font-semibold text-white hover:bg-[#ff704f]"
+                      className="flex-1 rounded-2xl bg-[#6845d7] py-3 text-sm font-bold text-white"
                     >
-                      Verify and enter
+                      Verify & enter
                     </button>
                   </div>
                 </form>
               )}
 
-              <div className="mt-6 border-t border-white/10 pt-4">
-                <p className="text-xs font-medium text-[#9d95b3]">Quick beta test accounts</p>
+              <div className="mt-6 border-t border-[#e7e4ed] pt-4">
+                <p className="text-[11px] font-bold uppercase tracking-wider text-[#706b80]">
+                  Beta test shortcuts (staging only)
+                </p>
                 <div className="mt-2.5 grid grid-cols-2 gap-2">
                   <button
                     type="button"
                     onClick={() => quickDemoLogin('user-caller-1')}
-                    className="rounded-xl bg-[#1b1726] px-3 py-2 text-xs font-medium text-white ring-1 ring-white/10 hover:bg-[#252035]"
+                    className="rounded-2xl border border-[#e7e4ed] bg-[#fbfaf8] px-3 py-2.5 text-xs font-bold text-[#242035] hover:bg-[#f0edff] hover:text-[#6845d7]"
                   >
                     Arjun_99 (Caller)
                   </button>
                   <button
                     type="button"
                     onClick={() => quickDemoLogin('user-host-ml-1')}
-                    className="rounded-xl bg-[#1b1726] px-3 py-2 text-xs font-medium text-[#2ee6b8] ring-1 ring-[#2ee6b8]/20 hover:bg-[#252035]"
+                    className="rounded-2xl border border-[#e7e4ed] bg-[#ecf8f1] px-3 py-2.5 text-xs font-bold text-[#107758] hover:brightness-95"
                   >
-                    Nila_M (Listener)
+                    Nila_M (Host)
                   </button>
                 </div>
               </div>
@@ -755,8 +931,10 @@ export default function HomePage() {
           </section>
         </main>
 
+        {rulesModalOpen && <CommunityRulesModal onClose={() => setRulesModalOpen(false)} />}
+
         {toast && (
-          <div className="fixed bottom-6 left-1/2 -translate-x-1/2 rounded-full bg-white px-4 py-2 text-xs font-semibold text-[#0a080f] shadow-xl">
+          <div className="fixed bottom-6 left-1/2 z-50 -translate-x-1/2 rounded-2xl bg-[#242035] px-4 py-2.5 text-xs font-bold text-white shadow-lg">
             {toast}
           </div>
         )}
@@ -764,37 +942,41 @@ export default function HomePage() {
     );
   }
 
-  // LOGGED IN: App Shell
+  // LOGGED-IN 5-TAB APP SHELL
+  const fourthTabLabel = me.gender === 'MALE' ? 'Coins' : 'Studio';
+
   return (
     <div className="min-h-screen pb-24 md:pb-12">
-      {/* Top App Header */}
-      <header className="sticky top-0 z-30 border-b border-white/10 bg-[#0a080f]/85 backdrop-blur-xl">
-        <div className="mx-auto flex max-w-6xl items-center justify-between px-4 py-3 sm:px-6">
-          <div className="flex items-center gap-3">
-            <AvatarArt avatarId={me.avatarId} nickname={me.nickname} size={38} />
-            <div>
-              <div className="flex items-center gap-1.5 text-sm font-semibold text-white">
-                <span>{me.nickname}</span>
-                {me.isVerifiedHost && <BadgeCheck className="h-4 w-4 text-[#2ee6b8]" />}
-              </div>
-              <p className="text-[11px] text-[#9d95b3]">
-                {me.publicHandle} · Trust {me.trustScore}
-              </p>
-            </div>
+      {/* Top Bar */}
+      <header className="sticky top-0 z-30 border-b border-[#e7e4ed] bg-[#fbfaf8]/90 backdrop-blur-lg">
+        <div className="mx-auto flex max-w-5xl items-center justify-between gap-3 px-4 py-3 sm:px-6">
+          <div className="flex items-center gap-2 text-base font-bold tracking-tight text-[#242035]">
+            <WaveMarkLogo size={32} />
+            <span>{appName}</span>
+            <span
+              className={`ml-1 hidden items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-bold sm:inline-flex ${
+                socketConnected ? 'bg-[#ecf8f1] text-[#107758]' : 'bg-amber-50 text-amber-800'
+              }`}
+            >
+              <span className={`h-1.5 w-1.5 rounded-full ${socketConnected ? 'bg-[#25bb88]' : 'bg-amber-500'}`} />
+              {socketConnected ? 'Live' : 'Sync'}
+            </span>
           </div>
 
-          {/* Desktop Navigation Tabs */}
-          <nav className="hidden items-center gap-1 rounded-full bg-[#13101b] p-1 ring-1 ring-white/10 md:flex">
+          {/* Desktop 5-tab pill bar */}
+          <nav className="hidden items-center gap-1 rounded-full border border-[#e7e4ed] bg-white p-1 md:flex">
             {[
-              { key: 'discover', label: 'Discover' },
-              { key: 'wallet', label: me.gender === 'MALE' ? 'Coins' : 'Earnings' },
-              { key: 'profile', label: 'Profile & Safety' },
+              { key: 'meet', label: 'Meet' },
+              { key: 'again', label: 'Again' },
+              { key: 'hosts', label: 'Hosts' },
+              { key: 'wallet', label: fourthTabLabel },
+              { key: 'me', label: 'Me' },
             ].map((item) => (
               <button
                 key={item.key}
                 onClick={() => setTab(item.key as TabKey)}
-                className={`rounded-full px-4 py-1.5 text-xs font-semibold transition ${
-                  tab === item.key ? 'bg-[#ff5e3a] text-white' : 'text-[#9d95b3] hover:text-white'
+                className={`rounded-full px-4 py-1.5 text-xs font-bold transition ${
+                  tab === item.key ? 'bg-[#6845d7] text-white' : 'text-[#706b80] hover:text-[#242035]'
                 }`}
               >
                 {item.label}
@@ -803,56 +985,53 @@ export default function HomePage() {
           </nav>
 
           <div className="flex items-center gap-2">
-            <span
-              className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[11px] font-medium ${
-                socketConnected ? 'bg-[#2ee6b8]/15 text-[#2ee6b8]' : 'bg-amber-500/15 text-amber-300'
-              }`}
-            >
-              <span className={`h-1.5 w-1.5 rounded-full ${socketConnected ? 'bg-[#2ee6b8]' : 'bg-amber-400'}`} />
-              {socketConnected ? 'Live' : 'Sync'}
-            </span>
-
             {me.gender === 'MALE' ? (
               <button
                 onClick={() => setTab('wallet')}
-                className="flex items-center gap-1.5 rounded-full bg-[#f2b84b]/15 px-3 py-1.5 text-xs font-semibold text-[#f2b84b] tabular-nums"
+                className="inline-flex items-center gap-1.5 rounded-full bg-[#f0edff] px-3 py-1.5 text-xs font-bold text-[#5833c6] tabular-nums"
               >
                 <Coins className="h-3.5 w-3.5" />
-                {me.coinBalance}
+                {me.coinBalance}c
               </button>
             ) : (
               <button
                 onClick={() => setTab('wallet')}
-                className="flex items-center gap-1.5 rounded-full bg-[#2ee6b8]/15 px-3 py-1.5 text-xs font-semibold text-[#2ee6b8] tabular-nums"
+                className="inline-flex items-center gap-1.5 rounded-full bg-[#ecf8f1] px-3 py-1.5 text-xs font-bold text-[#107758] tabular-nums"
               >
                 <Wallet className="h-3.5 w-3.5" />
                 ₹{(me.hostEarningsPaise / 100).toFixed(0)}
               </button>
             )}
 
-            <Link
-              href="/admin"
-              className="hidden rounded-full bg-[#1b1726] px-3 py-1.5 text-xs text-[#9d95b3] hover:text-white sm:inline-block"
+            <button
+              onClick={() => setTab('me')}
+              title="Safety & Settings"
+              className="flex h-9 w-9 items-center justify-center rounded-full border border-[#e7e4ed] bg-white text-[#242035] hover:bg-[#f0edff] hover:text-[#6845d7]"
             >
-              Admin
-            </Link>
+              <Shield className="h-4 w-4" />
+            </button>
+            <button onClick={() => setTab('me')} aria-label="My alias & profile">
+              <AvatarArt avatarId={me.avatarId} nickname={me.nickname} size={38} />
+            </button>
           </div>
         </div>
       </header>
 
-      {/* Incoming Call Banner */}
+      {/* Incoming Call Sheet */}
       {incomingCall && (
-        <div className="mx-auto mt-4 max-w-6xl px-4 sm:px-6">
-          <div className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-[#2ee6b8]/40 bg-[#13101b] p-4 shadow-2xl">
+        <div className="mx-auto mt-4 max-w-5xl px-4 sm:px-6">
+          <div className="flex flex-wrap items-center justify-between gap-4 rounded-[22px] border border-[#107758]/30 bg-white p-4 shadow-md">
             <div className="flex items-center gap-3">
-              <div className="flex h-11 w-11 animate-pulse items-center justify-center rounded-2xl bg-[#2ee6b8]/20 text-[#2ee6b8]">
+              <div className="flex h-11 w-11 animate-pulse items-center justify-center rounded-full bg-[#ecf8f1] text-[#107758]">
                 <PhoneIncoming className="h-5 w-5" />
               </div>
               <div>
-                <p className="text-sm font-semibold text-white">
+                <p className="text-sm font-bold text-[#242035]">
                   Incoming {incomingCall.callType.toLowerCase()} call from {incomingCall.peer.nickname}
                 </p>
-                <p className="text-xs text-[#9d95b3]">15s free Vibe Check active · Identity masked</p>
+                <p className="text-xs text-[#706b80]">
+                  First {rates.freeVibeCheckSeconds}s free preview · Paid session · Identity private
+                </p>
               </div>
             </div>
             <div className="flex gap-2">
@@ -864,7 +1043,7 @@ export default function HomePage() {
                   });
                   setIncomingCall(null);
                 }}
-                className="rounded-xl bg-red-500/20 px-4 py-2 text-xs font-semibold text-red-300"
+                className="rounded-2xl bg-[#ffebed] px-4 py-2.5 text-xs font-bold text-[#b62f3d]"
               >
                 Decline
               </button>
@@ -880,7 +1059,7 @@ export default function HomePage() {
                   setActiveCall({ ...incomingCall, callStatus: 'ACTIVE', durationSeconds: 0 });
                   setIncomingCall(null);
                 }}
-                className="rounded-xl bg-[#2ee6b8] px-5 py-2 text-xs font-bold text-[#0a080f]"
+                className="rounded-2xl bg-[#107758] px-5 py-2.5 text-xs font-bold text-white"
               >
                 Answer call
               </button>
@@ -889,273 +1068,473 @@ export default function HomePage() {
         </div>
       )}
 
-      {/* TAB 1: DISCOVER */}
-      {tab === 'discover' && (
-        <main className="mx-auto grid max-w-6xl grid-cols-1 gap-6 px-4 pt-6 sm:px-6 lg:grid-cols-12">
-          {/* Left Column: Stranger Roulette Booth */}
-          <section className="lg:col-span-5">
-            <div className="rounded-3xl border border-white/10 bg-[#13101b] p-6">
-              <div className="flex items-center justify-between">
-                <h2 className="flex items-center gap-2 text-base font-bold text-white">
-                  <Radio className="h-4 w-4 text-[#ff5e3a]" />
-                  Instant Stranger Booth
-                </h2>
-                <span className="rounded-full bg-[#2ee6b8]/10 px-2.5 py-1 text-[11px] font-medium text-[#2ee6b8]">
-                  {rates.freeVibeCheckSeconds}s free check
+      {/* TAB 1: MEET */}
+      {tab === 'meet' && (
+        <main className="mx-auto grid max-w-5xl grid-cols-1 gap-5 px-4 pt-5 sm:px-6 lg:grid-cols-12">
+          {/* Left Hero Match Card */}
+          <section className="space-y-4 lg:col-span-6">
+            <div className="hero-banner rounded-[28px] p-5 text-white sm:p-6">
+              <div className="flex items-center justify-between gap-2">
+                <span className="inline-flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-white">
+                  <span className="h-2 w-2 rounded-full bg-[#25bb88]" />
+                  {me.gender === 'MALE'
+                    ? `${rates.freeVibeCheckSeconds}s free · ${currentRate}c/min after`
+                    : `${rates.freeVibeCheckSeconds}s intro · Free for women`}
                 </span>
-              </div>
-              <p className="mt-1 text-xs text-[#9d95b3]">
-                Pick a language and mood to pair with someone online right now.
-              </p>
-
-              {/* Audio / Video Segmented Toggle */}
-              <div className="mt-5 grid grid-cols-2 gap-2 rounded-2xl bg-[#0a080f] p-1.5 ring-1 ring-white/10">
                 <button
-                  onClick={() => setRouletteCallType('AUDIO')}
-                  className={`flex items-center justify-center gap-2 rounded-xl py-2.5 text-xs font-semibold transition ${
-                    rouletteCallType === 'AUDIO' ? 'bg-[#ff5e3a] text-white' : 'text-[#9d95b3] hover:text-white'
-                  }`}
+                  type="button"
+                  onClick={() => setLangModalOpen(true)}
+                  className="inline-flex items-center gap-1 rounded-full border border-white/25 bg-white/15 px-3 py-1 text-xs font-bold text-white"
                 >
-                  <Phone className="h-4 w-4" />
-                  Audio ({me.gender === 'FEMALE' ? 'Free' : `${rates.audioCoinsPerMin}c/m`})
-                </button>
-                <button
-                  onClick={() => setRouletteCallType('VIDEO')}
-                  className={`flex items-center justify-center gap-2 rounded-xl py-2.5 text-xs font-semibold transition ${
-                    rouletteCallType === 'VIDEO' ? 'bg-[#ff5e3a] text-white' : 'text-[#9d95b3] hover:text-white'
-                  }`}
-                >
-                  <Video className="h-4 w-4" />
-                  Video ({me.gender === 'FEMALE' ? 'Free' : `${rates.videoCoinsPerMin}c/m`})
+                  {currentLang?.label || 'Malayalam'}
                 </button>
               </div>
 
-              {/* Language Chips */}
-              <div className="mt-5">
-                <label className="mb-2 flex items-center gap-1.5 text-xs font-medium text-[#9d95b3]">
-                  <Globe className="h-3.5 w-3.5" />
-                  Language pool
-                </label>
-                <div className="flex flex-wrap gap-1.5">
-                  {languages.map((l) => (
-                    <button
-                      key={l.code}
-                      onClick={() => setSelectedLang(l.code)}
-                      className={`rounded-full px-3 py-1.5 text-xs font-medium transition ${
-                        selectedLang === l.code
-                          ? 'bg-white text-[#0a080f]'
-                          : 'bg-[#1b1726] text-[#9d95b3] hover:text-white'
-                      }`}
-                    >
-                      {l.native}
-                    </button>
-                  ))}
-                </div>
-              </div>
-
-              {/* Mood & Filter */}
-              <div className="mt-5 space-y-3">
-                <div>
-                  <label className="mb-1.5 block text-xs font-medium text-[#9d95b3]">Mood</label>
-                  <select
-                    value={selectedMood}
-                    onChange={(e) => setSelectedMood(e.target.value)}
-                    className="w-full rounded-xl bg-[#0a080f] px-3.5 py-2.5 text-xs text-white outline-none ring-1 ring-white/15"
-                  >
-                    {moods.map((m) => (
-                      <option key={m}>{m}</option>
-                    ))}
-                  </select>
-                </div>
-
-                {me.gender === 'MALE' && (
-                  <div>
-                    <label className="mb-1.5 block text-xs font-medium text-[#9d95b3]">Preference</label>
-                    <select
-                      value={preferredGender}
-                      onChange={(e) => setPreferredGender(e.target.value as 'ANY' | 'FEMALE')}
-                      className="w-full rounded-xl bg-[#0a080f] px-3.5 py-2.5 text-xs text-white outline-none ring-1 ring-white/15"
-                    >
-                      <option value="FEMALE">Verified Girls (+{rates.genderFilterCoins}c)</option>
-                      <option value="ANY">Any Stranger (No filter fee)</option>
-                    </select>
-                  </div>
-                )}
-              </div>
+              <h1 className="mt-2.5 text-3xl font-bold tracking-tight text-white">Who’s on your wave?</h1>
+              <BuddyPairIllustration className="mx-auto my-2 max-h-36 w-full" />
 
               <button
+                type="button"
                 onClick={toggleRoulette}
-                className={`mt-6 flex w-full items-center justify-center gap-2 rounded-2xl py-3.5 text-sm font-semibold transition ${
-                  searchingRoulette
-                    ? 'bg-amber-400 text-[#0a080f]'
-                    : 'bg-[#ff5e3a] text-white hover:bg-[#ff704f]'
+                className="flex min-h-[48px] w-full items-center justify-center gap-2 rounded-2xl bg-white px-4 py-3 text-sm font-bold text-[#242035] transition hover:brightness-95"
+              >
+                {searchingRoulette ? (
+                  <VoiceWave active />
+                ) : rouletteCallType === 'VIDEO' ? (
+                  <Video className="h-4 w-4 text-[#6845d7]" />
+                ) : (
+                  <Mic className="h-4 w-4 text-[#6845d7]" />
+                )}
+                {searchingRoulette
+                  ? `Searching ${selectedMood} (${queueWaitSec}s) — tap to cancel`
+                  : rouletteCallType === 'VIDEO'
+                    ? 'Find a video match'
+                    : 'Find a voice match'}
+              </button>
+
+              <p className="mt-2.5 text-center text-xs text-[#efeaff]">
+                {me.gender === 'MALE'
+                  ? `First ${rates.freeVibeCheckSeconds}s free · Then ${currentRate}c/min (${coinsPerSec}c/sec). Number stays private.`
+                  : 'Your phone number stays hidden · Camera stays off unless both reveal.'}
+              </p>
+
+              {searchingRoulette && queueWaitSec >= 30 && (
+                <div className="mt-3 flex items-center justify-between gap-2 rounded-2xl bg-white/15 px-3.5 py-2.5 text-xs">
+                  <span>Quiet right now in {selectedMood}. Try Verified Hosts?</span>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      toggleRoulette();
+                      setTab('hosts');
+                    }}
+                    className="shrink-0 rounded-full bg-white px-3 py-1 font-bold text-[#242035]"
+                  >
+                    Open Hosts
+                  </button>
+                </div>
+              )}
+            </div>
+
+            {/* Segmented Mode Toggle */}
+            <div className="flex gap-1 rounded-2xl bg-[#edeaf1] p-1">
+              <button
+                type="button"
+                onClick={() => setRouletteCallType('AUDIO')}
+                className={`flex flex-1 items-center justify-center gap-2 rounded-xl py-2.5 text-xs font-bold transition ${
+                  rouletteCallType === 'AUDIO' ? 'bg-white text-[#6845d7] shadow-sm' : 'text-[#706b80]'
                 }`}
               >
-                {searchingRoulette ? <VoiceWave active /> : <Sparkles className="h-4 w-4" />}
-                {searchingRoulette ? 'Searching match — tap to cancel' : 'Start matching'}
+                <Mic className="h-4 w-4" />
+                Voice ({me.gender === 'FEMALE' ? 'Free' : `${rates.audioCoinsPerMin}c/m`})
+              </button>
+              <button
+                type="button"
+                onClick={() => setRouletteCallType('VIDEO')}
+                className={`flex flex-1 items-center justify-center gap-2 rounded-xl py-2.5 text-xs font-bold transition ${
+                  rouletteCallType === 'VIDEO' ? 'bg-white text-[#6845d7] shadow-sm' : 'text-[#706b80]'
+                }`}
+              >
+                <Video className="h-4 w-4" />
+                Video ({me.gender === 'FEMALE' ? 'Free' : `${rates.videoCoinsPerMin}c/m`})
               </button>
             </div>
-          </section>
 
-          {/* Right Column: Verified Listeners Roster */}
-          <section className="space-y-4 lg:col-span-7">
-            <div className="flex flex-wrap items-center justify-between gap-3">
-              <h2 className="flex items-center gap-2 text-base font-bold text-white">
-                <Headphones className="h-4 w-4 text-[#2ee6b8]" />
-                Verified Listeners
-              </h2>
-              <div className="flex flex-wrap gap-1.5">
-                <button
-                  onClick={() => setHostFilterLang('')}
-                  className={`rounded-full px-3 py-1 text-xs font-medium ${
-                    hostFilterLang === '' ? 'bg-white text-[#0a080f]' : 'bg-[#1b1726] text-[#9d95b3]'
-                  }`}
-                >
-                  All
-                </button>
-                {languages.slice(0, 4).map((l) => (
+            {me.gender === 'MALE' && (
+              <div className="flex items-center justify-between rounded-2xl border border-[#e7e4ed] bg-white px-4 py-3 text-xs">
+                <span className="font-medium text-[#706b80]">Match preference</span>
+                <div className="flex gap-1.5">
                   <button
-                    key={l.code}
-                    onClick={() => setHostFilterLang(l.code)}
-                    className={`rounded-full px-3 py-1 text-xs font-medium ${
-                      hostFilterLang === l.code ? 'bg-white text-[#0a080f]' : 'bg-[#1b1726] text-[#9d95b3]'
+                    type="button"
+                    onClick={() => setPreferredGender('FEMALE')}
+                    className={`rounded-full px-3 py-1 font-bold ${
+                      preferredGender === 'FEMALE'
+                        ? 'bg-[#242035] text-white'
+                        : 'border border-[#e7e4ed] bg-white text-[#706b80]'
                     }`}
                   >
-                    {l.label}
+                    Women (+{rates.genderFilterCoins}c)
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setPreferredGender('ANY')}
+                    className={`rounded-full px-3 py-1 font-bold ${
+                      preferredGender === 'ANY'
+                        ? 'bg-[#242035] text-white'
+                        : 'border border-[#e7e4ed] bg-white text-[#706b80]'
+                    }`}
+                  >
+                    Anyone (0c)
+                  </button>
+                </div>
+              </div>
+            )}
+          </section>
+
+          {/* Right Column: Pick a Topic + Two Takes Prompt + Tea Break */}
+          <section className="space-y-4 lg:col-span-6">
+            <div>
+              <div className="mb-2.5 flex items-center justify-between">
+                <h2 className="text-base font-bold text-[#242035]">Pick a topic</h2>
+                <span className="text-xs text-[#706b80]">One shared interest</span>
+              </div>
+              <div className="flex flex-wrap gap-2">
+                {moods.map((m) => (
+                  <button
+                    key={m}
+                    type="button"
+                    onClick={() => {
+                      setSelectedMood(m);
+                      setPromptIdx(0);
+                    }}
+                    className={`min-h-[40px] rounded-full border px-4 py-2 text-xs font-bold transition ${
+                      selectedMood === m
+                        ? 'border-[#242035] bg-[#242035] text-white'
+                        : 'border-[#e7e4ed] bg-white text-[#242035] hover:bg-[#f0edff]'
+                    }`}
+                  >
+                    {m}
                   </button>
                 ))}
               </div>
             </div>
 
-            <div className="space-y-3">
-              {visibleHosts.map((host) => {
-                const isPlaying = playingHostId === host.id;
-                return (
-                  <div
-                    key={host.id}
-                    className="flex flex-col justify-between gap-4 rounded-2xl border border-white/10 bg-[#13101b] p-4 sm:flex-row sm:items-center"
-                  >
-                    <div className="flex items-start gap-3.5">
-                      <div className="relative">
-                        <AvatarArt avatarId={host.avatarId} nickname={host.nickname} size={52} />
-                        <span
-                          className={`absolute -bottom-0.5 -right-0.5 h-3 w-3 rounded-full ring-2 ring-[#13101b] ${
-                            host.isBusy ? 'bg-amber-400' : host.isOnline ? 'bg-[#2ee6b8]' : 'bg-zinc-600'
-                          }`}
-                        />
-                      </div>
+            {/* Warm Peach Two Takes Prompt Card */}
+            <div className="rounded-[21px] bg-[#ffe6d7] p-4 text-[#4b2331]">
+              <div className="flex items-center justify-between">
+                <span className="inline-flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-[#973e2d]">
+                  <Sparkles className="h-3.5 w-3.5" />
+                  Two takes · {(promptIdx % deck.prompts.length) + 1}/{deck.prompts.length}
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setPromptIdx((i) => i + 1)}
+                  className="flex h-8 w-8 items-center justify-center rounded-full bg-white text-[#242035]"
+                  aria-label="Next prompt"
+                >
+                  <RefreshCw className="h-3.5 w-3.5" />
+                </button>
+              </div>
+              <h3 className="mt-1.5 text-lg font-bold leading-snug text-[#242035]">{currentPrompt.en}</h3>
+              <div className="mt-2.5 flex items-center justify-between text-xs font-bold text-[#812e32]">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setTwoTakeChoice(null);
+                    setTwoTakePreviewOpen(true);
+                  }}
+                  className="hover:underline"
+                >
+                  Play either / or →
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setPromptModalOpen(true)}
+                  className="inline-flex items-center gap-1 hover:underline"
+                >
+                  <Languages className="h-3.5 w-3.5" />
+                  Malayalam
+                </button>
+              </div>
+            </div>
 
-                      <div className="space-y-1">
-                        <div className="flex flex-wrap items-center gap-2">
-                          <span className="font-semibold text-white">{host.nickname}</span>
-                          <BadgeCheck className="h-4 w-4 text-[#2ee6b8]" />
-                          <span className="rounded-md bg-[#1b1726] px-2 py-0.5 text-[10px] font-medium text-[#9d95b3]">
-                            {host.languages.join(' · ').toUpperCase()}
-                          </span>
-                        </div>
-                        <p className="max-w-md text-xs leading-relaxed text-[#9d95b3]">
-                          {host.bio || 'Available for a friendly conversation'}
-                        </p>
-                        <div className="flex flex-wrap items-center gap-2 pt-1">
-                          {host.moods.map((m) => (
-                            <span key={m} className="rounded-full bg-[#1b1726] px-2.5 py-0.5 text-[11px] text-[#d4cee3]">
-                              {m}
-                            </span>
-                          ))}
-                          <button
-                            onClick={() => playDemoVoiceIntro(host.id, host.nickname)}
-                            className="inline-flex items-center gap-1.5 rounded-full bg-[#2ee6b8]/10 px-2.5 py-0.5 text-[11px] font-medium text-[#2ee6b8] hover:bg-[#2ee6b8]/20"
-                          >
-                            <VoiceWave active={isPlaying} />
-                            {isPlaying ? 'Playing intro' : '10s voice intro'}
-                          </button>
-                        </div>
-                      </div>
-                    </div>
-
-                    <div className="flex shrink-0 gap-2">
-                      <button
-                        disabled={host.isBusy}
-                        onClick={() => startDirectCall(host.id, 'AUDIO')}
-                        className="flex items-center gap-1.5 rounded-xl bg-[#1b1726] px-3.5 py-2.5 text-xs font-semibold text-white ring-1 ring-white/10 hover:bg-[#252035] disabled:opacity-40"
-                      >
-                        <PhoneCall className="h-3.5 w-3.5" />
-                        Audio
-                      </button>
-                      <button
-                        disabled={host.isBusy}
-                        onClick={() => startDirectCall(host.id, 'VIDEO')}
-                        className="flex items-center gap-1.5 rounded-xl bg-[#ff5e3a] px-3.5 py-2.5 text-xs font-semibold text-white hover:bg-[#ff704f] disabled:opacity-40"
-                      >
-                        <Video className="h-3.5 w-3.5" />
-                        Video
-                      </button>
-                    </div>
-                  </div>
-                );
-              })}
-              {visibleHosts.length === 0 && (
-                <div className="rounded-2xl border border-white/10 bg-[#13101b] p-6 text-center text-xs text-[#9d95b3]">
-                  No verified listeners found for this language filter right now. Try switching to All or use the Instant
-                  Stranger Booth.
-                </div>
-              )}
+            {/* Scheduled Evening Tea Break Card */}
+            <div className="space-y-3 rounded-[21px] border border-[#e7e4ed] bg-white p-5">
+              <div className="flex items-center justify-between">
+                <h3 className="text-base font-bold text-[#242035]">Tea break</h3>
+                <span className="rounded-full bg-[#f0edff] px-2.5 py-1 text-[11px] font-bold text-[#6845d7]">
+                  8 pm IST
+                </span>
+              </div>
+              <p className="text-xs leading-relaxed text-[#706b80]">
+                Scheduled evening Malayalam 1-on-1 conversations with live listeners and shared film prompts.
+              </p>
+              <button
+                type="button"
+                onClick={() => {
+                  const next = !teaBreakReminder;
+                  setTeaBreakReminder(next);
+                  notify(next ? 'Evening reminder saved in browser' : 'Reminder cancelled');
+                }}
+                className="flex min-h-[44px] w-full items-center justify-center gap-2 rounded-2xl bg-[#f0edff] py-2.5 text-xs font-bold text-[#5833c6]"
+              >
+                <Bell className="h-4 w-4" />
+                {teaBreakReminder ? 'Reminder set · Tap to undo' : 'Remind me'}
+              </button>
             </div>
           </section>
         </main>
       )}
 
-      {/* TAB 2: COINS / HOST EARNINGS */}
+      {/* TAB 2: AGAIN (24H MUTUAL RECONNECTIONS) */}
+      {tab === 'again' && (
+        <main className="mx-auto max-w-3xl space-y-4 px-4 pt-6 sm:px-6">
+          <div>
+            <h1 className="text-2xl font-bold tracking-tight text-[#242035]">Talk again</h1>
+            <p className="mt-1 text-xs text-[#706b80]">
+              Only mutual invitations unlock reconnection for 24 hours. Neither person sees an unreciprocated request.
+            </p>
+          </div>
+
+          {reconnects.length === 0 ? (
+            <div className="space-y-4 rounded-[21px] bg-[#f0ecff] p-6">
+              <h2 className="text-base font-bold text-[#242035]">No invitations yet</h2>
+              <p className="text-xs leading-relaxed text-[#706b80]">
+                After finishing a call, tap <strong>Ask to meet again</strong> on the session receipt to stay reachable by
+                alias for 24 hours.
+              </p>
+              <button
+                onClick={() => setTab('meet')}
+                className="rounded-2xl bg-[#6845d7] px-5 py-3 text-xs font-bold text-white"
+              >
+                Find someone on Meet
+              </button>
+            </div>
+          ) : (
+            <div className="space-y-3">
+              {reconnects.map((item) => (
+                <div
+                  key={item.id}
+                  className="flex flex-col justify-between gap-4 rounded-[21px] border border-[#e7e4ed] bg-white p-4 sm:flex-row sm:items-center"
+                >
+                  <div className="flex items-center gap-3">
+                    <AvatarArt avatarId={item.peer.avatarId} nickname={item.peer.nickname} size={50} />
+                    <div>
+                      <div className="flex items-center gap-2">
+                        <span className="text-sm font-bold text-[#242035]">{item.peer.nickname}</span>
+                        <span
+                          className={`rounded-full px-2.5 py-0.5 text-[10px] font-bold ${
+                            item.status === 'MUTUAL'
+                              ? 'bg-[#ecf8f1] text-[#107758]'
+                              : 'bg-[#f0edff] text-[#6845d7]'
+                          }`}
+                        >
+                          {item.status === 'MUTUAL' ? 'Mutual match' : 'Pending match'}
+                        </span>
+                      </div>
+                      <p className="mt-0.5 text-xs text-[#706b80]">
+                        {item.topic} · {item.peer.publicHandle}
+                      </p>
+                    </div>
+                  </div>
+                  <div className="flex flex-wrap gap-2">
+                    {item.status === 'MUTUAL' && (
+                      <>
+                        <button
+                          onClick={() => startDirectCall(item.peer.id, 'AUDIO', item.topic)}
+                          className="inline-flex items-center gap-1.5 rounded-2xl bg-[#6845d7] px-4 py-2 text-xs font-bold text-white"
+                        >
+                          <PhoneCall className="h-3.5 w-3.5" />
+                          Voice
+                        </button>
+                        <button
+                          onClick={() => startDirectCall(item.peer.id, 'VIDEO', item.topic)}
+                          className="inline-flex items-center gap-1.5 rounded-2xl bg-[#f0edff] px-4 py-2 text-xs font-bold text-[#5833c6]"
+                        >
+                          <Video className="h-3.5 w-3.5" />
+                          Video
+                        </button>
+                      </>
+                    )}
+                    <button
+                      onClick={() => handleRemoveReconnect(item.id)}
+                      className="rounded-2xl border border-[#e7e4ed] bg-white px-3.5 py-2 text-xs font-bold text-[#706b80] hover:text-[#b62f3d]"
+                    >
+                      Remove
+                    </button>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+        </main>
+      )}
+
+      {/* TAB 3: HOSTS */}
+      {tab === 'hosts' && (
+        <main className="mx-auto max-w-4xl space-y-5 px-4 pt-6 sm:px-6">
+          <div className="flex flex-wrap items-end justify-between gap-3">
+            <div>
+              <h1 className="text-2xl font-bold tracking-tight text-[#242035]">Verified Listeners</h1>
+              <p className="mt-1 text-xs text-[#706b80]">
+                Adults verified privately. First {rates.freeVibeCheckSeconds}s preview free, then{' '}
+                {rates.audioCoinsPerMin}c/min ({Math.round(rates.audioCoinsPerMin / 60)}c/sec) connected time only.
+              </p>
+            </div>
+            <div className="flex flex-wrap gap-1.5">
+              <button
+                onClick={() => setHostFilterLang('')}
+                className={`rounded-full px-3.5 py-1.5 text-xs font-bold ${
+                  hostFilterLang === '' ? 'bg-[#242035] text-white' : 'border border-[#e7e4ed] bg-white text-[#706b80]'
+                }`}
+              >
+                All
+              </button>
+              {languages.slice(0, 4).map((l) => (
+                <button
+                  key={l.code}
+                  onClick={() => setHostFilterLang(l.code)}
+                  className={`rounded-full px-3.5 py-1.5 text-xs font-bold ${
+                    hostFilterLang === l.code
+                      ? 'bg-[#242035] text-white'
+                      : 'border border-[#e7e4ed] bg-white text-[#706b80]'
+                  }`}
+                >
+                  {l.label}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          <div className="rounded-[21px] bg-[#f0ecff] p-4 text-xs leading-relaxed text-[#242035]">
+            <strong>{rates.freeVibeCheckSeconds} seconds free preview:</strong> Try the conversation first; per-second
+            coin billing starts automatically from second {rates.freeVibeCheckSeconds + 1}. Leave or report anytime.
+          </div>
+
+          <div className="space-y-3">
+            {visibleHosts.map((host) => {
+              const isPlaying = playingHostId === host.id;
+              return (
+                <div
+                  key={host.id}
+                  className="flex flex-col justify-between gap-4 rounded-[21px] border border-[#e7e4ed] bg-white p-4 sm:flex-row sm:items-center"
+                >
+                  <div className="flex items-start gap-3.5">
+                    <div className="relative">
+                      <AvatarArt avatarId={host.avatarId} nickname={host.nickname} size={52} />
+                      <span
+                        className={`absolute -bottom-0.5 -right-0.5 h-3.5 w-3.5 rounded-full ring-2 ring-white ${
+                          host.isBusy ? 'bg-amber-400' : host.isOnline ? 'bg-[#25bb88]' : 'bg-zinc-400'
+                        }`}
+                      />
+                    </div>
+                    <div className="space-y-1">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="font-bold text-[#242035]">{host.nickname}</span>
+                        <BadgeCheck className="h-4 w-4 text-[#107758]" />
+                        <span className="rounded-full bg-[#f0edff] px-2.5 py-0.5 text-[11px] font-bold text-[#6845d7]">
+                          {host.isBusy ? 'In call' : host.isOnline ? 'Online' : 'Away'}
+                        </span>
+                      </div>
+                      <p className="text-xs leading-relaxed text-[#706b80]">{host.bio}</p>
+                      <div className="flex flex-wrap items-center gap-2 pt-0.5 text-[11px] text-[#706b80]">
+                        <span>{host.languages.join(' · ').toUpperCase()}</span>
+                        <span>•</span>
+                        <span>{host.moods.join(', ')}</span>
+                        <button
+                          type="button"
+                          onClick={() => playDemoVoiceIntro(host.id, host.nickname)}
+                          className="inline-flex items-center gap-1 rounded-full bg-[#f0edff] px-2.5 py-0.5 font-bold text-[#5833c6]"
+                        >
+                          <VoiceWave active={isPlaying} />
+                          {isPlaying ? 'Stop intro' : 'Voice intro'}
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+
+                  <div className="flex shrink-0 gap-2">
+                    <button
+                      disabled={host.isBusy}
+                      onClick={() => startDirectCall(host.id, 'AUDIO', host.moods[0])}
+                      className="inline-flex items-center gap-1.5 rounded-2xl bg-[#6845d7] px-4 py-2.5 text-xs font-bold text-white disabled:opacity-50"
+                    >
+                      <PhoneCall className="h-3.5 w-3.5" />
+                      Audio · {rates.audioCoinsPerMin}c/m
+                    </button>
+                    <button
+                      disabled={host.isBusy}
+                      onClick={() => startDirectCall(host.id, 'VIDEO', host.moods[0])}
+                      className="inline-flex items-center gap-1.5 rounded-2xl bg-[#f0edff] px-3.5 py-2.5 text-xs font-bold text-[#5833c6] disabled:opacity-50"
+                    >
+                      <Video className="h-3.5 w-3.5" />
+                      Video
+                    </button>
+                  </div>
+                </div>
+              );
+            })}
+            {visibleHosts.length === 0 && (
+              <div className="rounded-[21px] border border-[#e7e4ed] bg-white p-6 text-center text-xs text-[#706b80]">
+                No hosts in this filter right now. Try All or use Meet for live matching.
+              </div>
+            )}
+          </div>
+        </main>
+      )}
+
+      {/* TAB 4: COINS (MALE) / HOST STUDIO (FEMALE) */}
       {tab === 'wallet' && (
         <main className="mx-auto max-w-4xl space-y-6 px-4 pt-6 sm:px-6">
           {me.gender === 'MALE' ? (
             <>
-              <section className="flex flex-wrap items-center justify-between gap-4 rounded-3xl border border-[#f2b84b]/25 bg-[#13101b] p-6">
+              <section className="hero-banner flex flex-wrap items-center justify-between gap-4 rounded-[26px] p-6 text-white">
                 <div>
-                  <p className="text-xs text-[#9d95b3]">Available coin balance (non-transferable utility tokens)</p>
-                  <p className="mt-1 text-4xl font-bold text-[#f2b84b] tabular-nums">{me.coinBalance} Coins</p>
+                  <p className="text-xs font-medium text-[#efeaff]">Available utility balance (non-transferable)</p>
+                  <p className="mt-1 text-4xl font-bold tracking-tight tabular-nums">{me.coinBalance} Coins</p>
+                  <p className="mt-1 text-xs text-[#efeaff] tabular-nums">
+                    Approx. {Math.floor(me.coinBalance / Math.max(1, rates.audioCoinsPerMin))} paid min ready (+
+                    {rates.freeVibeCheckSeconds}s free per call)
+                  </p>
                 </div>
-                <div className="text-xs text-[#9d95b3] sm:text-right">
-                  <p>
-                    Audio: {rates.audioCoinsPerMin}c/min ({(rates.audioCoinsPerMin / 60).toFixed(0)}c/sec)
+                <div className="rounded-2xl bg-white/15 px-4 py-3 text-xs backdrop-blur-sm">
+                  <p className="font-bold">
+                    Audio & Video: {rates.audioCoinsPerMin}c/min ({Math.round(rates.audioCoinsPerMin / 60)}c/sec)
                   </p>
-                  <p className="mt-0.5">
-                    Video: {rates.videoCoinsPerMin}c/min ({(rates.videoCoinsPerMin / 60).toFixed(0)}c/sec)
-                  </p>
-                  <p className="mt-0.5 text-[#2ee6b8]">First {rates.freeVibeCheckSeconds}s always free</p>
+                  <p className="mt-0.5 text-[#fff4b5]">First {rates.freeVibeCheckSeconds}s always free</p>
                 </div>
               </section>
 
               <section>
-                <h2 className="mb-3 text-base font-bold text-white">Coin Recharge Store</h2>
+                <h2 className="mb-3 text-base font-bold text-[#242035]">Coin Recharge Store</h2>
                 <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                   {packs.map((p, idx) => (
                     <div
                       key={p.id}
-                      className={`flex items-center justify-between rounded-2xl border p-4 ${
-                        idx === 1
-                          ? 'border-[#f2b84b]/40 bg-[#1b1726]'
-                          : 'border-white/10 bg-[#13101b]'
+                      className={`flex items-center justify-between rounded-[21px] border p-4 ${
+                        idx === 1 ? 'border-[#6845d7]/40 bg-[#f0edff]' : 'border-[#e7e4ed] bg-white'
                       }`}
                     >
                       <div>
                         <div className="flex items-center gap-2">
-                          <p className="text-sm font-semibold text-white">{p.title}</p>
+                          <p className="text-sm font-bold text-[#242035]">{p.title}</p>
                           {idx === 1 && (
-                            <span className="rounded-full bg-[#f2b84b]/20 px-2 py-0.5 text-[10px] font-semibold text-[#f2b84b]">
+                            <span className="rounded-full bg-[#6845d7] px-2.5 py-0.5 text-[10px] font-bold text-white">
                               Popular
                             </span>
                           )}
                         </div>
-                        <p className="mt-1 text-xs text-[#f2b84b] tabular-nums">
+                        <p className="mt-1 text-xs font-bold text-[#6845d7] tabular-nums">
                           {p.bonusCoins > 0
                             ? `${p.coins} + ${p.bonusCoins} bonus = ${p.totalCoins} coins`
                             : `${p.totalCoins} coins`}
                         </p>
+                        <p className="text-[11px] text-[#706b80] tabular-nums">
+                          ~{(p.totalCoins / Math.max(1, rates.audioCoinsPerMin)).toFixed(1)} paid mins
+                        </p>
                       </div>
                       <button
                         onClick={() => handleBuyPack(p)}
-                        className="rounded-xl bg-[#f2b84b] px-4 py-2.5 text-xs font-bold text-[#0a080f] hover:opacity-90 tabular-nums"
+                        className="rounded-2xl bg-[#242035] px-4 py-2.5 text-xs font-bold text-white hover:opacity-90 tabular-nums"
                       >
                         Buy ₹{p.priceInr}
                       </button>
@@ -1166,90 +1545,125 @@ export default function HomePage() {
             </>
           ) : (
             <>
-              <section className="rounded-3xl border border-[#2ee6b8]/25 bg-[#13101b] p-6">
-                <p className="text-xs text-[#9d95b3]">Listener service earnings</p>
-                <p className="mt-1 text-4xl font-bold text-[#2ee6b8] tabular-nums">
-                  ₹{(me.hostEarningsPaise / 100).toFixed(2)}
-                </p>
-                <p className="mt-2 text-xs text-[#9d95b3]">
-                  KYC status: <span className="font-semibold text-white">{me.kycStatus}</span> · Minimum payout ₹
-                  {((walletSummary?.minPayoutPaise ?? 50000) / 100).toFixed(0)}
-                </p>
+              <section className="space-y-4">
+                <div className="flex items-center justify-between">
+                  <h1 className="text-2xl font-bold tracking-tight text-[#242035]">Host studio</h1>
+                  <span className="rounded-full bg-[#ecf8f1] px-3 py-1 text-xs font-bold text-[#107758]">
+                    KYC: {me.kycStatus}
+                  </span>
+                </div>
+
+                <div className="hero-banner space-y-3 rounded-[26px] p-6 text-white">
+                  <div className="flex items-center justify-between text-xs text-[#efeaff]">
+                    <span>Available payout balance</span>
+                    <span className="rounded-full bg-white/15 px-3 py-1 font-bold">
+                      Min ₹{((walletSummary?.minPayoutPaise ?? 50000) / 100).toFixed(0)}
+                    </span>
+                  </div>
+                  <p className="text-4xl font-bold tracking-tight tabular-nums">
+                    ₹{(me.hostEarningsPaise / 100).toFixed(2)}
+                  </p>
+                  <p className="text-xs text-[#efeaff]">
+                    Before TDS / applicable tax deductions. Decline any call freely without ranking penalty.
+                  </p>
+                  {me.kycStatus === 'APPROVED' && (
+                    <button
+                      onClick={() => setPayoutModalOpen(true)}
+                      className="flex min-h-[46px] w-full items-center justify-center gap-2 rounded-2xl bg-white py-3 text-sm font-bold text-[#242035]"
+                    >
+                      <Wallet className="h-4 w-4 text-[#6845d7]" />
+                      Request UPI payout
+                    </button>
+                  )}
+                </div>
+
+                {/* Real Presence Online/Offline Toggle */}
+                <div className="space-y-3 rounded-[21px] border border-[#e7e4ed] bg-white p-5">
+                  <div className="flex items-center justify-between">
+                    <h2 className="text-base font-bold text-[#242035]">
+                      {me.isOnline ? 'Available for calls' : 'You’re offline'}
+                    </h2>
+                    <span
+                      className={`rounded-full px-3 py-1 text-xs font-bold ${
+                        me.isOnline ? 'bg-[#ecf8f1] text-[#107758]' : 'bg-[#f0edff] text-[#6845d7]'
+                      }`}
+                    >
+                      {me.isOnline ? 'Online' : 'Offline'}
+                    </span>
+                  </div>
+                  <p className="text-xs text-[#706b80]">
+                    Accepting calls earns INR rewards after the first {rates.freeVibeCheckSeconds}s free intro. Leaving
+                    or reporting an unsafe caller never hurts your score.
+                  </p>
+                  <button
+                    onClick={toggleHostPresence}
+                    className={`flex min-h-[46px] w-full items-center justify-center gap-2 rounded-2xl py-3 text-sm font-bold ${
+                      me.isOnline ? 'bg-[#f0edff] text-[#5833c6]' : 'bg-[#6845d7] text-white'
+                    }`}
+                  >
+                    <Mic className="h-4 w-4" />
+                    {me.isOnline ? 'Go offline' : 'Go online'}
+                  </button>
+                </div>
               </section>
 
-              {me.kycStatus !== 'APPROVED' ? (
-                <form onSubmit={handleSubmitKyc} className="space-y-3 rounded-2xl border border-white/10 bg-[#13101b] p-6">
-                  <h2 className="text-sm font-bold text-white">Submit Host Verification (KYC)</h2>
-                  <p className="text-xs text-[#9d95b3]">
-                    Required to prevent fake profiles and enable UPI payouts.
+              {me.kycStatus !== 'APPROVED' && (
+                <form onSubmit={handleSubmitKyc} className="space-y-3 rounded-[21px] border border-[#e7e4ed] bg-white p-6">
+                  <h2 className="text-base font-bold text-[#242035]">Host Verification (KYC)</h2>
+                  <p className="text-xs text-[#706b80]">
+                    Verified privately to protect hosts & enable UPI bank payouts. Legal ID & UPI stay hidden from callers.
                   </p>
                   <input
                     required
                     value={kycSelfieUrl}
                     onChange={(e) => setKycSelfieUrl(e.target.value)}
                     placeholder="Selfie verification media URL"
-                    className="w-full rounded-xl bg-[#0a080f] px-3.5 py-2.5 text-xs ring-1 ring-white/15"
+                    className="w-full rounded-2xl border border-[#e7e4ed] bg-[#fbfaf8] px-3.5 py-2.5 text-xs outline-none focus:border-[#6845d7]"
                   />
                   <input
                     required
                     value={kycVoiceUrl}
                     onChange={(e) => setKycVoiceUrl(e.target.value)}
                     placeholder="5-sec voice sample URL"
-                    className="w-full rounded-xl bg-[#0a080f] px-3.5 py-2.5 text-xs ring-1 ring-white/15"
+                    className="w-full rounded-2xl border border-[#e7e4ed] bg-[#fbfaf8] px-3.5 py-2.5 text-xs outline-none focus:border-[#6845d7]"
                   />
                   <input
                     required
                     value={kycUpiId}
                     onChange={(e) => setKycUpiId(e.target.value)}
                     placeholder="Your UPI ID (e.g. name@okicici)"
-                    className="w-full rounded-xl bg-[#0a080f] px-3.5 py-2.5 text-xs ring-1 ring-white/15"
+                    className="w-full rounded-2xl border border-[#e7e4ed] bg-[#fbfaf8] px-3.5 py-2.5 text-xs outline-none focus:border-[#6845d7]"
                   />
                   <input
                     value={kycPan}
                     onChange={(e) => setKycPan(e.target.value)}
-                    placeholder="PAN number (avoids 20% Sec 206AA TDS)"
-                    className="w-full rounded-xl bg-[#0a080f] px-3.5 py-2.5 text-xs ring-1 ring-white/15"
+                    placeholder="PAN number (optional — avoids 20% Sec 206AA TDS)"
+                    className="w-full rounded-2xl border border-[#e7e4ed] bg-[#fbfaf8] px-3.5 py-2.5 text-xs outline-none focus:border-[#6845d7]"
                   />
                   <button
                     type="submit"
-                    className="w-full rounded-xl bg-[#2ee6b8] py-2.5 text-xs font-bold text-[#0a080f]"
+                    className="min-h-[46px] w-full rounded-2xl bg-[#107758] py-3 text-xs font-bold text-white"
                   >
-                    Submit for verification
+                    Submit private verification
                   </button>
                 </form>
-              ) : (
-                <form onSubmit={handleWithdraw} className="space-y-3 rounded-2xl border border-white/10 bg-[#13101b] p-6">
-                  <h2 className="text-sm font-bold text-white">Request UPI Payout</h2>
-                  <div className="flex gap-2">
-                    <input
-                      type="number"
-                      min={500}
-                      value={withdrawRupees}
-                      onChange={(e) => setWithdrawRupees(e.target.value)}
-                      className="flex-1 rounded-xl bg-[#0a080f] px-3.5 py-2.5 text-sm ring-1 ring-white/15 tabular-nums"
-                    />
-                    <button
-                      type="submit"
-                      className="rounded-xl bg-[#2ee6b8] px-5 py-2.5 text-xs font-bold text-[#0a080f]"
-                    >
-                      Request payout
-                    </button>
-                  </div>
-                </form>
               )}
+
+              <HostEarningsCalculator />
             </>
           )}
 
-          <section className="rounded-2xl border border-white/10 bg-[#13101b] p-5">
-            <h3 className="mb-3 text-sm font-bold text-white">Recent Ledger</h3>
+          {/* Ledger */}
+          <section className="rounded-[21px] border border-[#e7e4ed] bg-white p-5">
+            <h3 className="mb-3 text-sm font-bold text-[#242035]">Recent Ledger & Receipts</h3>
             <div className="space-y-2.5 text-xs">
               {walletSummary?.transactions.map((t) => (
-                <div key={t.id} className="flex items-center justify-between border-b border-white/5 pb-2.5">
+                <div key={t.id} className="flex items-center justify-between border-b border-[#e7e4ed] pb-2.5">
                   <div>
-                    <p className="font-medium text-white">{t.description}</p>
-                    <p className="text-[11px] text-[#9d95b3]">{t.tx_type}</p>
+                    <p className="font-bold text-[#242035]">{t.description}</p>
+                    <p className="text-[11px] text-[#706b80]">{t.tx_type}</p>
                   </div>
-                  <span className={`font-semibold tabular-nums ${t.amount >= 0 ? 'text-[#2ee6b8]' : 'text-[#ff5e3a]'}`}>
+                  <span className={`font-bold tabular-nums ${t.amount >= 0 ? 'text-[#107758]' : 'text-[#fc6149]'}`}>
                     {t.ledger_type === 'HOST_EARNING'
                       ? `${t.amount >= 0 ? '+' : ''}₹${(t.amount / 100).toFixed(2)}`
                       : `${t.amount >= 0 ? '+' : ''}${t.amount}c`}
@@ -1257,33 +1671,43 @@ export default function HomePage() {
                 </div>
               ))}
               {(!walletSummary || walletSummary.transactions.length === 0) && (
-                <p className="text-[#9d95b3]">No transactions yet.</p>
+                <p className="text-[#706b80]">No transactions yet.</p>
               )}
             </div>
           </section>
         </main>
       )}
 
-      {/* TAB 3: PROFILE & SAFETY */}
-      {tab === 'profile' && (
+      {/* TAB 5: ME & SAFETY CENTRE */}
+      {tab === 'me' && (
         <main className="mx-auto grid max-w-4xl grid-cols-1 gap-6 px-4 pt-6 sm:px-6 md:grid-cols-2">
-          <form onSubmit={handleSaveProfile} className="space-y-4 rounded-2xl border border-white/10 bg-[#13101b] p-6">
-            <h2 className="text-base font-bold text-white">Edit Public Persona</h2>
+          {/* Edit Alias & Buddy */}
+          <form onSubmit={handleSaveProfile} className="space-y-4 rounded-[21px] border border-[#e7e4ed] bg-white p-6">
+            <div className="flex items-center gap-3.5">
+              <AvatarArt avatarId={editAvatar} nickname={editNickname || me.nickname} size={58} />
+              <div>
+                <h1 className="text-lg font-bold text-[#242035]">{me.nickname}</h1>
+                <p className="text-xs text-[#706b80]">
+                  {me.publicHandle} · Trust {me.trustScore}/100
+                </p>
+              </div>
+            </div>
+
             <div>
-              <label className="block text-xs text-[#9d95b3]">Choose avatar style</label>
+              <label className="block text-xs font-bold text-[#242035]">Choose Buddy Avatar</label>
               <div className="mt-2 flex flex-wrap gap-2">
                 {AVATAR_OPTIONS.map((av) => (
                   <button
                     key={av}
                     type="button"
                     onClick={() => setEditAvatar(av)}
-                    className={`relative rounded-2xl p-0.5 transition ${
-                      editAvatar === av ? 'ring-2 ring-[#ff5e3a]' : 'opacity-70 hover:opacity-100'
+                    className={`relative rounded-full p-0.5 transition ${
+                      editAvatar === av ? 'ring-2 ring-[#6845d7]' : 'opacity-70 hover:opacity-100'
                     }`}
                   >
-                    <AvatarArt avatarId={av} nickname={editNickname || me.nickname} size={42} />
+                    <AvatarArt avatarId={av} nickname={editNickname || me.nickname} size={44} />
                     {editAvatar === av && (
-                      <span className="absolute -right-1 -top-1 flex h-4 w-4 items-center justify-center rounded-full bg-[#ff5e3a] text-white">
+                      <span className="absolute -right-0.5 -top-0.5 flex h-4 w-4 items-center justify-center rounded-full bg-[#6845d7] text-white">
                         <Check className="h-2.5 w-2.5" />
                       </span>
                     )}
@@ -1293,109 +1717,329 @@ export default function HomePage() {
             </div>
 
             <div>
-              <label className="block text-xs text-[#9d95b3]">Nickname</label>
+              <label className="block text-xs font-bold text-[#242035]">Public Alias</label>
               <input
                 required
                 value={editNickname}
                 onChange={(e) => setEditNickname(e.target.value)}
-                className="mt-1.5 w-full rounded-xl bg-[#0a080f] px-3.5 py-2.5 text-sm text-white ring-1 ring-white/15"
+                className="mt-1.5 w-full rounded-2xl border border-[#e7e4ed] bg-[#fbfaf8] px-3.5 py-2.5 text-sm outline-none focus:border-[#6845d7]"
               />
             </div>
 
             <div>
-              <label className="block text-xs text-[#9d95b3]">Short bio</label>
+              <label className="block text-xs font-bold text-[#242035]">Short Bio</label>
               <textarea
                 rows={3}
                 value={editBio}
                 onChange={(e) => setEditBio(e.target.value)}
                 placeholder="Topics you enjoy talking about..."
-                className="mt-1.5 w-full rounded-xl bg-[#0a080f] px-3.5 py-2.5 text-sm text-white ring-1 ring-white/15"
+                className="mt-1.5 w-full rounded-2xl border border-[#e7e4ed] bg-[#fbfaf8] px-3.5 py-2.5 text-sm outline-none focus:border-[#6845d7]"
               />
             </div>
 
             <button
               type="submit"
               disabled={savingProfile}
-              className="w-full rounded-xl bg-[#ff5e3a] py-2.5 text-xs font-semibold text-white hover:bg-[#ff704f]"
+              className="min-h-[46px] w-full rounded-2xl bg-[#6845d7] py-2.5 text-sm font-bold text-white"
             >
               {savingProfile ? 'Saving...' : 'Save profile'}
             </button>
           </form>
 
+          {/* Safety Centre, Blocks, Reports & Actions */}
           <div className="space-y-4">
-            <div className="rounded-2xl border border-white/10 bg-[#13101b] p-6">
-              <div className="flex items-center gap-2 text-base font-bold text-white">
-                <Shield className="h-4 w-4 text-[#2ee6b8]" />
-                Privacy & Trust Score
+            <section className="space-y-4 rounded-[21px] border border-[#e7e4ed] bg-white p-6">
+              <div className="flex items-center gap-2 text-base font-bold text-[#242035]">
+                <Shield className="h-4 w-4 text-[#107758]" />
+                Safety Centre
               </div>
-              <p className="mt-2 text-xs leading-relaxed text-[#9d95b3]">
-                Your public handle is <span className="font-semibold text-white">{me.publicHandle}</span>. Your mobile
-                number is never shared with callers.
+              <p className="text-xs leading-relaxed text-[#706b80]">
+                Your alias is visible in calls; your phone number is strictly private. End, block, or report at any
+                moment — paid time pauses on report.
               </p>
-              <div className="mt-4 flex items-center justify-between rounded-xl bg-[#0a080f] p-4 ring-1 ring-white/10">
-                <span className="text-xs text-[#9d95b3]">Account Trust Score</span>
-                <span className="text-xl font-bold text-[#2ee6b8] tabular-nums">{me.trustScore} / 100</span>
+
+              {/* My Reports */}
+              <div>
+                <h3 className="mb-2 text-xs font-bold uppercase tracking-wider text-[#706b80]">My Reports</h3>
+                {safetyOverview.reports.length === 0 ? (
+                  <p className="text-xs text-[#706b80]">No reports submitted.</p>
+                ) : (
+                  <div className="space-y-2">
+                    {safetyOverview.reports.slice(0, 5).map((r) => (
+                      <div key={r.id} className="rounded-2xl bg-[#fbfaf8] px-3.5 py-2.5 text-xs ring-1 ring-[#e7e4ed]">
+                        <div className="flex items-center justify-between font-bold text-[#242035]">
+                          <span>Case #{r.id.slice(0, 6)} · {r.reported_nickname}</span>
+                          <span className="text-[#6845d7]">{r.status}</span>
+                        </div>
+                        <p className="mt-0.5 text-[11px] text-[#706b80]">{r.reason}</p>
+                      </div>
+                    ))}
+                  </div>
+                )}
               </div>
 
-              <div className="mt-5 flex flex-wrap gap-3">
+              {/* Blocked Accounts */}
+              <div>
+                <h3 className="mb-2 text-xs font-bold uppercase tracking-wider text-[#706b80]">Blocked Accounts</h3>
+                {safetyOverview.blocks.length === 0 ? (
+                  <p className="text-xs text-[#706b80]">Your block list is empty.</p>
+                ) : (
+                  <div className="space-y-2">
+                    {safetyOverview.blocks.map((b) => (
+                      <div key={b.blocked_id} className="flex items-center justify-between text-xs">
+                        <span className="font-bold text-[#242035]">
+                          {b.nickname} ({b.public_handle})
+                        </span>
+                        <button
+                          onClick={() => handleUnblock(b.blocked_id)}
+                          className="rounded-full border border-[#e7e4ed] bg-white px-3 py-1 font-bold text-[#242035] hover:bg-[#f0edff]"
+                        >
+                          Unblock
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+
+              <div className="divide-y divide-[#e7e4ed] border-t border-[#e7e4ed] pt-2 text-xs font-bold">
+                <button
+                  type="button"
+                  onClick={() => setRulesModalOpen(true)}
+                  className="flex w-full items-center justify-between py-3 text-left text-[#242035]"
+                >
+                  <span>Community rules & privacy notice</span>
+                  <ChevronRight className="h-4 w-4 text-[#706b80]" />
+                </button>
+                <Link href="/admin" className="flex w-full items-center justify-between py-3 text-[#242035]">
+                  <span>Staff Moderation & Admin Desk</span>
+                  <ChevronRight className="h-4 w-4 text-[#706b80]" />
+                </Link>
+                <Link href="/delete-account" className="flex w-full items-center justify-between py-3 text-[#242035]">
+                  <span>Web Account Deletion Request</span>
+                  <ChevronRight className="h-4 w-4 text-[#706b80]" />
+                </Link>
+              </div>
+
+              <div className="flex flex-wrap gap-2.5 pt-2">
                 <button
                   onClick={logout}
-                  className="flex items-center gap-1.5 rounded-xl bg-[#1b1726] px-4 py-2.5 text-xs font-semibold text-white ring-1 ring-white/10"
+                  className="inline-flex items-center gap-1.5 rounded-2xl bg-[#f0edff] px-4 py-2.5 text-xs font-bold text-[#5833c6]"
                 >
-                  <LogOut className="h-4 w-4" />
+                  <LogOut className="h-3.5 w-3.5" />
                   Switch account
                 </button>
                 <button
                   onClick={handleDeleteOwnAccount}
-                  className="flex items-center gap-1.5 rounded-xl bg-red-500/15 px-4 py-2.5 text-xs font-semibold text-red-300 hover:bg-red-500/25"
+                  className="inline-flex items-center gap-1.5 rounded-2xl bg-[#ffebed] px-4 py-2.5 text-xs font-bold text-[#b62f3d]"
                 >
-                  <Trash2 className="h-4 w-4" />
+                  <Trash2 className="h-3.5 w-3.5" />
                   Delete account
                 </button>
               </div>
-            </div>
+            </section>
           </div>
         </main>
       )}
 
-      {/* Mobile Bottom Navigation */}
-      <nav className="fixed bottom-0 left-0 right-0 z-30 border-t border-white/10 bg-[#0a080f]/95 backdrop-blur-xl md:hidden">
-        <div className="mx-auto grid max-w-md grid-cols-3 py-2">
-          <button
-            onClick={() => setTab('discover')}
-            className={`flex flex-col items-center gap-1 py-1 text-xs font-medium ${
-              tab === 'discover' ? 'text-[#ff5e3a]' : 'text-[#9d95b3]'
-            }`}
-          >
-            <Radio className="h-5 w-5" />
-            Discover
-          </button>
-          <button
-            onClick={() => setTab('wallet')}
-            className={`flex flex-col items-center gap-1 py-1 text-xs font-medium ${
-              tab === 'wallet' ? 'text-[#f2b84b]' : 'text-[#9d95b3]'
-            }`}
-          >
-            <Coins className="h-5 w-5" />
-            {me.gender === 'MALE' ? 'Coins' : 'Earnings'}
-          </button>
-          <button
-            onClick={() => setTab('profile')}
-            className={`flex flex-col items-center gap-1 py-1 text-xs font-medium ${
-              tab === 'profile' ? 'text-[#2ee6b8]' : 'text-[#9d95b3]'
-            }`}
-          >
-            <User className="h-5 w-5" />
-            Safety
-          </button>
+      {/* Mobile 5-Tab Bottom Navigation */}
+      <nav className="fixed bottom-0 left-0 right-0 z-30 border-t border-[#e7e4ed] bg-[#fffeff]/95 backdrop-blur-lg md:hidden">
+        <div className="mx-auto grid max-w-md grid-cols-5 py-2">
+          {[
+            { key: 'meet', label: 'Meet', Icon: Phone },
+            { key: 'again', label: 'Again', Icon: RotateCcw },
+            { key: 'hosts', label: 'Hosts', Icon: Star },
+            { key: 'wallet', label: fourthTabLabel, Icon: me.gender === 'MALE' ? Coins : BarChart3 },
+            { key: 'me', label: 'Me', Icon: User },
+          ].map(({ key, label, Icon }) => (
+            <button
+              key={key}
+              onClick={() => setTab(key as TabKey)}
+              className={`flex flex-col items-center gap-1 py-1 text-[11px] font-bold ${
+                tab === key ? 'text-[#6845d7]' : 'text-[#777183]'
+              }`}
+            >
+              <Icon className="h-5 w-5" />
+              {label}
+            </button>
+          ))}
         </div>
       </nav>
 
+      {/* Modals: Language Picker, Malayalam Prompt, Two Takes Preview, Payout, Community Rules */}
+      {langModalOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#201635]/50 p-4 backdrop-blur-sm">
+          <div className="w-full max-w-sm rounded-[25px] bg-[#fbfaf8] p-6 shadow-xl">
+            <div className="flex items-center justify-between">
+              <h3 className="text-lg font-bold text-[#242035]">Conversation language</h3>
+              <button
+                onClick={() => setLangModalOpen(false)}
+                className="flex h-9 w-9 items-center justify-center rounded-full border border-[#e7e4ed] bg-white"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+            <div className="mt-4 divide-y divide-[#e7e4ed]">
+              {languages.map((l) => (
+                <button
+                  key={l.code}
+                  onClick={() => {
+                    setSelectedLang(l.code);
+                    setLangModalOpen(false);
+                  }}
+                  className="flex w-full items-center justify-between py-3 text-left text-sm font-bold text-[#242035]"
+                >
+                  <span>
+                    {l.label} <span className="ml-1 text-xs font-normal text-[#706b80]">({l.native})</span>
+                  </span>
+                  {selectedLang === l.code ? <Check className="h-4 w-4 text-[#6845d7]" /> : <Globe className="h-4 w-4 text-[#706b80]" />}
+                </button>
+              ))}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {promptModalOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#201635]/50 p-4 backdrop-blur-sm">
+          <div className="w-full max-w-sm space-y-4 rounded-[25px] bg-[#fbfaf8] p-6 shadow-xl">
+            <div className="flex items-center justify-between">
+              <h3 className="text-lg font-bold text-[#242035]">Malayalam prompt</h3>
+              <button
+                onClick={() => setPromptModalOpen(false)}
+                className="flex h-9 w-9 items-center justify-center rounded-full border border-[#e7e4ed] bg-white"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+            <p lang="ml" className="text-lg font-bold leading-[1.65] text-[#242035]">
+              {currentPrompt.ml}
+            </p>
+            <p className="text-xs text-[#706b80]">{currentPrompt.en}</p>
+            <button
+              onClick={() => setPromptModalOpen(false)}
+              className="w-full rounded-2xl bg-[#6845d7] py-3 text-sm font-bold text-white"
+            >
+              Done
+            </button>
+          </div>
+        </div>
+      )}
+
+      {twoTakePreviewOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#201635]/50 p-4 backdrop-blur-sm">
+          <div className="w-full max-w-sm space-y-3 rounded-[25px] bg-[#fbfaf8] p-6 shadow-xl">
+            <div className="flex items-center justify-between">
+              <h3 className="text-lg font-bold text-[#242035]">Two takes · {deck.label}</h3>
+              <button
+                onClick={() => setTwoTakePreviewOpen(false)}
+                className="flex h-9 w-9 items-center justify-center rounded-full border border-[#e7e4ed] bg-white"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+            <div className="rounded-2xl bg-[#f0edff] p-3.5 text-xs leading-relaxed text-[#242035]">
+              In a live call, both people vote privately — choices reveal only when both pick. Take 30 seconds each to
+              explain your pick!
+            </div>
+            {deck.eitherOr.map((choice, idx) => (
+              <button
+                key={choice}
+                onClick={() => setTwoTakeChoice(idx)}
+                className={`w-full rounded-2xl py-3 text-sm font-bold ${
+                  twoTakeChoice === idx ? 'bg-[#6845d7] text-white' : 'bg-[#f0edff] text-[#5833c6]'
+                }`}
+              >
+                {choice}
+              </button>
+            ))}
+            {twoTakeChoice !== null && (
+              <p className="text-center text-xs font-bold text-[#107758]">
+                Nice pick! Start a match on Meet to play live with a partner.
+              </p>
+            )}
+          </div>
+        </div>
+      )}
+
+      {payoutModalOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#201635]/50 p-4 backdrop-blur-sm">
+          <form onSubmit={handleWithdraw} className="w-full max-w-sm space-y-4 rounded-[25px] bg-[#fbfaf8] p-6 shadow-xl">
+            <div className="flex items-center justify-between">
+              <h3 className="text-lg font-bold text-[#242035]">Request UPI payout</h3>
+              <button
+                type="button"
+                onClick={() => setPayoutModalOpen(false)}
+                className="flex h-9 w-9 items-center justify-center rounded-full border border-[#e7e4ed] bg-white"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+            <p className="text-xs text-[#706b80]">
+              Minimum payout ₹{((walletSummary?.minPayoutPaise ?? 50000) / 100).toFixed(0)}. Sec 194J / 206AA TDS rules
+              apply automatically based on KYC PAN status.
+            </p>
+            <input
+              type="number"
+              min={500}
+              value={withdrawRupees}
+              onChange={(e) => setWithdrawRupees(e.target.value)}
+              className="w-full rounded-2xl border border-[#e7e4ed] bg-white px-4 py-3 text-sm font-bold tabular-nums outline-none focus:border-[#6845d7]"
+            />
+            <button type="submit" className="w-full rounded-2xl bg-[#6845d7] py-3 text-sm font-bold text-white">
+              Submit payout request
+            </button>
+          </form>
+        </div>
+      )}
+
+      {rulesModalOpen && <CommunityRulesModal onClose={() => setRulesModalOpen(false)} />}
+
       {toast && (
-        <div className="fixed bottom-20 left-1/2 z-40 -translate-x-1/2 rounded-full bg-white px-4 py-2 text-xs font-semibold text-[#0a080f] shadow-xl md:bottom-8">
+        <div className="fixed bottom-20 left-1/2 z-50 -translate-x-1/2 rounded-2xl bg-[#242035] px-4 py-2.5 text-xs font-bold text-white shadow-lg md:bottom-8">
           {toast}
         </div>
       )}
+    </div>
+  );
+}
+
+function CommunityRulesModal({ onClose }: { onClose: () => void }) {
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#201635]/50 p-4 backdrop-blur-sm">
+      <div className="w-full max-w-md space-y-4 rounded-[25px] bg-[#fbfaf8] p-6 shadow-xl">
+        <div className="flex items-center justify-between">
+          <div className="flex items-center gap-2 text-lg font-bold text-[#242035]">
+            <ShieldAlert className="h-5 w-5 text-[#6845d7]" />
+            Community Rules & Privacy
+          </div>
+          <button
+            onClick={onClose}
+            className="flex h-9 w-9 items-center justify-center rounded-full border border-[#e7e4ed] bg-white"
+          >
+            <X className="h-4 w-4" />
+          </button>
+        </div>
+        <div className="space-y-2.5 text-xs leading-relaxed text-[#706b80]">
+          <p>
+            <strong className="text-[#242035]">18+ Only:</strong> This platform is strictly for adults. Suspected minor
+            or child-safety violations trigger immediate restriction and escalation.
+          </p>
+          <p>
+            <strong className="text-[#242035]">Respect & Zero Nudity:</strong> Sexual solicitation, coercion,
+            harassment, hate speech, or recording calls without consent is prohibited. Video requires live mutual
+            consent.
+          </p>
+          <p>
+            <strong className="text-[#242035]">No Contact / Scam Exchange:</strong> Never share phone numbers, WhatsApp,
+            Instagram, external UPI IDs, or OTPs. Chat automatically holds messages containing phone numbers or payment
+            links.
+          </p>
+        </div>
+        <button onClick={onClose} className="w-full rounded-2xl bg-[#6845d7] py-3 text-sm font-bold text-white">
+          I understand
+        </button>
+      </div>
     </div>
   );
 }

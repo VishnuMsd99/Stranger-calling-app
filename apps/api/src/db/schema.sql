@@ -52,6 +52,18 @@ CREATE TABLE IF NOT EXISTS user_blocks (
   PRIMARY KEY (blocker_id, blocked_id)
 );
 
+CREATE TABLE IF NOT EXISTS reconnect_invites (
+  id TEXT PRIMARY KEY,
+  call_id TEXT NOT NULL REFERENCES calls(id) ON DELETE CASCADE,
+  from_user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  to_user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  topic TEXT NOT NULL DEFAULT 'Chill Talk',
+  language TEXT NOT NULL DEFAULT 'ml',
+  status TEXT NOT NULL DEFAULT 'PENDING' CHECK (status IN ('PENDING', 'MUTUAL', 'REMOVED')),
+  expires_at TEXT NOT NULL,
+  created_at TEXT NOT NULL
+);
+
 CREATE TABLE IF NOT EXISTS coin_packs (
   id TEXT PRIMARY KEY,
   title TEXT NOT NULL,

@@ -4,21 +4,29 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Room, RoomEvent, Track } from 'livekit-client';
 import {
   AlertTriangle,
+  Ban,
   Eye,
   EyeOff,
+  Flag,
   Gift,
+  Languages,
   MessageCircle,
   Mic,
   MicOff,
   PhoneOff,
+  RefreshCw,
   Send,
-  ShieldAlert,
+  Shield,
   Sparkles,
+  Trash2,
   Video,
   VideoOff,
+  X,
 } from 'lucide-react';
 import { Socket } from 'socket.io-client';
-import { ActiveCallSession, apiFetch, getApiUrl, SelfProfile } from '@/lib/api';
+import { AvatarArt } from '@/components/AvatarArt';
+import { ActiveCallSession, apiFetch, CallEndSummary, getApiUrl, SelfProfile } from '@/lib/api';
+import { containsRestrictedContactInfo, getTopicDeck } from '@/lib/prompts';
 
 interface ChatItem {
   id: string;
@@ -26,6 +34,7 @@ interface ChatItem {
   messageType: 'TEXT' | 'GIFT' | 'ICEBREAKER';
   content: string;
   giftCoins?: number;
+  isMine?: boolean;
 }
 
 interface IcebreakerCard {
@@ -40,7 +49,7 @@ interface Props {
   token: string;
   socket: Socket | null;
   onBalanceChange: (newCoins: number) => void;
-  onCallEnded: (reason?: string) => void;
+  onCallEnded: (reason?: string, summary?: CallEndSummary) => void;
 }
 
 const GIFTS = [
@@ -51,34 +60,44 @@ const GIFTS = [
 ];
 
 export default function ActiveCallStage({ session, me, token, socket, onBalanceChange, onCallEnded }: Props) {
-  const [callAccepted, setCallAccepted] = useState(
-    !session.isInitiator || session.callStatus === 'ACTIVE'
-  );
+  const [callAccepted, setCallAccepted] = useState(!session.isInitiator || session.callStatus === 'ACTIVE');
   const [elapsedSeconds, setElapsedSeconds] = useState(session.durationSeconds ?? 0);
   const [inFreeVibeCheck, setInFreeVibeCheck] = useState(
     (session.durationSeconds ?? 0) <= session.freeVibeCheckSeconds
   );
   const [darkScreenPaused, setDarkScreenPaused] = useState(false);
   const [remainingCoins, setRemainingCoins] = useState(me.coinBalance);
+  const [coinsSpent, setCoinsSpent] = useState(0);
   const [sessionEarnedPaise, setSessionEarnedPaise] = useState(0);
 
   const [muted, setMuted] = useState(false);
   const mutedRef = useRef(false);
-  const [camOff, setCamOff] = useState(session.callType === 'AUDIO');
+  const [camOff, setCamOff] = useState(true);
   const [myRevealConsent, setMyRevealConsent] = useState(false);
+  const myRevealRef = useRef(false);
   const [mutuallyRevealed, setMutuallyRevealed] = useState(false);
-  const [mediaStatus, setMediaStatus] = useState('Connecting media...');
+  const [mediaStatus, setMediaStatus] = useState('Connecting audio booth...');
   const [needsPlayTap, setNeedsPlayTap] = useState(false);
 
   const [chatOpen, setChatOpen] = useState(false);
-  const [showIcebreaker, setShowIcebreaker] = useState(true);
+  const chatOpenRef = useRef(false);
+  const [unreadChat, setUnreadChat] = useState(0);
   const [videoCover, setVideoCover] = useState(false);
   const [chatInput, setChatInput] = useState('');
+  const [chatWarning, setChatWarning] = useState('Please keep contact and payment details private.');
+  const [chatError, setChatError] = useState(false);
   const [messages, setMessages] = useState<ChatItem[]>([]);
+
+  const topicDeck = getTopicDeck(session.topic || session.peer.moods?.[0] || 'Chill Talk');
   const [icebreakers, setIcebreakers] = useState<IcebreakerCard[]>([]);
   const [activeCard, setActiveCard] = useState<IcebreakerCard | null>(null);
+  const [showMalayalam, setShowMalayalam] = useState(false);
+  const [twoTakeOpen, setTwoTakeOpen] = useState(false);
+  const [myPick, setMyPick] = useState<number | null>(null);
+  const [peerPick, setPeerPick] = useState<number | null>(null);
 
   const [reportOpen, setReportOpen] = useState(false);
+  const [blockConfirmOpen, setBlockConfirmOpen] = useState(false);
   const [reportReason, setReportReason] = useState('Inappropriate behavior');
   const [reportDetails, setReportDetails] = useState('');
   const [submittingReport, setSubmittingReport] = useState(false);
@@ -96,30 +115,49 @@ export default function ActiveCallStage({ session, me, token, socket, onBalanceC
   const pendingOfferRef = useRef<RTCSessionDescriptionInit | null>(null);
   const pendingIceRef = useRef<RTCIceCandidateInit[]>([]);
   const wakeLockRef = useRef<{ release: () => Promise<void> } | null>(null);
+
   const endedRef = useRef(false);
+  const elapsedRef = useRef(session.durationSeconds ?? 0);
+  const coinsSpentRef = useRef(0);
+  const hostEarnedRef = useRef(0);
   const onCallEndedRef = useRef(onCallEnded);
   onCallEndedRef.current = onCallEnded;
   const onBalanceChangeRef = useRef(onBalanceChange);
   onBalanceChangeRef.current = onBalanceChange;
 
-  const finishCall = useCallback((reason?: string) => {
-    if (endedRef.current) return;
-    endedRef.current = true;
-    try {
-      lkRoomRef.current?.disconnect();
-    } catch {
-      // Ignore
-    }
-    lkRoomRef.current = null;
-    try {
-      pcRef.current?.close();
-    } catch {
-      // Ignore
-    }
-    pcRef.current = null;
-    localStreamRef.current?.getTracks().forEach((t) => t.stop());
-    onCallEndedRef.current(reason);
-  }, []);
+  const finishCall = useCallback(
+    (reason?: string) => {
+      if (endedRef.current) return;
+      endedRef.current = true;
+      try {
+        lkRoomRef.current?.disconnect();
+      } catch {
+        // Ignore
+      }
+      lkRoomRef.current = null;
+      try {
+        pcRef.current?.close();
+      } catch {
+        // Ignore
+      }
+      pcRef.current = null;
+      localStreamRef.current?.getTracks().forEach((t) => t.stop());
+
+      onCallEndedRef.current(reason, {
+        callId: session.callId,
+        callType: session.callType,
+        topic: session.topic || topicDeck.topic,
+        language: session.language || 'ml',
+        peer: session.peer,
+        durationSeconds: elapsedRef.current,
+        coinsSpent: coinsSpentRef.current,
+        hostEarnedPaise: hostEarnedRef.current,
+        freeVibeCheckSeconds: session.freeVibeCheckSeconds,
+        reason,
+      });
+    },
+    [session.callId, session.callType, session.topic, session.language, session.peer, session.freeVibeCheckSeconds, topicDeck.topic]
+  );
 
   const endCallOnServer = useCallback(
     async (reason: 'USER_ENDED' | 'PEER_DISCONNECTED' | 'REJECTED', keepalive = false) => {
@@ -135,13 +173,13 @@ export default function ActiveCallStage({ session, me, token, socket, onBalanceC
           cache: 'no-store',
         });
       } catch {
-        // Ignore network errors during hangup cleanup
+        // Ignore cleanup fetch failure
       }
     },
     [session.callId, token]
   );
 
-  // Ensure unexpected tab close / refresh notifies backend & peer immediately
+  // Unexpected tab close / navigation cleanup
   useEffect(() => {
     const handleUnload = () => {
       if (endedRef.current) return;
@@ -160,43 +198,61 @@ export default function ActiveCallStage({ session, me, token, socket, onBalanceC
     darkPausedRef.current = darkScreenPaused;
   }, [darkScreenPaused]);
 
-  // Keep screen awake + active MediaSession + recover audio/mic when returning from background/lock
+  useEffect(() => {
+    myRevealRef.current = myRevealConsent;
+  }, [myRevealConsent]);
+
+  useEffect(() => {
+    chatOpenRef.current = chatOpen;
+  }, [chatOpen]);
+
+  // Keep screen awake + MediaSession + keep AUDIO alive when screen turns off,
+  // while immediately withdrawing video reveal on backgrounding (PDF page 9)
   useEffect(() => {
     let active = true;
 
-    async function acquireWakeLock() {
+    async function requestWakeLock() {
       try {
         const nav = navigator as Navigator & {
           wakeLock?: { request: (type: 'screen') => Promise<{ release: () => Promise<void> }> };
         };
-        if (nav.wakeLock && active) {
+        if (nav.wakeLock && document.visibilityState === 'visible') {
           wakeLockRef.current = await nav.wakeLock.request('screen');
         }
       } catch {
-        // WakeLock unsupported or denied on this browser
+        // Ignore unsupported browser
       }
     }
 
-    acquireWakeLock();
+    requestWakeLock();
 
     if (typeof navigator !== 'undefined' && 'mediaSession' in navigator) {
       try {
         navigator.mediaSession.metadata = new MediaMetadata({
           title: `Call with ${session.peer.nickname}`,
-          artist: 'Live Encrypted Call',
+          artist: 'Webtooliner Private Booth',
         });
         navigator.mediaSession.playbackState = 'playing';
       } catch {
-        // Ignore unsupported MediaSession metadata
+        // Ignore
       }
     }
 
     const handleVisibility = () => {
-      if (document.visibilityState === 'visible') {
-        acquireWakeLock();
-        localStreamRef.current?.getAudioTracks().forEach((t) => {
-          t.enabled = !mutedRef.current;
+      if (!active) return;
+      if (document.hidden && session.callType === 'VIDEO' && myRevealRef.current) {
+        myRevealRef.current = false;
+        setMyRevealConsent(false);
+        setMutuallyRevealed(false);
+        lkRoomRef.current?.localParticipant.setCameraEnabled(false).catch(() => undefined);
+        localStreamRef.current?.getVideoTracks().forEach((t) => {
+          t.enabled = false;
         });
+        apiFetch(`/api/calls/${session.callId}/reveal`, { method: 'POST', body: JSON.stringify({ consent: false }) }, token).catch(
+          () => undefined
+        );
+      } else if (document.visibilityState === 'visible') {
+        requestWakeLock();
         lkRoomRef.current?.localParticipant.setMicrophoneEnabled(!mutedRef.current).catch(() => undefined);
         remoteVideoRef.current?.play().catch(() => undefined);
         remoteAudioRef.current?.play().catch(() => undefined);
@@ -217,19 +273,58 @@ export default function ActiveCallStage({ session, me, token, socket, onBalanceC
         }
       }
     };
-  }, [session.peer.nickname]);
+  }, [session.peer.nickname, session.callType, session.callId, token]);
 
-  // Fetch Icebreaker prompt cards
+  // Fetch Icebreakers & seed topic card
   useEffect(() => {
+    const initialCards: IcebreakerCard[] = topicDeck.prompts.map((p, i) => ({
+      id: `topic-${topicDeck.topic}-${i}`,
+      text: p.en,
+      malayalam: p.ml,
+    }));
+    setIcebreakers(initialCards);
+    setActiveCard(initialCards[0] ?? null);
+
     apiFetch<{ cards: IcebreakerCard[] }>('/api/calls/icebreakers')
       .then((res) => {
-        setIcebreakers(res.cards);
-        if (res.cards.length > 0) setActiveCard(res.cards[0]);
+        if (res.cards.length > 0 && topicDeck.topic === 'Chill Talk') {
+          setIcebreakers([...initialCards, ...res.cards]);
+        }
       })
       .catch(() => undefined);
-  }, []);
+  }, [topicDeck]);
 
-  // Connect media (LiveKit SFU in production OR WebRTC P2P Socket.IO relay locally)
+  // Enforce consent-before-camera publishing (zero camera stream transmitted until mutual reveal!)
+  useEffect(() => {
+    if (session.callType !== 'VIDEO') return;
+    const enable = mutuallyRevealed;
+    setCamOff(!enable);
+
+    localStreamRef.current?.getVideoTracks().forEach((t) => {
+      t.enabled = enable;
+    });
+
+    const room = lkRoomRef.current;
+    if (room) {
+      room.localParticipant
+        .setCameraEnabled(enable)
+        .then(() => {
+          if (enable) {
+            const camPub = Array.from(room.localParticipant.videoTrackPublications.values())[0];
+            if (camPub?.track && localVideoRef.current) {
+              camPub.track.attach(localVideoRef.current);
+            }
+          }
+        })
+        .catch(() => undefined);
+    }
+
+    if (!enable) {
+      setDarkScreenPaused(false);
+    }
+  }, [mutuallyRevealed, session.callType]);
+
+  // Connect media (LiveKit SFU OR WebRTC P2P relay)
   useEffect(() => {
     let cancelled = false;
     localMediaReadyRef.current = false;
@@ -258,8 +353,7 @@ export default function ActiveCallStage({ session, me, token, socket, onBalanceC
     }
 
     async function sendOffer(pc: RTCPeerConnection) {
-      if (!socket) return;
-      if (pc.signalingState !== 'stable') return;
+      if (!socket || pc.signalingState !== 'stable') return;
       const offer = await pc.createOffer();
       await pc.setLocalDescription(offer);
       socket.emit('webrtc:signal', {
@@ -279,11 +373,11 @@ export default function ActiveCallStage({ session, me, token, socket, onBalanceC
             setCallAccepted(true);
             if (track.kind === Track.Kind.Video && remoteVideoRef.current) {
               track.attach(remoteVideoRef.current);
-              setMediaStatus('LiveKit HD Connected');
+              setMediaStatus('LiveKit HD Video Ready');
             }
             if (track.kind === Track.Kind.Audio && remoteAudioRef.current) {
               track.attach(remoteAudioRef.current);
-              setMediaStatus('LiveKit Audio Connected');
+              setMediaStatus('Voice Connected');
             }
           });
 
@@ -312,18 +406,15 @@ export default function ActiveCallStage({ session, me, token, socket, onBalanceC
 
           await room.connect(session.media.livekitUrl, session.media.token);
           await room.localParticipant.setMicrophoneEnabled(true);
-          if (session.callType === 'VIDEO') {
-            await room.localParticipant.setCameraEnabled(true);
-            const camPub = Array.from(room.localParticipant.videoTrackPublications.values())[0];
-            if (camPub?.track && localVideoRef.current) {
-              camPub.track.attach(localVideoRef.current);
-            }
+          // Do not publish camera until mutual reveal consent!
+          await room.localParticipant.setCameraEnabled(false).catch(() => undefined);
+          if (!cancelled) {
+            setMediaStatus(session.callType === 'VIDEO' ? 'Voice active · Camera hidden' : 'Voice connected (encrypted)');
           }
-          if (!cancelled) setMediaStatus('Connected (Encrypted SFU)');
           return;
         }
 
-        // WebRTC P2P Relay with configured STUN + TURN servers
+        // WebRTC P2P Relay
         const iceServers = session.media.iceServers?.length
           ? session.media.iceServers
           : [{ urls: 'stun:stun.l.google.com:19302' }, { urls: 'stun:stun1.l.google.com:19302' }];
@@ -354,22 +445,17 @@ export default function ActiveCallStage({ session, me, token, socket, onBalanceC
             remoteAudioRef.current.volume = 1;
             remoteAudioRef.current.play().catch(() => setNeedsPlayTap(true));
           }
-          setMediaStatus('Connected');
+          setMediaStatus(session.callType === 'VIDEO' ? 'Voice active · Camera hidden' : 'Voice connected');
         };
 
         pc.oniceconnectionstatechange = () => {
           if (pc.iceConnectionState === 'connected' || pc.iceConnectionState === 'completed') {
-            setMediaStatus('Connected');
+            setMediaStatus(session.callType === 'VIDEO' ? 'Voice active · Camera hidden' : 'Voice connected');
           } else if (pc.iceConnectionState === 'checking') {
-            setMediaStatus('Connecting network...');
+            setMediaStatus('Connecting audio...');
           } else if (pc.iceConnectionState === 'failed' || pc.iceConnectionState === 'disconnected') {
-            setMediaStatus('NAT blocked — configure TURN or LiveKit Cloud');
+            setMediaStatus('Network interrupted — reconnecting');
           }
-        };
-
-        pc.onconnectionstatechange = () => {
-          if (pc.connectionState === 'connected') setMediaStatus('Connected');
-          else if (pc.connectionState === 'failed') setMediaStatus('Connection failed — configure TURN or LiveKit Cloud');
         };
 
         pc.onicecandidate = (event) => {
@@ -382,16 +468,11 @@ export default function ActiveCallStage({ session, me, token, socket, onBalanceC
           }
         };
 
-        const audioConstraints = {
-          echoCancellation: true,
-          noiseSuppression: true,
-          autoGainControl: true,
-        };
+        const audioConstraints = { echoCancellation: true, noiseSuppression: true, autoGainControl: true };
         const constraints = {
           audio: audioConstraints,
           video: session.callType === 'VIDEO' ? { facingMode: 'user', width: { ideal: 1280 }, height: { ideal: 720 } } : false,
         };
-        // Fallback to audio-only if camera is already in use by another browser tab on the same PC
         let stream = await navigator.mediaDevices.getUserMedia(constraints).catch(() => null);
         if (!stream && session.callType === 'VIDEO') {
           stream = await navigator.mediaDevices.getUserMedia({ audio: audioConstraints, video: false }).catch(() => null);
@@ -401,6 +482,10 @@ export default function ActiveCallStage({ session, me, token, socket, onBalanceC
           return;
         }
         if (stream) {
+          // Keep video tracks disabled until mutual reveal consent!
+          stream.getVideoTracks().forEach((t) => {
+            t.enabled = false;
+          });
           localStreamRef.current = stream;
           if (localVideoRef.current && session.callType === 'VIDEO' && stream.getVideoTracks().length > 0) {
             localVideoRef.current.srcObject = stream;
@@ -414,7 +499,7 @@ export default function ActiveCallStage({ session, me, token, socket, onBalanceC
         }
 
         localMediaReadyRef.current = true;
-        setMediaStatus(stream ? 'Connecting peer...' : 'Receive-only mode (cam/mic busy)');
+        setMediaStatus(stream ? 'Connecting peer...' : 'Receive-only audio');
 
         if (session.isInitiator && socket) {
           pendingReadyRef.current = false;
@@ -425,14 +510,11 @@ export default function ActiveCallStage({ session, me, token, socket, onBalanceC
             pendingOfferRef.current = null;
             await acceptOfferAndReply(pc, bufferedOffer);
           } else {
-            socket.emit('webrtc:ready', {
-              toUserId: session.peer.id,
-              callId: session.callId,
-            });
+            socket.emit('webrtc:ready', { toUserId: session.peer.id, callId: session.callId });
           }
         }
       } catch {
-        setMediaStatus('Call active (Audio/Chat ready)');
+        setMediaStatus('Call active (Audio & Chat ready)');
       }
     }
 
@@ -456,13 +538,14 @@ export default function ActiveCallStage({ session, me, token, socket, onBalanceC
     session.media.mode,
     session.media.livekitUrl,
     session.media.token,
+    session.media.iceServers,
     socket,
     token,
     endCallOnServer,
     finishCall,
   ]);
 
-  // Socket events for WebRTC signaling, chat, gifts, reveal, icebreakers, force-end
+  // Socket events for signaling, chat, gifts, reveal, icebreakers, Two Takes & call termination
   useEffect(() => {
     if (!socket) return;
 
@@ -473,7 +556,6 @@ export default function ActiveCallStage({ session, me, token, socket, onBalanceC
         return;
       }
       const pc = pcRef.current;
-      // Only send a fresh offer if we haven't connected yet
       if (pc.iceConnectionState === 'connected' || pc.iceConnectionState === 'completed') return;
       if (pc.signalingState === 'have-local-offer') {
         await pc.setLocalDescription({ type: 'rollback' }).catch(() => undefined);
@@ -530,12 +612,16 @@ export default function ActiveCallStage({ session, me, token, socket, onBalanceC
     const onReveal = (data: { callId: string; mutuallyRevealed: boolean }) => {
       if (data.callId === session.callId) {
         setMutuallyRevealed(data.mutuallyRevealed);
+        if (!data.mutuallyRevealed) {
+          setMyRevealConsent(false);
+        }
       }
     };
 
     const onChat = (msg: ChatItem & { callId: string }) => {
       if (msg.callId === session.callId) {
         setMessages((prev) => [...prev, msg]);
+        if (!chatOpenRef.current) setUnreadChat((c) => c + 1);
       }
     };
 
@@ -550,6 +636,7 @@ export default function ActiveCallStage({ session, me, token, socket, onBalanceC
             content: `Sent ${gift.giftName} (${gift.giftCoins} coins)`,
           },
         ]);
+        if (!chatOpenRef.current) setUnreadChat((c) => c + 1);
       }
     };
 
@@ -557,9 +644,17 @@ export default function ActiveCallStage({ session, me, token, socket, onBalanceC
       if (data.callId === session.callId) setActiveCard(data.card);
     };
 
+    const onTwoTake = (data: { callId: string; fromUserId: string; choiceIndex: number }) => {
+      if (data.callId === session.callId && data.fromUserId === session.peer.id) {
+        setPeerPick(data.choiceIndex);
+        setTwoTakeOpen(true);
+      }
+    };
+
     const onAccepted = (data: { callId: string }) => {
       if (data.callId === session.callId) {
         setCallAccepted(true);
+        elapsedRef.current = 0;
         setElapsedSeconds(0);
       }
     };
@@ -568,11 +663,18 @@ export default function ActiveCallStage({ session, me, token, socket, onBalanceC
       callId: string;
       durationSeconds: number;
       inFreeVibeCheck: boolean;
+      totalCoinsCharged?: number;
       callerCoinBalance: number;
       hostEarnedPaiseTotal: number;
     }) => {
       if (data.callId !== session.callId) return;
       setCallAccepted(true);
+      elapsedRef.current = data.durationSeconds;
+      if (typeof data.totalCoinsCharged === 'number') {
+        coinsSpentRef.current = data.totalCoinsCharged;
+        setCoinsSpent(data.totalCoinsCharged);
+      }
+      hostEarnedRef.current = data.hostEarnedPaiseTotal;
       setElapsedSeconds(data.durationSeconds);
       setInFreeVibeCheck(data.inFreeVibeCheck);
       setRemainingCoins(data.callerCoinBalance);
@@ -602,6 +704,7 @@ export default function ActiveCallStage({ session, me, token, socket, onBalanceC
     socket.on('call:chat-message', onChat);
     socket.on('call:gift-received', onGift);
     socket.on('call:icebreaker', onIcebreaker);
+    socket.on('call:twotake', onTwoTake);
     socket.on('call:ended', onEnded);
     socket.on('call:force-ended', onEnded);
     socket.on('call:rejected', onRejected);
@@ -615,27 +718,28 @@ export default function ActiveCallStage({ session, me, token, socket, onBalanceC
       socket.off('call:chat-message', onChat);
       socket.off('call:gift-received', onGift);
       socket.off('call:icebreaker', onIcebreaker);
+      socket.off('call:twotake', onTwoTake);
       socket.off('call:ended', onEnded);
       socket.off('call:force-ended', onEnded);
       socket.off('call:rejected', onRejected);
     };
   }, [socket, session.callId, session.peer.id, session.isInitiator, me.gender, finishCall]);
 
-  // Fallback status poll while still ringing so missed socket accept/reject/end is caught promptly
+  // Fallback poller while still ringing
   useEffect(() => {
     if (callAccepted) return;
-
     const ringPoller = setInterval(async () => {
       if (endedRef.current) return;
       try {
-        const statusRes = await apiFetch<{
-          status: string;
-          durationSeconds: number;
-          endReason?: string;
-        }>(`/api/calls/${session.callId}/status`, {}, token);
+        const statusRes = await apiFetch<{ status: string; durationSeconds: number; endReason?: string }>(
+          `/api/calls/${session.callId}/status`,
+          {},
+          token
+        );
         if (endedRef.current) return;
         if (statusRes.status === 'ACTIVE') {
           setCallAccepted(true);
+          elapsedRef.current = statusRes.durationSeconds;
           setElapsedSeconds(statusRes.durationSeconds);
         } else if (statusRes.status === 'ENDED' || statusRes.status === 'KILLED') {
           finishCall(statusRes.endReason || 'PEER_ENDED');
@@ -644,24 +748,24 @@ export default function ActiveCallStage({ session, me, token, socket, onBalanceC
         // Ignore transient network blip
       }
     }, 2500);
-
     return () => clearInterval(ringPoller);
   }, [callAccepted, session.callId, token, finishCall]);
 
-  // 1-second UI stopwatch (starts only after peer accepts) + authoritative billing & status sync
+  // 1-second stopwatch + authoritative billing & status sync
   useEffect(() => {
     if (!callAccepted) return;
-
     const coinsPerSec = Math.max(1, Math.round((session.ratePerMin ?? 120) / 60));
 
     const timer = setInterval(() => {
       if (endedRef.current) return;
       setElapsedSeconds((prev) => {
         const next = prev + 1;
+        elapsedRef.current = next;
         const free = next <= session.freeVibeCheckSeconds;
         setInFreeVibeCheck(free);
         if (!free && !darkPausedRef.current && me.gender === 'MALE') {
           setRemainingCoins((bal) => Math.max(0, bal - coinsPerSec));
+          setCoinsSpent((s) => s + coinsPerSec);
         }
         return next;
       });
@@ -692,8 +796,12 @@ export default function ActiveCallStage({ session, me, token, socket, onBalanceC
             token
           );
           if (endedRef.current) return;
+          elapsedRef.current = res.durationSeconds;
+          coinsSpentRef.current = res.totalCoinsCharged;
+          hostEarnedRef.current = res.hostEarnedPaiseTotal;
           setElapsedSeconds(res.durationSeconds);
           setInFreeVibeCheck(res.inFreeVibeCheck);
+          setCoinsSpent(res.totalCoinsCharged);
           setRemainingCoins(res.callerCoinBalance);
           setSessionEarnedPaise(res.hostEarnedPaiseTotal);
           if (me.gender === 'MALE') {
@@ -703,7 +811,6 @@ export default function ActiveCallStage({ session, me, token, socket, onBalanceC
             finishCall(res.terminateReason || 'ENDED');
           }
         } else {
-          // Callee fallback sync every 3s in case socket push was missed behind CDN
           const statusRes = await apiFetch<{
             status: string;
             durationSeconds: number;
@@ -713,6 +820,8 @@ export default function ActiveCallStage({ session, me, token, socket, onBalanceC
             endReason?: string;
           }>(`/api/calls/${session.callId}/status`, {}, token);
           if (endedRef.current) return;
+          elapsedRef.current = statusRes.durationSeconds;
+          hostEarnedRef.current = statusRes.hostEarnedPaiseTotal;
           setElapsedSeconds(statusRes.durationSeconds);
           setInFreeVibeCheck(statusRes.inFreeVibeCheck);
           setRemainingCoins(statusRes.callerCoinBalance);
@@ -722,7 +831,6 @@ export default function ActiveCallStage({ session, me, token, socket, onBalanceC
           }
         }
       } catch {
-        // Check status in case heartbeat failed because call already ended
         try {
           const fallback = await apiFetch<{ status: string; endReason?: string }>(
             `/api/calls/${session.callId}/status`,
@@ -733,7 +841,7 @@ export default function ActiveCallStage({ session, me, token, socket, onBalanceC
             finishCall(fallback.endReason || 'ENDED');
           }
         } catch {
-          // Ignore transient network blip
+          // Ignore transient error
         }
       }
     }, syncIntervalMs);
@@ -742,11 +850,23 @@ export default function ActiveCallStage({ session, me, token, socket, onBalanceC
       clearInterval(timer);
       clearInterval(heartbeat);
     };
-  }, [callAccepted, session.callId, session.isInitiator, session.freeVibeCheckSeconds, session.ratePerMin, me.gender, token, finishCall]);
+  }, [
+    callAccepted,
+    session.callId,
+    session.isInitiator,
+    session.freeVibeCheckSeconds,
+    session.ratePerMin,
+    me.gender,
+    token,
+    finishCall,
+  ]);
 
-  // Anti-Dark-Screen Guard: sample remote video brightness every 3 seconds
+  // Anti-Dark-Screen Guard (runs only when video is actually mutually revealed)
   useEffect(() => {
-    if (session.callType !== 'VIDEO') return;
+    if (session.callType !== 'VIDEO' || !mutuallyRevealed) {
+      setDarkScreenPaused(false);
+      return;
+    }
     const canvas = document.createElement('canvas');
     canvas.width = 32;
     canvas.height = 24;
@@ -761,12 +881,11 @@ export default function ActiveCallStage({ session, me, token, socket, onBalanceC
       for (let i = 0; i < pixels.length; i += 4) {
         lumaSum += 0.299 * pixels[i] + 0.587 * pixels[i + 1] + 0.114 * pixels[i + 2];
       }
-      const avgLuma = lumaSum / (32 * 24);
-      setDarkScreenPaused(avgLuma < 12);
+      setDarkScreenPaused(lumaSum / (32 * 24) < 12);
     }, 3000);
 
     return () => clearInterval(checker);
-  }, [session.callType]);
+  }, [session.callType, mutuallyRevealed]);
 
   function toggleMute() {
     const next = !muted;
@@ -779,6 +898,7 @@ export default function ActiveCallStage({ session, me, token, socket, onBalanceC
   }
 
   function toggleCam() {
+    if (!mutuallyRevealed) return;
     const next = !camOff;
     setCamOff(next);
     localStreamRef.current?.getVideoTracks().forEach((t) => {
@@ -790,6 +910,15 @@ export default function ActiveCallStage({ session, me, token, socket, onBalanceC
   async function toggleRevealConsent() {
     const next = !myRevealConsent;
     setMyRevealConsent(next);
+    if (!next) {
+      // Stop local camera first on withdrawal (PDF Page 9)
+      setMutuallyRevealed(false);
+      setCamOff(true);
+      lkRoomRef.current?.localParticipant.setCameraEnabled(false).catch(() => undefined);
+      localStreamRef.current?.getVideoTracks().forEach((t) => {
+        t.enabled = false;
+      });
+    }
     const res = await apiFetch<{ mutuallyRevealed: boolean }>(
       `/api/calls/${session.callId}/reveal`,
       { method: 'POST', body: JSON.stringify({ consent: next }) },
@@ -800,15 +929,27 @@ export default function ActiveCallStage({ session, me, token, socket, onBalanceC
 
   async function sendChat(e: React.FormEvent) {
     e.preventDefault();
-    if (!chatInput.trim()) return;
     const text = chatInput.trim();
+    if (!text) return;
+    if (containsRestrictedContactInfo(text)) {
+      setChatWarning('Message held: phone numbers, @handles, links, and UPI IDs stay hidden.');
+      setChatError(true);
+      return;
+    }
+    setChatError(false);
+    setChatWarning('Please keep contact and payment details private.');
     setChatInput('');
-    const res = await apiFetch<{ message: ChatItem }>(
-      `/api/calls/${session.callId}/chat`,
-      { method: 'POST', body: JSON.stringify({ content: text }) },
-      token
-    );
-    setMessages((prev) => [...prev, res.message]);
+    try {
+      const res = await apiFetch<{ message: ChatItem }>(
+        `/api/calls/${session.callId}/chat`,
+        { method: 'POST', body: JSON.stringify({ content: text }) },
+        token
+      );
+      setMessages((prev) => [...prev, { ...res.message, isMine: true }]);
+    } catch (err) {
+      setChatWarning(err instanceof Error ? err.message : 'Message could not be sent');
+      setChatError(true);
+    }
   }
 
   async function sendGift(giftName: string, giftCoins: number) {
@@ -818,13 +959,21 @@ export default function ActiveCallStage({ session, me, token, socket, onBalanceC
         { method: 'POST', body: JSON.stringify({ giftName, giftCoins }) },
         token
       );
-      onBalanceChange(res.senderBalance);
+      onBalanceChangeRef.current(res.senderBalance);
+      setRemainingCoins(res.senderBalance);
       setMessages((prev) => [
         ...prev,
-        { id: `${Date.now()}`, senderNickname: me.nickname, messageType: 'GIFT', content: `Sent ${giftName} (${giftCoins}c)` },
+        {
+          id: `${Date.now()}`,
+          senderNickname: me.nickname,
+          messageType: 'GIFT',
+          content: `Sent ${giftName} (${giftCoins}c)`,
+          isMine: true,
+        },
       ]);
     } catch (err) {
-      alert(err instanceof Error ? err.message : 'Gift failed');
+      setChatWarning(err instanceof Error ? err.message : 'Gift failed');
+      setChatError(true);
     }
   }
 
@@ -836,12 +985,32 @@ export default function ActiveCallStage({ session, me, token, socket, onBalanceC
     socket?.emit('call:icebreaker', { toUserId: session.peer.id, callId: session.callId, card });
   }
 
+  function submitTwoTakePick(choiceIndex: number) {
+    setMyPick(choiceIndex);
+    socket?.emit('call:twotake', {
+      toUserId: session.peer.id,
+      callId: session.callId,
+      topicIndex: 0,
+      choiceIndex,
+    });
+  }
+
   async function hangup() {
     if (endedRef.current) return;
     socket?.emit('call:end', { callId: session.callId });
     const req = endCallOnServer('USER_ENDED', true);
     await Promise.race([req, new Promise((resolve) => setTimeout(resolve, 1200))]);
     finishCall('USER_ENDED');
+  }
+
+  async function quickBlockPeer() {
+    await apiFetch(
+      '/api/calls/safety/block',
+      { method: 'POST', body: JSON.stringify({ targetUserId: session.peer.id }) },
+      token
+    ).catch(() => undefined);
+    await endCallOnServer('USER_ENDED', true);
+    finishCall('BLOCKED');
   }
 
   async function submitSafetyReport(e: React.FormEvent) {
@@ -871,306 +1040,502 @@ export default function ActiveCallStage({ session, me, token, socket, onBalanceC
   const mm = String(Math.floor(elapsedSeconds / 60)).padStart(2, '0');
   const ss = String(elapsedSeconds % 60).padStart(2, '0');
   const vibeRemaining = Math.max(0, session.freeVibeCheckSeconds - elapsedSeconds);
+  const ratePerMin = session.ratePerMin ?? 120;
 
   return (
-    <div className="fixed inset-0 z-50 flex flex-col bg-[#0b0911] text-[#f7f5fa]">
+    <div className="fixed inset-0 z-50 flex flex-col bg-[#fbfaf8] text-[#242035]">
       <audio ref={remoteAudioRef} autoPlay />
 
-      {/* Top Status & Safety Strip */}
-      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-white/10 bg-[#14111d]/90 px-3 py-2.5 backdrop-blur sm:px-4 sm:py-3">
-        <div className="flex min-w-0 items-center gap-2.5">
-          <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[#ff6b4a]/20 text-xs font-semibold text-[#ff6b4a] sm:h-10 sm:w-10 sm:text-sm">
-            {session.peer.nickname.slice(0, 2).toUpperCase()}
-          </div>
-          <div className="min-w-0">
-            <div className="flex items-center gap-1.5">
-              <span className="truncate text-sm font-semibold sm:text-base">{session.peer.nickname}</span>
-              <span className="hidden rounded-full bg-white/10 px-2 py-0.5 text-xs text-[#a8a1ba] sm:inline">
-                {session.peer.publicHandle}
-              </span>
+      {/* Top Booth Bar */}
+      <header className="border-b border-[#e7e4ed] bg-[#fbfaf8]/95 px-4 py-3 backdrop-blur">
+        <div className="mx-auto flex max-w-xl items-center justify-between gap-2">
+          <div className="flex min-w-0 items-center gap-2.5">
+            <AvatarArt avatarId={session.peer.avatarId} nickname={session.peer.nickname} size={42} />
+            <div className="min-w-0">
+              <div className="flex items-center gap-1.5">
+                <span className="truncate text-sm font-bold text-[#242035]">{session.peer.nickname}</span>
+                {session.peer.isVerifiedHost && <Shield className="h-3.5 w-3.5 shrink-0 text-[#107758]" />}
+              </div>
+              <p className="truncate text-xs text-[#706b80]">
+                {session.peer.publicHandle} · {mediaStatus}
+              </p>
             </div>
-            <p className="truncate text-[11px] text-[#a8a1ba] sm:text-xs">{mediaStatus}</p>
           </div>
-        </div>
 
-        <div className="flex items-center gap-1.5 sm:gap-2">
-          {!callAccepted ? (
-            <span className="rounded-full bg-amber-500/15 px-2.5 py-1 text-[11px] font-semibold text-amber-300 sm:px-3 sm:text-xs">
-              Ringing...
-            </span>
-          ) : inFreeVibeCheck ? (
-            <span className="rounded-full bg-[#2dd4bf]/15 px-2.5 py-1 text-[11px] font-semibold text-[#2dd4bf] tabular-nums sm:px-3 sm:text-xs">
-              Free {vibeRemaining}s
-            </span>
-          ) : me.gender === 'MALE' ? (
-            <span className="rounded-full bg-[#f5b731]/15 px-2.5 py-1 text-[11px] font-semibold text-[#f5b731] tabular-nums sm:px-3 sm:text-xs">
-              Bal: {remainingCoins}c
-            </span>
-          ) : (
-            <span className="rounded-full bg-[#2dd4bf]/15 px-2.5 py-1 text-[11px] font-semibold text-[#2dd4bf] tabular-nums sm:px-3 sm:text-xs">
-              +₹{(sessionEarnedPaise / 100).toFixed(2)}
-            </span>
-          )}
-          <span className="rounded-full bg-white/10 px-2.5 py-1 text-[11px] font-medium tabular-nums sm:px-3 sm:text-xs">
-            {mm}:{ss}
-          </span>
           <button
             onClick={() => setReportOpen(true)}
-            className="flex items-center gap-1 rounded-full bg-red-500/20 px-2.5 py-1.5 text-[11px] font-semibold text-red-300 hover:bg-red-500/30 sm:gap-1.5 sm:px-3 sm:text-xs"
+            className="inline-flex shrink-0 items-center gap-1.5 rounded-full border border-[#e7e4ed] bg-white px-3 py-1.5 text-xs font-bold text-[#242035] hover:bg-[#ffebed] hover:text-[#b62f3d]"
           >
-            <ShieldAlert className="h-3.5 w-3.5" />
-            <span>Report</span>
-            <span className="hidden sm:inline">&amp; Block</span>
+            <Flag className="h-3.5 w-3.5" />
+            Report
           </button>
+        </div>
+      </header>
+
+      {/* Main Scrollable Stage */}
+      <div className="flex-1 overflow-y-auto px-4 py-4">
+        <div className="mx-auto flex max-w-xl flex-col gap-3.5">
+          {/* Live Status & Transparent Billing Meter */}
+          <div
+            className={`flex flex-wrap items-center justify-between gap-2 rounded-2xl px-4 py-2.5 text-xs font-bold ${
+              !callAccepted
+                ? 'bg-amber-50 text-amber-800 ring-1 ring-amber-200'
+                : inFreeVibeCheck
+                  ? 'bg-[#ecf8f1] text-[#107758]'
+                  : me.gender === 'MALE'
+                    ? 'bg-[#f0edff] text-[#6845d7]'
+                    : 'bg-[#ecf8f1] text-[#107758]'
+            }`}
+          >
+            {!callAccepted ? (
+              <span>Ringing · First {session.freeVibeCheckSeconds}s free once answered</span>
+            ) : inFreeVibeCheck ? (
+              <span className="tabular-nums">
+                Free preview: {vibeRemaining}s left · {me.gender === 'MALE' ? `${ratePerMin}c/min after` : 'Earning active after 15s'}
+              </span>
+            ) : me.gender === 'MALE' ? (
+              <span className="tabular-nums">
+                Paid time · Spent {coinsSpent}c · Bal: {remainingCoins}c
+              </span>
+            ) : (
+              <span className="tabular-nums">Paid session · +₹{(sessionEarnedPaise / 100).toFixed(2)} accrued</span>
+            )}
+            <span className="rounded-full bg-white/80 px-2.5 py-0.5 text-[11px] font-bold text-[#242035] tabular-nums">
+              {mm}:{ss}
+            </span>
+          </div>
+
+          {needsPlayTap && (
+            <button
+              onClick={() => {
+                remoteVideoRef.current?.play().catch(() => undefined);
+                remoteAudioRef.current?.play().catch(() => undefined);
+                setNeedsPlayTap(false);
+              }}
+              className="rounded-2xl bg-[#6845d7] px-4 py-3 text-sm font-bold text-white"
+            >
+              Tap to Enable Sound & Video
+            </button>
+          )}
+
+          {/* Deep Plum Central Call Booth (Matching Prototype Screen) */}
+          <div className="relative overflow-hidden rounded-[27px] bg-[#242035] px-4 py-6 text-center text-white">
+            {session.callType === 'VIDEO' ? (
+              <div className="relative flex min-h-[280px] flex-col items-center justify-center sm:min-h-[340px]">
+                <video
+                  ref={remoteVideoRef}
+                  autoPlay
+                  playsInline
+                  className={`absolute inset-0 h-full w-full rounded-[20px] transition duration-500 ${
+                    videoCover ? 'object-cover' : 'object-contain'
+                  } ${mutuallyRevealed ? 'blur-0 opacity-100' : 'scale-105 opacity-35 blur-2xl'}`}
+                />
+
+                {mutuallyRevealed && (
+                  <button
+                    onClick={() => setVideoCover((v) => !v)}
+                    className="absolute left-2 top-2 z-20 rounded-full bg-black/60 px-3 py-1 text-[11px] font-bold text-white/90"
+                  >
+                    {videoCover ? 'Fit screen' : 'Fill frame'}
+                  </button>
+                )}
+
+                {!mutuallyRevealed && (
+                  <div className="relative z-10 flex flex-col items-center px-3 py-4">
+                    <span className="mb-3 inline-flex items-center gap-1.5 rounded-full bg-white/15 px-3 py-1 text-[11px] font-bold">
+                      <EyeOff className="h-3.5 w-3.5 text-[#85e6d3]" />
+                      Video hidden · Audio first
+                    </span>
+                    <div className="opacity-90">
+                      <AvatarArt avatarId={session.peer.avatarId} nickname={session.peer.nickname} size={112} />
+                    </div>
+                    <h2 className="mt-3 text-xl font-bold text-white">Camera stays off</h2>
+                    <p className="mt-1 max-w-xs text-xs text-[#e0d9ee]">
+                      Zero camera frames leave your device until both people agree to mutual reveal.
+                    </p>
+                  </div>
+                )}
+
+                {darkScreenPaused && mutuallyRevealed && (
+                  <div className="absolute bottom-3 left-3 z-20 flex items-center gap-1.5 rounded-full bg-amber-400 px-3 py-1 text-xs font-bold text-[#242035]">
+                    <AlertTriangle className="h-3.5 w-3.5" />
+                    Dark screen — billing paused
+                  </div>
+                )}
+
+                {mutuallyRevealed && (
+                  <video
+                    ref={localVideoRef}
+                    autoPlay
+                    muted
+                    playsInline
+                    className="absolute right-2 top-2 z-20 h-28 w-20 rounded-2xl border border-white/25 bg-black object-cover sm:h-36 sm:w-28"
+                  />
+                )}
+              </div>
+            ) : (
+              <div className="flex flex-col items-center py-4">
+                <span className="mb-4 inline-flex items-center gap-2 rounded-full bg-white/15 px-3 py-1 text-xs font-bold">
+                  <span className="h-2 w-2 rounded-full bg-[#25bb88]" />
+                  {callAccepted ? (inFreeVibeCheck ? 'Free intro active' : 'Paid voice booth') : 'Ringing...'}
+                </span>
+                <AvatarArt avatarId={session.peer.avatarId} nickname={session.peer.nickname} size={116} />
+                <h2 className="mt-4 text-2xl font-bold tracking-tight text-white">{session.peer.nickname}</h2>
+
+                {/* Soundwave Equalizer Bars */}
+                <div className="my-4 flex h-7 items-center justify-center gap-1" aria-hidden="true">
+                  {Array.from({ length: 17 }, (_, i) => (
+                    <span
+                      key={i}
+                      style={{
+                        height: `${8 + Math.round(Math.abs(Math.sin(i * 1.4)) * 18)}px`,
+                        animationDelay: `${-i * 0.12}s`,
+                      }}
+                      className="animate-voice-bar w-1 rounded-full bg-[#c4b1ff]"
+                    />
+                  ))}
+                </div>
+
+                <p className="text-xs text-[#e0d9ee]">
+                  {muted ? 'Your mic is muted' : `${topicDeck.label} · Identities & phone numbers hidden`}
+                </p>
+              </div>
+            )}
+          </div>
+
+          {/* Consent-Controlled Video Reveal CTA */}
+          {session.callType === 'VIDEO' && (
+            <button
+              onClick={toggleRevealConsent}
+              className={`flex min-h-[48px] w-full items-center justify-center gap-2 rounded-2xl px-4 py-3 text-sm font-bold transition ${
+                mutuallyRevealed
+                  ? 'bg-[#ffebed] text-[#b62f3d]'
+                  : myRevealConsent
+                    ? 'bg-[#f0edff] text-[#6845d7]'
+                    : 'bg-[#6845d7] text-white'
+              }`}
+            >
+              {mutuallyRevealed ? (
+                <>
+                  <EyeOff className="h-4 w-4" />
+                  Hide video instantly
+                </>
+              ) : (
+                <>
+                  <Eye className="h-4 w-4" />
+                  {myRevealConsent ? 'Waiting for other person to agree...' : 'Request mutual reveal'}
+                </>
+              )}
+            </button>
+          )}
+
+          {/* Bottom Circular Action Dock (Prototype Style) */}
+          <div className="grid grid-cols-5 gap-2 py-1 text-center">
+            <button onClick={toggleMute} className="flex flex-col items-center gap-1.5 text-xs font-bold text-[#242035]">
+              <span
+                className={`flex h-[52px] w-[52px] items-center justify-center rounded-full transition ${
+                  muted ? 'bg-[#6845d7] text-white' : 'bg-[#ebe8f2] text-[#242035]'
+                }`}
+              >
+                {muted ? <MicOff className="h-5 w-5" /> : <Mic className="h-5 w-5" />}
+              </span>
+              {muted ? 'Unmute' : 'Mute'}
+            </button>
+
+            {session.callType === 'VIDEO' && mutuallyRevealed ? (
+              <button onClick={toggleCam} className="flex flex-col items-center gap-1.5 text-xs font-bold text-[#242035]">
+                <span
+                  className={`flex h-[52px] w-[52px] items-center justify-center rounded-full ${
+                    camOff ? 'bg-[#6845d7] text-white' : 'bg-[#ebe8f2] text-[#242035]'
+                  }`}
+                >
+                  {camOff ? <VideoOff className="h-5 w-5" /> : <Video className="h-5 w-5" />}
+                </span>
+                {camOff ? 'Cam off' : 'Camera'}
+              </button>
+            ) : (
+              <button
+                onClick={nextIcebreaker}
+                className="flex flex-col items-center gap-1.5 text-xs font-bold text-[#242035]"
+              >
+                <span className="flex h-[52px] w-[52px] items-center justify-center rounded-full bg-[#ebe8f2] text-[#242035]">
+                  <Sparkles className="h-5 w-5" />
+                </span>
+                Prompt
+              </button>
+            )}
+
+            <button
+              onClick={() => {
+                setChatOpen((v) => !v);
+                setUnreadChat(0);
+              }}
+              className="relative flex flex-col items-center gap-1.5 text-xs font-bold text-[#242035]"
+            >
+              <span
+                className={`flex h-[52px] w-[52px] items-center justify-center rounded-full ${
+                  chatOpen ? 'bg-[#6845d7] text-white' : 'bg-[#ebe8f2] text-[#242035]'
+                }`}
+              >
+                <MessageCircle className="h-5 w-5" />
+              </span>
+              {unreadChat > 0 && !chatOpen && (
+                <span className="absolute right-2 top-0 flex h-5 min-w-[20px] items-center justify-center rounded-full bg-[#fc6149] px-1 text-[10px] font-bold text-white">
+                  {unreadChat}
+                </span>
+              )}
+              Chat
+            </button>
+
+            <button
+              onClick={() => setBlockConfirmOpen(true)}
+              className="flex flex-col items-center gap-1.5 text-xs font-bold text-[#242035]"
+            >
+              <span className="flex h-[52px] w-[52px] items-center justify-center rounded-full bg-[#ebe8f2] text-[#242035]">
+                <Ban className="h-5 w-5" />
+              </span>
+              Block
+            </button>
+
+            <button onClick={hangup} className="flex flex-col items-center gap-1.5 text-xs font-bold text-[#b62f3d]">
+              <span className="flex h-[52px] w-[52px] items-center justify-center rounded-full bg-[#d63647] text-white">
+                <PhoneOff className="h-5 w-5" />
+              </span>
+              End
+            </button>
+          </div>
+
+          {/* Warm Peach "Two Takes" Icebreaker Deck */}
+          {activeCard && (
+            <div className="rounded-[20px] bg-[#ffe6d7] p-4 text-[#4b2331]">
+              <div className="flex items-center justify-between gap-2">
+                <span className="inline-flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-[#973e2d]">
+                  <Sparkles className="h-3.5 w-3.5" />
+                  Two takes · {topicDeck.label}
+                </span>
+                <button
+                  onClick={nextIcebreaker}
+                  className="inline-flex h-8 w-8 items-center justify-center rounded-full bg-white text-[#242035] hover:bg-white/80"
+                  title="Another prompt"
+                >
+                  <RefreshCw className="h-3.5 w-3.5" />
+                </button>
+              </div>
+              <h3 lang={showMalayalam ? 'ml' : 'en'} className="mt-1.5 text-base font-bold leading-snug text-[#242035]">
+                {showMalayalam ? activeCard.malayalam : activeCard.text}
+              </h3>
+              <div className="mt-2.5 flex flex-wrap items-center justify-between gap-3 text-xs font-bold text-[#812e32]">
+                <button onClick={() => setTwoTakeOpen(true)} className="hover:underline">
+                  Play either / or →
+                </button>
+                <button
+                  onClick={() => setShowMalayalam((v) => !v)}
+                  className="inline-flex items-center gap-1 hover:underline"
+                >
+                  <Languages className="h-3.5 w-3.5" />
+                  {showMalayalam ? 'English' : 'Malayalam'}
+                </button>
+              </div>
+            </div>
+          )}
+
+          {/* Inline Chat & Virtual Gifts Sheet */}
+          {chatOpen && (
+            <div className="rounded-[21px] border border-[#e7e4ed] bg-white p-4">
+              <div className="flex items-center justify-between border-b border-[#e7e4ed] pb-2.5">
+                <span className="text-sm font-bold text-[#242035]">Live Alias Chat & Gifts</span>
+                <div className="flex items-center gap-3">
+                  {messages.length > 0 && (
+                    <button
+                      onClick={() => setMessages([])}
+                      className="inline-flex items-center gap-1 text-xs font-bold text-[#6845d7] hover:underline"
+                    >
+                      <Trash2 className="h-3.5 w-3.5" />
+                      Clear
+                    </button>
+                  )}
+                  <button onClick={() => setChatOpen(false)} className="text-xs font-bold text-[#706b80]">
+                    Close
+                  </button>
+                </div>
+              </div>
+
+              <div className="my-3 flex max-h-48 flex-col gap-2 overflow-y-auto text-xs">
+                {messages.length === 0 && (
+                  <p className="py-4 text-center text-[#706b80]">Say hello! Contact numbers & UPI links are filtered automatically.</p>
+                )}
+                {messages.map((m) => (
+                  <div
+                    key={m.id}
+                    className={`max-w-[85%] rounded-2xl px-3.5 py-2 leading-relaxed ${
+                      m.messageType === 'GIFT'
+                        ? 'self-center bg-[#f0edff] font-bold text-[#6845d7]'
+                        : m.isMine
+                          ? 'self-end rounded-br-sm bg-[#6845d7] text-white'
+                          : 'self-start rounded-bl-sm bg-[#efebf5] text-[#242035]'
+                    }`}
+                  >
+                    {!m.isMine && m.messageType !== 'GIFT' && (
+                      <span className="mr-1 font-bold">{m.senderNickname}:</span>
+                    )}
+                    {m.content}
+                  </div>
+                ))}
+              </div>
+
+              <div className="mb-2.5 flex gap-1.5 overflow-x-auto pb-1">
+                {GIFTS.map((g) => (
+                  <button
+                    key={g.name}
+                    onClick={() => sendGift(g.name, g.coins)}
+                    className="inline-flex shrink-0 items-center gap-1 rounded-full border border-[#e7e4ed] bg-[#fbfaf8] px-3 py-1.5 text-[11px] font-bold text-[#242035] hover:bg-[#f0edff] hover:text-[#6845d7]"
+                  >
+                    <Gift className="h-3 w-3 text-[#fc6149]" />
+                    {g.name} ({g.coins}c)
+                  </button>
+                ))}
+              </div>
+
+              <p className={`mb-1.5 text-[11px] font-medium ${chatError ? 'text-[#b62f3d]' : 'text-[#706b80]'}`}>
+                {chatWarning}
+              </p>
+              <form onSubmit={sendChat} className="flex gap-2">
+                <input
+                  value={chatInput}
+                  maxLength={240}
+                  onChange={(e) => setChatInput(e.target.value)}
+                  placeholder="Say something…"
+                  className="min-w-0 flex-1 rounded-2xl border border-[#e7e4ed] bg-[#fbfaf8] px-3.5 py-2.5 text-sm outline-none focus:border-[#6845d7]"
+                />
+                <button
+                  type="submit"
+                  className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-[#6845d7] text-white"
+                  aria-label="Send message"
+                >
+                  <Send className="h-4 w-4" />
+                </button>
+              </form>
+            </div>
+          )}
         </div>
       </div>
 
-      {/* Main Stage */}
-      <div className="relative flex flex-1 flex-col items-center justify-center overflow-hidden bg-black">
-        {needsPlayTap && (
-          <button
-            onClick={() => {
-              remoteVideoRef.current?.play().catch(() => undefined);
-              remoteAudioRef.current?.play().catch(() => undefined);
-              setNeedsPlayTap(false);
-            }}
-            className="absolute top-4 z-30 rounded-full bg-[#2dd4bf] px-4 py-2 text-xs font-bold text-[#0f0d15] shadow-lg"
-          >
-            Tap to Enable Sound & Video
-          </button>
-        )}
-        {session.callType === 'VIDEO' ? (
-          <div className="relative h-full w-full overflow-hidden bg-[#0b0911]">
-            <video
-              ref={remoteVideoRef}
-              autoPlay
-              playsInline
-              className={`h-full w-full transition duration-500 ${
-                videoCover ? 'object-cover' : 'object-contain'
-              } ${mutuallyRevealed ? 'blur-0' : 'blur-2xl scale-105'}`}
-            />
-
-            <button
-              onClick={() => setVideoCover((v) => !v)}
-              className="absolute left-3 top-3 z-20 rounded-full bg-black/60 px-3 py-1.5 text-[11px] font-medium text-white/90 ring-1 ring-white/20 backdrop-blur hover:bg-black/80 sm:left-auto sm:right-4 sm:top-4"
-            >
-              {videoCover ? 'Fit Full Video' : 'Fill Screen'}
-            </button>
-
-            {!mutuallyRevealed && (
-              <div className="absolute inset-0 flex flex-col items-center justify-center bg-black/35 p-6 text-center">
-                <EyeOff className="mb-3 h-10 w-10 text-[#2dd4bf]" />
-                <h3 className="text-lg font-semibold">Privacy Blur Active</h3>
-                <p className="mt-1 max-w-sm text-sm text-[#d4cee3]">
-                  Video stays softly blurred until both of you tap Reveal Video. Your identity stays protected.
-                </p>
-                <button
-                  onClick={toggleRevealConsent}
-                  className={`mt-4 flex items-center gap-2 rounded-full px-5 py-2.5 text-sm font-semibold transition ${
-                    myRevealConsent
-                      ? 'bg-[#2dd4bf] text-[#0f0d15]'
-                      : 'bg-white text-[#0f0d15] hover:bg-white/90'
-                  }`}
-                >
-                  <Eye className="h-4 w-4" />
-                  {myRevealConsent ? 'Waiting for stranger...' : 'Reveal Video'}
-                </button>
-              </div>
-            )}
-
-            {darkScreenPaused && (
-              <div className="absolute left-4 top-4 flex items-center gap-2 rounded-full bg-amber-500/90 px-3 py-1.5 text-xs font-semibold text-black">
-                <AlertTriangle className="h-4 w-4" />
-                Dark screen detected — coin billing paused
-              </div>
-            )}
-
-            {/* Self PiP: top-right on mobile so bottom stays clear for Blur/Icebreaker */}
-            <video
-              ref={localVideoRef}
-              autoPlay
-              muted
-              playsInline
-              className="absolute right-3 top-3 z-20 h-32 w-24 rounded-2xl border border-white/20 bg-black object-cover shadow-xl sm:bottom-4 sm:right-4 sm:top-auto sm:h-44 sm:w-32"
-            />
-          </div>
-        ) : (
-          <div className="flex flex-col items-center p-4 text-center">
-            <div className="relative flex h-36 w-36 items-center justify-center rounded-full bg-gradient-to-br from-[#ff6b4a]/30 to-[#f5b731]/20 ring-2 ring-[#ff6b4a]/40">
-              <span className="text-4xl font-bold">{session.peer.nickname.slice(0, 2).toUpperCase()}</span>
-            </div>
-            <h2 className="mt-5 text-2xl font-semibold">{session.peer.nickname}</h2>
-            <p className="mt-1 text-sm text-[#a8a1ba]">
-              {session.peer.languages.join(', ').toUpperCase()} • Anonymous Audio Call
-            </p>
-          </div>
-        )}
-
-        {/* Floating AI Icebreaker Card (mobile bottom-full-width, desktop bottom-left) */}
-        {activeCard && showIcebreaker && (
-          <div className="absolute inset-x-3 bottom-3 z-20 rounded-2xl border border-[#2dd4bf]/25 bg-[#191624]/85 p-3 backdrop-blur-md sm:inset-x-auto sm:bottom-4 sm:left-4 sm:w-80">
+      {/* Two Takes Either/Or Voting Sheet */}
+      {twoTakeOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#201635]/50 p-4 backdrop-blur-sm">
+          <div className="w-full max-w-sm rounded-[25px] bg-[#fbfaf8] p-6 shadow-xl">
             <div className="flex items-center justify-between">
-              <span className="flex items-center gap-1.5 text-[11px] font-semibold text-[#2dd4bf]">
-                <Sparkles className="h-3.5 w-3.5" />
-                Icebreaker
-              </span>
-              <div className="flex items-center gap-2">
-                <button onClick={nextIcebreaker} className="text-[11px] font-medium text-[#d4cee3] hover:text-white">
-                  Next
-                </button>
-                <button onClick={() => setShowIcebreaker(false)} className="text-[11px] text-[#a8a1ba] hover:text-white">
-                  Hide
-                </button>
-              </div>
-            </div>
-            <p className="mt-1.5 text-xs font-medium leading-snug">{activeCard.text}</p>
-            <p className="mt-0.5 text-[11px] text-[#a8a1ba]">{activeCard.malayalam}</p>
-          </div>
-        )}
-        {!showIcebreaker && activeCard && (
-          <button
-            onClick={() => setShowIcebreaker(true)}
-            className="absolute bottom-4 left-4 z-20 flex items-center gap-1.5 rounded-full bg-[#191624]/85 px-3 py-1.5 text-xs font-medium text-[#2dd4bf] ring-1 ring-[#2dd4bf]/30 backdrop-blur"
-          >
-            <Sparkles className="h-3.5 w-3.5" />
-            Icebreaker
-          </button>
-        )}
-
-        {/* Slide-up Chat & Gifts Drawer */}
-        {chatOpen && (
-          <div className="absolute inset-x-3 bottom-3 z-30 flex h-80 flex-col rounded-2xl border border-white/15 bg-[#191624] shadow-2xl sm:inset-x-auto sm:bottom-4 sm:right-4 sm:h-96 sm:w-80">
-            <div className="flex items-center justify-between border-b border-white/10 px-4 py-2.5">
-              <span className="text-sm font-semibold">Live Chat & Gifts</span>
-              <button onClick={() => setChatOpen(false)} className="text-xs text-[#a8a1ba] hover:text-white">
-                Close
+              <h3 className="text-lg font-bold text-[#242035]">Two takes</h3>
+              <button
+                onClick={() => setTwoTakeOpen(false)}
+                className="flex h-9 w-9 items-center justify-center rounded-full border border-[#e7e4ed] bg-white"
+              >
+                <X className="h-4 w-4" />
               </button>
             </div>
-            <div className="flex-1 space-y-2 overflow-y-auto p-3 text-xs">
-              {messages.map((m) => (
-                <div
-                  key={m.id}
-                  className={`rounded-xl px-3 py-2 ${
-                    m.messageType === 'GIFT'
-                      ? 'bg-[#f5b731]/20 text-[#f5b731]'
-                      : 'bg-[#241f33] text-[#f7f5fa]'
+            <div className="mt-3 rounded-2xl bg-[#f0edff] p-3.5 text-xs leading-relaxed text-[#242035]">
+              Pick one privately. Choices appear once both of you vote — take 30 seconds each to explain why!
+            </div>
+            <div className="mt-4 space-y-2.5">
+              {topicDeck.eitherOr.map((choice, i) => (
+                <button
+                  key={choice}
+                  onClick={() => submitTwoTakePick(i)}
+                  className={`w-full rounded-2xl px-4 py-3 text-sm font-bold transition ${
+                    myPick === i ? 'bg-[#6845d7] text-white' : 'bg-[#f0edff] text-[#5833c6] hover:brightness-95'
                   }`}
                 >
-                  <span className="font-semibold">{m.senderNickname}: </span>
-                  {m.content}
-                </div>
-              ))}
-            </div>
-            <div className="flex gap-1.5 border-t border-white/10 px-2 py-2">
-              {GIFTS.map((g) => (
-                <button
-                  key={g.name}
-                  onClick={() => sendGift(g.name, g.coins)}
-                  className="flex flex-1 items-center justify-center gap-1 rounded-lg bg-[#241f33] py-1.5 text-[11px] font-medium hover:bg-[#f5b731]/20 hover:text-[#f5b731]"
-                >
-                  <Gift className="h-3 w-3" />
-                  {g.name} ({g.coins})
+                  {choice}
                 </button>
               ))}
             </div>
-            <form onSubmit={sendChat} className="flex gap-2 border-t border-white/10 p-2">
-              <input
-                value={chatInput}
-                onChange={(e) => setChatInput(e.target.value)}
-                placeholder="Type message..."
-                className="flex-1 rounded-xl bg-[#0f0d15] px-3 py-1.5 text-xs outline-none ring-1 ring-white/10 focus:ring-[#ff6b4a]"
-              />
-              <button type="submit" className="rounded-xl bg-[#ff6b4a] px-3 py-1.5 text-white">
-                <Send className="h-3.5 w-3.5" />
-              </button>
-            </form>
+            {(myPick !== null || peerPick !== null) && (
+              <div className="mt-4 rounded-2xl border border-[#e7e4ed] bg-white p-3.5 text-xs">
+                <p>
+                  <span className="font-bold">You:</span> {myPick !== null ? topicDeck.eitherOr[myPick] : 'Picking...'}
+                </p>
+                <p className="mt-1">
+                  <span className="font-bold">{session.peer.nickname}:</span>{' '}
+                  {myPick !== null && peerPick !== null
+                    ? topicDeck.eitherOr[peerPick]
+                    : peerPick !== null
+                      ? 'Picked! Choose yours to reveal'
+                      : 'Waiting for vote...'}
+                </p>
+              </div>
+            )}
           </div>
-        )}
-      </div>
+        </div>
+      )}
 
-      {/* Bottom Controls */}
-      <div className="flex items-center justify-center gap-4 border-t border-white/10 bg-[#14111d] px-6 py-4">
-        <button
-          onClick={toggleMute}
-          className={`flex h-12 w-12 items-center justify-center rounded-full transition ${
-            muted ? 'bg-white text-[#0f0d15]' : 'bg-[#241f33] text-white hover:bg-white/15'
-          }`}
-          title={muted ? 'Unmute' : 'Mute'}
-        >
-          {muted ? <MicOff className="h-5 w-5" /> : <Mic className="h-5 w-5" />}
-        </button>
+      {/* Quick Block Modal */}
+      {blockConfirmOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#201635]/50 p-4 backdrop-blur-sm">
+          <div className="w-full max-w-sm rounded-[25px] bg-[#fbfaf8] p-6 shadow-xl">
+            <h3 className="text-lg font-bold text-[#242035]">Block {session.peer.nickname}?</h3>
+            <p className="mt-2 text-xs leading-relaxed text-[#706b80]">
+              This ends the call immediately and prevents future matches or reconnect invites with this account.
+            </p>
+            <div className="mt-5 flex flex-col gap-2">
+              <button
+                onClick={quickBlockPeer}
+                className="w-full rounded-2xl bg-[#ffebed] py-3 text-sm font-bold text-[#b62f3d]"
+              >
+                Block & end call
+              </button>
+              <button
+                onClick={() => setBlockConfirmOpen(false)}
+                className="w-full rounded-2xl bg-[#f0edff] py-3 text-sm font-bold text-[#5833c6]"
+              >
+                Cancel
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
-        {session.callType === 'VIDEO' && (
-          <button
-            onClick={toggleCam}
-            className={`flex h-12 w-12 items-center justify-center rounded-full transition ${
-              camOff ? 'bg-white text-[#0f0d15]' : 'bg-[#241f33] text-white hover:bg-white/15'
-            }`}
-            title="Toggle Camera"
-          >
-            {camOff ? <VideoOff className="h-5 w-5" /> : <Video className="h-5 w-5" />}
-          </button>
-        )}
-
-        <button
-          onClick={() => setChatOpen((v) => !v)}
-          className="flex h-12 w-12 items-center justify-center rounded-full bg-[#241f33] text-white hover:bg-white/15"
-          title="Chat & Gifts"
-        >
-          <MessageCircle className="h-5 w-5" />
-        </button>
-
-        <button
-          onClick={hangup}
-          className="flex h-12 items-center gap-2 rounded-full bg-red-600 px-6 font-semibold text-white hover:bg-red-500"
-        >
-          <PhoneOff className="h-5 w-5" />
-          End Call
-        </button>
-      </div>
-
-      {/* Report & Block Modal */}
+      {/* Report Modal */}
       {reportOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#201635]/50 p-4 backdrop-blur-sm">
           <form
             onSubmit={submitSafetyReport}
-            className="w-full max-w-md rounded-2xl border border-white/15 bg-[#191624] p-6 shadow-2xl"
+            className="w-full max-w-md rounded-[25px] bg-[#fbfaf8] p-6 shadow-xl"
           >
-            <h3 className="text-lg font-semibold text-red-300">Report & Block Stranger</h3>
-            <p className="mt-1 text-xs text-[#a8a1ba]">
-              Submitting immediately ends this call, blocks this user from matching you again, and notifies our 24h moderation desk.
+            <h3 className="text-lg font-bold text-[#b62f3d]">Report & Block {session.peer.nickname}</h3>
+            <p className="mt-1 text-xs leading-relaxed text-[#706b80]">
+              Submitting immediately stops the call & billing, blocks this user, and routes a safety case to moderation.
             </p>
             <select
               value={reportReason}
               onChange={(e) => setReportReason(e.target.value)}
-              className="mt-4 w-full rounded-xl bg-[#0f0d15] px-3 py-2.5 text-sm outline-none ring-1 ring-white/15"
+              className="mt-4 w-full rounded-2xl border border-[#e7e4ed] bg-white px-3.5 py-3 text-sm outline-none focus:border-[#6845d7]"
             >
-              <option>Inappropriate or sexual behavior</option>
-              <option>Abusive language / harassment</option>
+              <option>Inappropriate or sexual conduct</option>
+              <option>Abusive language or harassment</option>
               <option>Asking for phone number / external payment scam</option>
-              <option>Underage / fake profile</option>
+              <option>Possible underage concern</option>
             </select>
             <textarea
               value={reportDetails}
               onChange={(e) => setReportDetails(e.target.value)}
               rows={3}
-              placeholder="Optional details..."
-              className="mt-3 w-full rounded-xl bg-[#0f0d15] px-3 py-2 text-sm outline-none ring-1 ring-white/15"
+              placeholder="Optional context..."
+              className="mt-3 w-full rounded-2xl border border-[#e7e4ed] bg-white px-3.5 py-2.5 text-sm outline-none focus:border-[#6845d7]"
             />
-            <div className="mt-4 flex justify-end gap-2">
+            <div className="mt-4 flex gap-2">
               <button
                 type="button"
                 onClick={() => setReportOpen(false)}
-                className="rounded-xl bg-[#241f33] px-4 py-2 text-sm font-medium"
+                className="flex-1 rounded-2xl bg-[#f0edff] py-3 text-sm font-bold text-[#5833c6]"
               >
                 Cancel
               </button>
               <button
                 type="submit"
                 disabled={submittingReport}
-                className="rounded-xl bg-red-600 px-4 py-2 text-sm font-semibold text-white hover:bg-red-500"
+                className="flex-1 rounded-2xl bg-[#d63647] py-3 text-sm font-bold text-white"
               >
-                {submittingReport ? 'Ending...' : 'End Call & Report'}
+                {submittingReport ? 'Ending...' : 'End & Report'}
               </button>
             </div>
           </form>

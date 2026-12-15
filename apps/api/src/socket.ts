@@ -129,6 +129,15 @@ export function initSocketServer(httpServer: http.Server): SocketIOServer {
       emitToUser(data.toUserId, 'call:icebreaker', { callId: data.callId, card: data.card });
     });
 
+    socket.on('call:twotake', (data: { toUserId: string; callId: string; topicIndex: number; choiceIndex: number }) => {
+      emitToUser(data.toUserId, 'call:twotake', {
+        callId: data.callId,
+        fromUserId: userId,
+        topicIndex: data.topicIndex,
+        choiceIndex: data.choiceIndex,
+      });
+    });
+
     socket.on('call:end', async (data: { callId: string }) => {
       if (data?.callId) {
         await endCallById(data.callId, userId, 'USER_ENDED').catch(() => undefined);

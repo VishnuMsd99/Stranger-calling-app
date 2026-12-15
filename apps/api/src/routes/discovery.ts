@@ -17,7 +17,16 @@ export const SUPPORTED_LANGUAGES = [
   { code: 'en', label: 'English', native: 'English' },
 ];
 
-export const MOOD_TAGS = ['Chill Talk', 'Late Night Talk', 'Movies & Music', 'Advice', 'Rapid Trivia', 'Language Practice'];
+export const MOOD_TAGS = [
+  'Chill Talk',
+  'Films',
+  'Football',
+  'Music',
+  'English practice',
+  'Late Night Talk',
+  'Rapid Trivia',
+  'Advice',
+];
 
 discoveryRouter.get('/meta', async (_req, res) => {
   const settings = await getPlatformSettings();

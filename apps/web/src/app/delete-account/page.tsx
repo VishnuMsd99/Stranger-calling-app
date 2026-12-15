@@ -3,6 +3,7 @@
 import React, { useState } from 'react';
 import Link from 'next/link';
 import { CheckCircle2, Trash2 } from 'lucide-react';
+import { WaveMarkLogo } from '@/components/AvatarArt';
 import { apiFetch } from '@/lib/api';
 
 const DEFAULT_APP_NAME = process.env.NEXT_PUBLIC_APP_NAME || 'Webtooliner';
@@ -28,63 +29,74 @@ export default function DeleteAccountPublicPage() {
   }
 
   return (
-    <main className="mx-auto flex min-h-screen max-w-xl flex-col justify-center px-6 py-12">
-      <div className="rounded-3xl border border-white/10 bg-[#191624] p-8">
-        <div className="flex items-center gap-3 text-[#ff6b4a]">
-          <Trash2 className="h-6 w-6" />
-          <h1 className="text-2xl font-bold text-white">{DEFAULT_APP_NAME} Account & Data Deletion</h1>
+    <main className="mx-auto flex min-h-screen max-w-lg flex-col justify-center px-5 py-12">
+      <div className="mb-5 flex items-center justify-between">
+        <Link href="/" className="flex items-center gap-2 text-lg font-bold tracking-tight text-[#242035]">
+          <WaveMarkLogo size={32} />
+          {DEFAULT_APP_NAME}
+        </Link>
+        <Link href="/" className="text-xs font-bold text-[#6845d7] hover:underline">
+          Back to app
+        </Link>
+      </div>
+
+      <div className="rounded-[25px] border border-[#e7e4ed] bg-white p-7">
+        <div className="flex items-center gap-2.5 text-[#fc6149]">
+          <Trash2 className="h-5 w-5" />
+          <h1 className="text-xl font-bold tracking-tight text-[#242035]">Account & Data Deletion</h1>
         </div>
-        <p className="mt-3 text-sm leading-relaxed text-[#a8a1ba]">
-          In accordance with Google Play Data Safety guidelines, you can delete your account directly inside the{' '}
-          {DEFAULT_APP_NAME} mobile app under Profile Settings, or submit a deletion request below without reinstalling the app.
+        <p className="mt-2.5 text-sm leading-relaxed text-[#706b80]">
+          You can delete your account immediately inside {DEFAULT_APP_NAME} under <strong>Me → Delete account</strong>,
+          or log a web deletion request below. Ownership verification is completed before final erasure.
         </p>
 
         {submitted ? (
-          <div className="mt-6 rounded-2xl border border-[#2dd4bf]/30 bg-[#2dd4bf]/10 p-5">
-            <div className="flex items-center gap-2 font-semibold text-[#2dd4bf]">
-              <CheckCircle2 className="h-5 w-5" />
-              Request Received ({submitted.requestId.slice(0, 8)})
+          <div className="mt-6 rounded-2xl bg-[#ecf8f1] p-5 text-[#107758]">
+            <div className="flex items-center gap-2 text-sm font-bold">
+              <CheckCircle2 className="h-5 w-5 shrink-0" />
+              Request logged · Case #{submitted.requestId.slice(0, 8)}
             </div>
-            <p className="mt-2 text-sm text-white/90">{submitted.message}</p>
+            <p className="mt-2 text-xs leading-relaxed text-[#242035]">{submitted.message}</p>
           </div>
         ) : (
           <form onSubmit={handleSubmit} className="mt-6 space-y-4">
             <div>
-              <label className="block text-xs font-medium text-[#a8a1ba]">Registered Phone Number or Public Handle</label>
+              <label className="block text-xs font-bold text-[#242035]">Registered Mobile Number or Public Handle</label>
               <input
                 required
                 value={phoneOrHandle}
                 onChange={(e) => setPhoneOrHandle(e.target.value)}
-                placeholder="+919876543210 or KD-7741"
-                className="mt-1.5 w-full rounded-xl bg-[#0f0d15] px-4 py-3 text-sm outline-none ring-1 ring-white/15 focus:ring-[#ff6b4a]"
+                placeholder="+91 98765 43210 or KD-7741"
+                className="mt-1.5 w-full rounded-2xl border border-[#e7e4ed] bg-[#fbfaf8] px-4 py-3 text-sm text-[#242035] outline-none focus:border-[#6845d7]"
               />
             </div>
             <div>
-              <label className="block text-xs font-medium text-[#a8a1ba]">Reason (Optional)</label>
+              <label className="block text-xs font-bold text-[#242035]">Reason (Optional)</label>
               <textarea
                 value={reason}
                 onChange={(e) => setReason(e.target.value)}
                 rows={3}
-                placeholder="Tell us why you are leaving..."
-                className="mt-1.5 w-full rounded-xl bg-[#0f0d15] px-4 py-2.5 text-sm outline-none ring-1 ring-white/15 focus:ring-[#ff6b4a]"
+                placeholder="Optional note..."
+                className="mt-1.5 w-full rounded-2xl border border-[#e7e4ed] bg-[#fbfaf8] px-4 py-2.5 text-sm text-[#242035] outline-none focus:border-[#6845d7]"
               />
             </div>
-            {error && <p className="text-sm text-red-400">{error}</p>}
+            {error && <p className="text-xs font-bold text-[#b62f3d]">{error}</p>}
             <button
               type="submit"
-              className="w-full rounded-xl bg-[#ff6b4a] py-3 text-sm font-semibold text-white hover:bg-[#ff5733]"
+              className="min-h-[48px] w-full rounded-2xl bg-[#6845d7] py-3 text-sm font-bold text-white hover:brightness-95"
             >
-              Submit Permanent Deletion Request
+              Request Account Deletion
             </button>
           </form>
         )}
 
-        <div className="mt-6 border-t border-white/10 pt-4 text-xs text-[#a8a1ba]">
-          <p>Data deleted: Profile, nickname, bio, voice intro, call metadata, and online presence.</p>
-          <p className="mt-1">Retained only as required by Indian tax law: GST/TDS payment invoice logs.</p>
-          <Link href="/" className="mt-4 inline-block text-[#ff6b4a] hover:underline">
-            Back to {DEFAULT_APP_NAME} App
-          </Link>
+        <div className="mt-6 border-t border-[#e7e4ed] pt-4 text-xs leading-relaxed text-[#706b80]">
+          <p>
+            <strong>Erased on completion:</strong> Phone binding, alias, bio, active session tokens, and discovery presence.
+          </p>
+          <p className="mt-1">
+            <strong>Retained for statutory compliance:</strong> Mandatory Indian GST/TDS payment logs and open child-safety/abuse hold records where required by law.
+          </p>
         </div>
       </div>
     </main>

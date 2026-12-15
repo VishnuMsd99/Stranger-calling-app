@@ -1,0 +1,166 @@
+'use client';
+
+import React, { useState } from 'react';
+import { Ban, CheckCircle2, Flag, RotateCcw } from 'lucide-react';
+import { AvatarArt } from '@/components/AvatarArt';
+import { apiFetch, CallEndSummary } from '@/lib/api';
+
+interface Props {
+  summary: CallEndSummary;
+  userGender: 'MALE' | 'FEMALE';
+  token: string;
+  onClose: () => void;
+  onReconnected: () => void;
+  onBlockedOrReported: (msg: string) => void;
+}
+
+export function PostCallReceipt({
+  summary,
+  userGender,
+  token,
+  onClose,
+  onReconnected,
+  onBlockedOrReported,
+}: Props) {
+  const [inviteStatus, setInviteStatus] = useState<'IDLE' | 'PENDING' | 'MUTUAL'>('IDLE');
+  const [busy, setBusy] = useState(false);
+
+  const mm = String(Math.floor(summary.durationSeconds / 60)).padStart(2, '0');
+  const ss = String(summary.durationSeconds % 60).padStart(2, '0');
+  const paidSeconds = Math.max(0, summary.durationSeconds - summary.freeVibeCheckSeconds);
+
+  async function askToMeetAgain() {
+    setBusy(true);
+    try {
+      const res = await apiFetch<{ status: 'PENDING' | 'MUTUAL' }>(
+        `/api/calls/${summary.callId}/reconnect`,
+        { method: 'POST', body: JSON.stringify({ topic: summary.topic }) },
+        token
+      );
+      setInviteStatus(res.status);
+      onReconnected();
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function handleBlock() {
+    await apiFetch(
+      '/api/calls/safety/block',
+      { method: 'POST', body: JSON.stringify({ targetUserId: summary.peer.id }) },
+      token
+    ).catch(() => undefined);
+    onBlockedOrReported(`${summary.peer.nickname} blocked`);
+  }
+
+  async function handleReportDispute() {
+    await apiFetch(
+      '/api/calls/safety/report',
+      {
+        method: 'POST',
+        body: JSON.stringify({
+          reportedUserId: summary.peer.id,
+          callId: summary.callId,
+          reason: 'Call receipt / behaviour review requested',
+          blockUser: false,
+        }),
+      },
+      token
+    ).catch(() => undefined);
+    onBlockedOrReported('Case logged in Safety Centre');
+  }
+
+  return (
+    <main className="mx-auto max-w-md px-4 py-8">
+      <div className="space-y-5">
+        <div className="flex flex-col items-center text-center">
+          <AvatarArt avatarId={summary.peer.avatarId} nickname={summary.peer.nickname} size={96} />
+          <h1 className="mt-4 text-2xl font-bold tracking-tight text-[#242035]">Session ended</h1>
+          <p className="mt-1 text-sm text-[#706b80] tabular-nums">
+            {summary.peer.nickname} · {mm}:{ss} total ({paidSeconds}s paid)
+          </p>
+        </div>
+
+        <div className="space-y-3 rounded-[21px] border border-[#e7e4ed] bg-white p-5">
+          {userGender === 'MALE' ? (
+            <div className="flex items-center justify-between">
+              <span className="text-sm font-medium text-[#706b80]">Coins charged</span>
+              <span className="text-2xl font-bold text-[#242035] tabular-nums">{summary.coinsSpent} Coins</span>
+            </div>
+          ) : (
+            <div className="flex items-center justify-between">
+              <span className="text-sm font-medium text-[#706b80]">Session reward accrued</span>
+              <span className="text-2xl font-bold text-[#107758] tabular-nums">
+                ₹{(summary.hostEarnedPaise / 100).toFixed(2)}
+              </span>
+            </div>
+          )}
+
+          <p className="text-xs text-[#706b80]">
+            First {summary.freeVibeCheckSeconds}s free intro excluded. Connected seconds only.
+          </p>
+
+          <button
+            type="button"
+            onClick={handleReportDispute}
+            className="w-full rounded-2xl bg-[#f0edff] py-2.5 text-xs font-bold text-[#5833c6] hover:brightness-95"
+          >
+            Question charge or report session
+          </button>
+        </div>
+
+        <div className="space-y-3 rounded-[21px] bg-[#f0ecff] p-5">
+          <h2 className="text-base font-bold text-[#242035]">Talk again?</h2>
+          <p className="text-xs leading-relaxed text-[#706b80]">
+            If both of you tap below within 24 hours, you can reconnect by alias in the Again tab. Neither person sees a rejection.
+          </p>
+          {inviteStatus === 'IDLE' ? (
+            <button
+              type="button"
+              disabled={busy}
+              onClick={askToMeetAgain}
+              className="flex min-h-[48px] w-full items-center justify-center gap-2 rounded-2xl bg-[#6845d7] px-4 py-3 text-sm font-bold text-white"
+            >
+              <RotateCcw className="h-4 w-4" />
+              {busy ? 'Sending invite...' : 'Ask to meet again (24h)'}
+            </button>
+          ) : (
+            <div className="flex items-center gap-2 rounded-2xl bg-white px-4 py-3 text-xs font-bold text-[#107758]">
+              <CheckCircle2 className="h-4 w-4 shrink-0" />
+              {inviteStatus === 'MUTUAL'
+                ? 'Mutual match unlocked! Open the Again tab anytime in the next 24h.'
+                : 'Quietly saved! They will see the match only if they also ask to meet again.'}
+            </div>
+          )}
+        </div>
+
+        <button
+          type="button"
+          onClick={onClose}
+          className="min-h-[48px] w-full rounded-2xl bg-[#242035] py-3 text-sm font-bold text-white"
+        >
+          Back to Meet
+        </button>
+
+        <div className="flex justify-center gap-3">
+          <button
+            type="button"
+            onClick={handleReportDispute}
+            className="inline-flex items-center gap-1.5 rounded-full border border-[#e7e4ed] bg-white px-4 py-2 text-xs font-bold text-[#242035]"
+          >
+            <Flag className="h-3.5 w-3.5" />
+            Report
+          </button>
+          <button
+            type="button"
+            onClick={handleBlock}
+            className="inline-flex items-center gap-1.5 rounded-full border border-[#e7e4ed] bg-white px-4 py-2 text-xs font-bold text-[#b62f3d]"
+          >
+            <Ban className="h-3.5 w-3.5" />
+            Block
+          </button>
+        </div>
+      </div>
+    </main>
+  );
+}

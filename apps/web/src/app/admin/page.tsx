@@ -175,7 +175,8 @@ export default function AdminDashboardPage() {
 
   if (!adminToken || !data) {
     return (
-      <main className="mx-auto flex min-h-screen max-w-md flex-col justify-center px-6">
+      <div className="min-h-screen bg-[#0c0e13] text-[#faf8ff]">
+        <main className="mx-auto flex min-h-screen max-w-md flex-col justify-center px-6">
         <div className="rounded-3xl border border-white/10 bg-[#13101b] p-8 shadow-2xl">
           <div className="flex items-center gap-2.5 text-[#2ee6b8]">
             <ShieldCheck className="h-5 w-5" />
@@ -218,7 +219,8 @@ export default function AdminDashboardPage() {
             Return to {appName}
           </Link>
         </div>
-      </main>
+        </main>
+      </div>
     );
   }
 
