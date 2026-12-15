@@ -390,9 +390,10 @@ export default function HomePage() {
     rememberAccount(authToken, meRes.user);
     setLanguages(metaRes.languages);
     const chosen = typeof window !== 'undefined' ? localStorage.getItem(`app_lang_chosen_${meRes.user.id}`) : null;
+    const savedHostFilter = typeof window !== 'undefined' ? localStorage.getItem(`app_host_filter_${meRes.user.id}`) : null;
     if (chosen) {
       setSelectedLang(chosen);
-      setHostFilterLang(chosen);
+      setHostFilterLang(savedHostFilter === 'ALL' ? '' : savedHostFilter || chosen);
       setLangGateSelection(chosen);
       setShowLanguageGate(false);
     } else {
@@ -980,6 +981,17 @@ export default function HomePage() {
     setHostFilterLang('');
   }
 
+  function selectAllHostsFilter() {
+    setHostFilterLang('');
+    if (me?.id && typeof window !== 'undefined') {
+      try {
+        localStorage.setItem(`app_host_filter_${me.id}`, 'ALL');
+      } catch {
+        // Ignore storage quota errors
+      }
+    }
+  }
+
   async function applyLanguageChoice(langCode: string, closeGate = false) {
     setSelectedLang(langCode);
     setHostFilterLang(langCode);
@@ -987,6 +999,7 @@ export default function HomePage() {
     if (me?.id && typeof window !== 'undefined') {
       try {
         localStorage.setItem(`app_lang_chosen_${me.id}`, langCode);
+        localStorage.setItem(`app_host_filter_${me.id}`, langCode);
       } catch {
         // Ignore storage quota errors
       }
@@ -1437,7 +1450,6 @@ export default function HomePage() {
   const shift = onlineAvailableHosts.length > 1 ? hostsRotation % onlineAvailableHosts.length : 0;
   const rotatedOnlineHosts =
     shift > 0 ? [...onlineAvailableHosts.slice(shift), ...onlineAvailableHosts.slice(0, shift)] : onlineAvailableHosts;
-  const visibleHosts = [...rotatedOnlineHosts, ...busyHosts, ...offlineHosts];
 
   const favoriteIdSet = new Set(favorites.map((f) => f.id));
   const sortedFavorites = [...favorites].sort((a, b) => {
@@ -2469,7 +2481,8 @@ export default function HomePage() {
             {/* Clean Non-Scrolling Language Quick Bar */}
             <div className="flex flex-wrap items-center gap-1.5">
               <button
-                onClick={() => setHostFilterLang('')}
+                type="button"
+                onClick={selectAllHostsFilter}
                 className={`btn-press whitespace-nowrap rounded-full px-3.5 py-1.5 text-xs font-bold ${
                   hostFilterLang === '' ? 'bg-[#242035] text-white' : 'border border-[#e7e4ed] bg-white text-[#6e6782]'
                 }`}
@@ -2706,14 +2719,20 @@ export default function HomePage() {
               </div>
             )}
 
-            {visibleHosts.length === 0 && (
-              <div className="space-y-3 rounded-[22px] border border-[#e7e4ed] bg-white p-6 text-center">
+            {rotatedOnlineHosts.length === 0 && (
+              <div className="space-y-3 rounded-[22px] border border-[#e7e4ed] bg-white p-5 text-center">
                 <p className="text-xs font-medium text-[#6e6782]">
-                  No hosts are online for{' '}
-                  <strong className="text-[#242035]">
-                    {languages.find((l) => l.code === hostFilterLang)?.label || currentLang?.label || 'this language'}
-                  </strong>{' '}
-                  right now.
+                  {hostFilterLang ? (
+                    <>
+                      No hosts are live right now for{' '}
+                      <strong className="text-[#242035]">
+                        {languages.find((l) => l.code === hostFilterLang)?.label || currentLang?.label || 'this language'}
+                      </strong>
+                      .
+                    </>
+                  ) : (
+                    'All verified hosts are currently in a call or offline right now.'
+                  )}
                 </p>
                 <div className="flex flex-wrap justify-center gap-2">
                   <button
@@ -2726,10 +2745,10 @@ export default function HomePage() {
                   {hostFilterLang && (
                     <button
                       type="button"
-                      onClick={() => setHostFilterLang('')}
+                      onClick={selectAllHostsFilter}
                       className="btn-press rounded-2xl border border-[#e7e4ed] bg-[#fbfaf8] px-4 py-2.5 text-xs font-bold text-[#242035]"
                     >
-                      Show all languages
+                      Show all hosts
                     </button>
                   )}
                 </div>
@@ -4023,6 +4042,28 @@ export default function HomePage() {
               className="mt-3 w-full rounded-2xl border border-[#e7e4ed] bg-white px-3.5 py-2.5 text-xs text-[#242035] outline-none focus:border-[#6845d7]"
             />
             <div className="mt-3 flex-1 divide-y divide-[#e7e4ed] overflow-y-auto pr-1">
+              {!langSearch.trim() && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    selectAllHostsFilter();
+                    setLangModalOpen(false);
+                  }}
+                  className="flex w-full items-center justify-between py-3 text-left text-sm font-bold text-[#242035]"
+                >
+                  <span className="flex items-center gap-2">
+                    <span>All languages (Show all hosts)</span>
+                    <span className="rounded-full bg-[#f0edff] px-2 py-0.5 text-[10px] font-bold text-[#5833c6]">
+                      {hosts.filter((h) => h.isOnline).length} live
+                    </span>
+                  </span>
+                  {hostFilterLang === '' ? (
+                    <Check className="h-4 w-4 text-[#6845d7]" />
+                  ) : (
+                    <Globe className="h-4 w-4 text-[#706b80]" />
+                  )}
+                </button>
+              )}
               {languages
                 .filter(
                   (l) =>
