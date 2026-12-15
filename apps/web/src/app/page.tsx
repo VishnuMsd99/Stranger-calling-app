@@ -2747,7 +2747,7 @@ export default function HomePage() {
 
             {/* Recharge Offers Strip at bottom of Host Live (Boys / Male Callers only) */}
             {!isFemaleUser && packs.length > 0 && (
-              <div className="space-y-3 pt-3">
+              <div className="space-y-3 pb-4 pt-3">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div className="flex items-center gap-2">
                     <span className="flex h-7 w-7 items-center justify-center rounded-xl bg-[#fff8eb] text-[#b45309] ring-1 ring-[#ffc359]/40">
@@ -2762,7 +2762,7 @@ export default function HomePage() {
                   </div>
                   <button
                     type="button"
-                    onClick={() => setTab('coins')}
+                    onClick={() => setTab('wallet')}
                     className="btn-press inline-flex items-center gap-1 rounded-full bg-[#f0edff] px-3 py-1.5 text-[11px] font-bold text-[#5833c6] hover:brightness-95"
                   >
                     All packs
