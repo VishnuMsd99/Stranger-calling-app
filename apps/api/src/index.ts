@@ -27,7 +27,18 @@ async function main() {
     const nextApp = next({ dev: false, dir: webDir });
     await nextApp.prepare();
     const handle = nextApp.getRequestHandler();
-    app.use((req, res) => handle(req, res));
+    app.use((req, res) => {
+      if (!req.path.startsWith('/_next/static') && !req.path.startsWith('/_next/image')) {
+        const origSetHeader = res.setHeader.bind(res);
+        res.setHeader = ((name: string, value: number | string | readonly string[]) => {
+          if (name.toLowerCase() === 'cache-control') {
+            return origSetHeader(name, 'no-store, no-cache, must-revalidate, proxy-revalidate');
+          }
+          return origSetHeader(name, value);
+        }) as typeof res.setHeader;
+      }
+      return handle(req, res);
+    });
     console.log(`[${config.appName}] Serving Next.js Web UI + API on single port ${config.port}`);
   }
 
