@@ -829,6 +829,53 @@ callsRouter.post('/:callId/reconnect', requireUser, async (req: AuthenticatedReq
   }
 });
 
+// Post-call vibe rating & feedback
+callsRouter.post('/:callId/rate', requireUser, async (req: AuthenticatedRequest, res) => {
+  try {
+    const body = z
+      .object({
+        stars: z.number().int().min(1).max(5),
+        vibeTag: z.string().min(2).max(32).default('Great Listener'),
+      })
+      .parse(req.body);
+
+    const call = await db.queryOne<CallRow>('SELECT * FROM calls WHERE id = $1', [String(req.params.callId)]);
+    if (!call) {
+      res.status(404).json({ error: 'Call not found' });
+      return;
+    }
+    const me = req.user!;
+    if (call.caller_id !== me.id && call.callee_id !== me.id) {
+      res.status(403).json({ error: 'Not authorized' });
+      return;
+    }
+    const ratedUserId = call.caller_id === me.id ? call.callee_id : call.caller_id;
+    const now = new Date().toISOString();
+
+    await db.withTransaction(async (tx) => {
+      await tx.execute(
+        `INSERT INTO call_ratings (id, call_id, rater_id, rated_user_id, stars, vibe_tag, created_at)
+         VALUES ($1, $2, $3, $4, $5, $6, $7)
+         ON CONFLICT (call_id, rater_id) DO UPDATE SET
+           stars = EXCLUDED.stars,
+           vibe_tag = EXCLUDED.vibe_tag`,
+        [crypto.randomUUID(), call.id, me.id, ratedUserId, body.stars, body.vibeTag, now]
+      );
+      if (body.stars >= 4) {
+        await tx.execute(
+          'UPDATE users SET trust_score = MIN(100, trust_score + 1) WHERE id = $1',
+          [ratedUserId]
+        );
+      }
+    });
+
+    broadcastHostsChanged();
+    res.json({ rated: true, stars: body.stars, vibeTag: body.vibeTag });
+  } catch (err) {
+    res.status(400).json({ error: err instanceof Error ? err.message : 'Rating failed' });
+  }
+});
+
 // Mandatory Play Store UGC In-App Report & Block (Kills active call immediately if requested!)
 callsRouter.post('/safety/report', requireUser, async (req: AuthenticatedRequest, res) => {
   try {

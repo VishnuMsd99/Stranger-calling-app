@@ -28,6 +28,7 @@ import {
   ShieldCheck,
   Shuffle,
   Sparkles,
+  Star,
   Trash2,
   User,
   Video,
@@ -39,6 +40,7 @@ import ActiveCallStage from '@/components/ActiveCallStage';
 import { AvatarArt, BuddyPairIllustration, resizeProfilePhoto, VoiceWave, WaveMarkLogo } from '@/components/AvatarArt';
 import { HostEarningsCalculator } from '@/components/EarningsCalculator';
 import { PostCallReceipt } from '@/components/PostCallReceipt';
+import { VoiceRecorderButton } from '@/components/VoiceRecorderButton';
 import {
   ActiveCallSession,
   apiFetch,
@@ -246,19 +248,24 @@ export default function HomePage() {
   // Wallet / Studio / KYC state
   const [packs, setPacks] = useState<CoinPack[]>([]);
   const [walletSummary, setWalletSummary] = useState<WalletSummary | null>(null);
-  const [kycSelfieUrl, setKycSelfieUrl] = useState('https://example.invalid/selfie-liveness.jpg');
-  const [kycVoiceUrl, setKycVoiceUrl] = useState('https://example.invalid/voice-intro.webm');
+  const [kycSelfieUrl, setKycSelfieUrl] = useState('');
+  const [kycVoiceUrl, setKycVoiceUrl] = useState('');
+  const [uploadingKycSelfie, setUploadingKycSelfie] = useState(false);
   const [kycUpiId, setKycUpiId] = useState('');
   const [kycPan, setKycPan] = useState('');
   const [withdrawRupees, setWithdrawRupees] = useState('500');
   const [payoutModalOpen, setPayoutModalOpen] = useState(false);
 
-  // Profile editor state
+  // Profile editor & Me section state
+  const [meTabSection, setMeTabSection] = useState<'profile' | 'safety'>('profile');
+  const [notifPerm, setNotifPerm] = useState<'default' | 'granted' | 'denied'>('default');
+  const [notifBannerDismissed, setNotifBannerDismissed] = useState(false);
   const [editNickname, setEditNickname] = useState('');
   const [editBio, setEditBio] = useState('');
   const [editAvatar, setEditAvatar] = useState('avatar-1');
   const [savingProfile, setSavingProfile] = useState(false);
   const [uploadingPhoto, setUploadingPhoto] = useState(false);
+  const introAudioRef = useRef<HTMLAudioElement | null>(null);
 
   // Call, incoming & receipt state
   const [activeCall, setActiveCall] = useState<ActiveCallSession | null>(null);
@@ -371,6 +378,9 @@ export default function HomePage() {
 
   useEffect(() => {
     setSavedAccounts(readSavedAccounts());
+    if (typeof window !== 'undefined' && 'Notification' in window) {
+      setNotifPerm(Notification.permission);
+    }
     const saved = localStorage.getItem('app_auth_token');
     if (saved) {
       setToken(saved);
@@ -1077,6 +1087,14 @@ export default function HomePage() {
   async function handleSubmitKyc(e: React.FormEvent) {
     e.preventDefault();
     if (!token) return;
+    if (!kycSelfieUrl) {
+      notify('Upload or take a selfie photo first.');
+      return;
+    }
+    if (!kycVoiceUrl) {
+      notify('Record or upload a 5-sec voice sample first.');
+      return;
+    }
     try {
       await apiFetch(
         '/api/auth/host-kyc',
@@ -1095,6 +1113,37 @@ export default function HomePage() {
       await refreshProfileAndData(token);
     } catch (err) {
       notify(err instanceof Error ? err.message : 'KYC submission failed');
+    }
+  }
+
+  async function handleKycSelfieUpload(e: React.ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    setUploadingKycSelfie(true);
+    try {
+      const dataUrl = await resizeProfilePhoto(file, 360);
+      setKycSelfieUrl(dataUrl);
+      notify('Selfie photo ready for KYC');
+    } catch (err) {
+      notify(err instanceof Error ? err.message : 'Selfie upload failed');
+    } finally {
+      setUploadingKycSelfie(false);
+    }
+  }
+
+  async function saveHostVoiceIntro(voiceDataUrl: string | null) {
+    if (!token) return;
+    try {
+      await apiFetch(
+        '/api/auth/me',
+        { method: 'PATCH', body: JSON.stringify({ voiceIntroUrl: voiceDataUrl }) },
+        token
+      );
+      notify(voiceDataUrl ? 'Voice intro saved to your profile!' : 'Voice intro removed');
+      await refreshProfileAndData(token);
+    } catch (err) {
+      notify(err instanceof Error ? err.message : 'Could not save voice intro');
     }
   }
 
@@ -1191,22 +1240,33 @@ export default function HomePage() {
     }
   }
 
-  function playDemoVoiceIntro(hostId: string, hostName: string) {
-    if (playingHostId === hostId) {
-      if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
-        window.speechSynthesis.cancel();
-      }
+  function playDemoVoiceIntro(host: Pick<PublicProfile, 'id' | 'nickname' | 'voiceIntroUrl'>) {
+    if (introAudioRef.current) {
+      introAudioRef.current.pause();
+      introAudioRef.current = null;
+    }
+    if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
+      window.speechSynthesis.cancel();
+    }
+    if (playingHostId === host.id) {
       setPlayingHostId(null);
       return;
     }
-    setPlayingHostId(hostId);
+    setPlayingHostId(host.id);
+    if (host.voiceIntroUrl && (host.voiceIntroUrl.startsWith('data:audio/') || host.voiceIntroUrl.startsWith('https://'))) {
+      const audio = new Audio(host.voiceIntroUrl);
+      introAudioRef.current = audio;
+      audio.onended = () => setPlayingHostId(null);
+      audio.onerror = () => setPlayingHostId(null);
+      audio.play().catch(() => setPlayingHostId(null));
+      return;
+    }
     if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
       const utter = new SpeechSynthesisUtterance(
-        `Hi, I am ${hostName} on ${appName}. Choose a topic and let us talk cleanly without sharing numbers.`
+        `Hi, I am ${host.nickname} on ${appName}. Choose a topic and let us talk cleanly without sharing numbers.`
       );
       utter.rate = 0.96;
       utter.onend = () => setPlayingHostId(null);
-      window.speechSynthesis.cancel();
       window.speechSynthesis.speak(utter);
     } else {
       setTimeout(() => setPlayingHostId(null), 3500);
@@ -1892,6 +1952,48 @@ export default function HomePage() {
         </div>
       </header>
 
+      {/* Push Alert Permission Prompt */}
+      {!notifBannerDismissed && notifPerm === 'default' && !incomingCall && (
+        <div className="mx-auto mt-3 max-w-5xl px-3.5 sm:px-6">
+          <div className="flex items-center justify-between gap-3 rounded-2xl border border-[#6845d7]/20 bg-[#f6f3ff] px-3.5 py-2.5 text-xs">
+            <div className="flex min-w-0 items-center gap-2">
+              <Bell className="h-4 w-4 shrink-0 text-[#6845d7]" />
+              <p className="truncate font-medium text-[#242035]">
+                {isFemaleUser
+                  ? 'Turn on alerts to catch incoming calls & pinned users online'
+                  : 'Turn on alerts when your favorite hosts come online'}
+              </p>
+            </div>
+            <div className="flex shrink-0 items-center gap-1.5">
+              <button
+                type="button"
+                onClick={() => {
+                  if (typeof window !== 'undefined' && 'Notification' in window) {
+                    Notification.requestPermission()
+                      .then((perm) => {
+                        setNotifPerm(perm);
+                        if (perm === 'granted') notify('Live call & online alerts enabled!');
+                      })
+                      .catch(() => undefined);
+                  }
+                }}
+                className="btn-press rounded-xl bg-[#6845d7] px-3 py-1.5 text-[11px] font-bold text-white"
+              >
+                Enable alerts
+              </button>
+              <button
+                type="button"
+                onClick={() => setNotifBannerDismissed(true)}
+                aria-label="Dismiss notification prompt"
+                className="p-1 text-[#6e6782] hover:text-[#242035]"
+              >
+                <X className="h-3.5 w-3.5" />
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
       {/* Incoming Call Sheet */}
       {incomingCall && (
         <div className="animate-modal-pop mx-auto mt-4 max-w-5xl px-4 sm:px-6">
@@ -2243,6 +2345,12 @@ export default function HomePage() {
                                 {host.nickname}
                               </h2>
                               <BadgeCheck className="h-4 w-4 shrink-0 text-[#107758]" />
+                              {typeof host.ratingAvg === 'number' && host.ratingCount ? (
+                                <span className="inline-flex items-center gap-0.5 rounded-full bg-[#fff9eb] px-2 py-0.5 text-[10px] font-bold text-[#b45309]">
+                                  <Star className="h-2.5 w-2.5 fill-current" />
+                                  {host.ratingAvg.toFixed(1)}
+                                </span>
+                              ) : null}
                             </div>
                             <div className="flex flex-wrap items-center gap-1.5 text-[11px] font-semibold">
                               {primaryLang && (
@@ -2250,11 +2358,20 @@ export default function HomePage() {
                                   {primaryLang}
                                 </span>
                               )}
-                              {host.moods[0] && (
+                              {host.topVibeTag ? (
+                                <span className="rounded-full bg-[#ffe6d7]/70 px-2.5 py-0.5 text-[#4b2331]">
+                                  {host.topVibeTag}
+                                </span>
+                              ) : host.moods[0] ? (
                                 <span className="rounded-full bg-[#ffe6d7]/70 px-2.5 py-0.5 text-[#4b2331]">
                                   {host.moods[0]}
                                 </span>
-                              )}
+                              ) : null}
+                              {host.completedCalls ? (
+                                <span className="text-[10px] font-semibold text-[#6e6782]">
+                                  {host.completedCalls}+ calls
+                                </span>
+                              ) : null}
                             </div>
                           </div>
                         </div>
@@ -2281,7 +2398,7 @@ export default function HomePage() {
 
                         <button
                           type="button"
-                          onClick={() => playDemoVoiceIntro(host.id, host.nickname)}
+                          onClick={() => playDemoVoiceIntro(host)}
                           className={`btn-press flex w-full items-center justify-between rounded-2xl px-3.5 py-2 text-xs font-bold transition ${
                             isPlaying
                               ? 'bg-[#242035] text-white'
@@ -2290,10 +2407,16 @@ export default function HomePage() {
                         >
                           <span className="flex items-center gap-2">
                             <VoiceWave active={isPlaying} />
-                            <span>{isPlaying ? 'Playing voice sample' : 'Hear voice intro'}</span>
+                            <span>
+                              {isPlaying
+                                ? 'Playing voice sample'
+                                : host.voiceIntroUrl
+                                  ? 'Hear real voice intro'
+                                  : 'Hear voice preview'}
+                            </span>
                           </span>
                           <span className="text-[11px] font-semibold opacity-75">
-                            {isPlaying ? 'Stop' : '5s clip'}
+                            {isPlaying ? 'Stop' : host.voiceIntroUrl ? 'Recorded' : '5s clip'}
                           </span>
                         </button>
                       </div>
@@ -2449,192 +2572,206 @@ export default function HomePage() {
         </main>
       )}
 
-      {/* TAB 2: AGAIN (RECENT CALL LIST + 24H MUTUAL RECONNECTS) */}
+      {/* TAB 2: AGAIN (EDITORIAL 24H RECONNECTS + GROUPED CALL HISTORY) */}
       {tab === 'again' && (
-        <main key="again" className="animate-page-enter mx-auto max-w-3xl space-y-6 px-4 pt-6 sm:px-6">
+        <main key="again" className="animate-page-enter mx-auto max-w-3xl space-y-6 px-3.5 pt-5 sm:px-6">
           <div>
-            <h1 className="text-2xl font-bold tracking-tight text-[#242035]">Again · Recent Calls</h1>
-            <p className="mt-1 text-xs text-[#706b80]">
+            <h1 className="text-2xl font-bold tracking-[-0.03em] text-[#242035] sm:text-3xl">Again</h1>
+            <p className="mt-1 text-xs text-[#6e6782]">
               {isFemaleUser
-                ? 'Your recent calls, quick caller pins, and 24-hour mutual reconnect invites.'
-                : 'Your recent conversations, quick favorites, and 24-hour mutual reconnect invites.'}
+                ? 'Call back recent people, pin favorites, or accept 24-hour mutual invites.'
+                : 'Recent talks, quick favorites, and 24-hour mutual alias reconnects.'}
             </p>
           </div>
 
-          {/* Recent Call List */}
+          {/* Highlighted Mutual Reconnects First */}
+          {reconnects.length > 0 && (
+            <section className="space-y-3">
+              <div className="flex items-center justify-between">
+                <h2 className="text-sm font-bold text-[#242035]">24-hour reconnect invites</h2>
+                <span className="rounded-full bg-[#f0edff] px-2.5 py-0.5 text-[11px] font-bold text-[#5833c6]">
+                  {reconnects.length}
+                </span>
+              </div>
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                {reconnects.map((item) => (
+                  <div
+                    key={item.id}
+                    className={`card-interactive flex flex-col justify-between gap-3 rounded-[22px] border p-4 ${
+                      item.status === 'MUTUAL'
+                        ? 'border-[#25bb88]/35 bg-[#fcfffd]'
+                        : 'border-[#e7e4ed] bg-white'
+                    }`}
+                  >
+                    <div className="flex items-center gap-3">
+                      <AvatarArt avatarId={item.peer.avatarId} nickname={item.peer.nickname} size={48} />
+                      <div className="min-w-0">
+                        <div className="flex items-center gap-1.5">
+                          <span className="truncate text-sm font-bold text-[#242035]">{item.peer.nickname}</span>
+                          <span
+                            className={`shrink-0 rounded-full px-2 py-0.5 text-[10px] font-bold ${
+                              item.status === 'MUTUAL'
+                                ? 'bg-[#ecf8f1] text-[#107758]'
+                                : 'bg-[#f0edff] text-[#6845d7]'
+                            }`}
+                          >
+                            {item.status === 'MUTUAL' ? 'Mutual match' : 'Pending'}
+                          </span>
+                        </div>
+                        <p className="mt-0.5 truncate text-xs text-[#6e6782]">{item.topic}</p>
+                      </div>
+                    </div>
+                    <div className="flex flex-wrap gap-2">
+                      {item.status === 'MUTUAL' && (
+                        <>
+                          <button
+                            onClick={() => startDirectCall(item.peer.id, 'AUDIO', item.topic)}
+                            className="btn-press inline-flex flex-1 items-center justify-center gap-1.5 rounded-xl bg-[#6845d7] px-3 py-2 text-xs font-bold text-white"
+                          >
+                            <PhoneCall className="h-3.5 w-3.5" />
+                            Audio
+                          </button>
+                          <button
+                            onClick={() => startDirectCall(item.peer.id, 'VIDEO', item.topic)}
+                            className="btn-press inline-flex flex-1 items-center justify-center gap-1.5 rounded-xl bg-[#f0edff] px-3 py-2 text-xs font-bold text-[#5833c6]"
+                          >
+                            <Video className="h-3.5 w-3.5" />
+                            Video
+                          </button>
+                        </>
+                      )}
+                      <button
+                        onClick={() => handleRemoveReconnect(item.id)}
+                        className="rounded-xl border border-[#e7e4ed] bg-white px-3 py-2 text-xs font-bold text-[#6e6782] hover:text-[#b62f3d]"
+                      >
+                        Remove
+                      </button>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </section>
+          )}
+
+          {/* Grouped Recent Call History */}
           <section className="space-y-3">
-            <h2 className="text-sm font-bold text-[#242035]">Recent Call History</h2>
+            <h2 className="text-sm font-bold text-[#242035]">Recent calls</h2>
             {recentCalls.length === 0 ? (
-              <div className="space-y-3 rounded-[21px] bg-[#f0ecff] p-6">
-                <p className="text-xs leading-relaxed text-[#706b80]">
-                  No calls yet. Call any host on <strong>Host Live</strong> to see your call history here.
+              <div className="space-y-3 rounded-[22px] bg-[#f0ecff] p-6">
+                <p className="text-xs leading-relaxed text-[#6e6782]">
+                  No calls yet. Start a call on <strong>Host Live</strong> to see your recent calls here.
                 </p>
                 <button
                   onClick={() => setTab('meet')}
-                  className="rounded-2xl bg-[#6845d7] px-5 py-2.5 text-xs font-bold text-white"
+                  className="btn-press rounded-2xl bg-[#6845d7] px-5 py-2.5 text-xs font-bold text-white"
                 >
                   Browse Host Live
                 </button>
               </div>
             ) : (
-              recentCalls.map((item) => {
-                const durMm = String(Math.floor(item.durationSeconds / 60)).padStart(2, '0');
-                const durSs = String(item.durationSeconds % 60).padStart(2, '0');
-                const isFav = favoriteIdSet.has(item.peer.id);
-                return (
-                  <div
-                    key={item.callId}
-                    className="card-interactive flex flex-col justify-between gap-3 rounded-[21px] border border-[#e7e4ed] bg-white p-4 sm:flex-row sm:items-center"
-                  >
-                    <div className="flex items-center gap-3">
-                      <div className="relative">
-                        <AvatarArt avatarId={item.peer.avatarId} nickname={item.peer.nickname} size={48} />
-                        <span
-                          className={`absolute -bottom-0.5 -right-0.5 h-3 w-3 rounded-full ring-2 ring-white ${
-                            item.peer.isBusy ? 'bg-amber-400' : item.peer.isOnline ? 'bg-[#25bb88]' : 'bg-zinc-400'
-                          }`}
-                        />
-                      </div>
-                      <div>
-                        <div className="flex flex-wrap items-center gap-2">
-                          <span className="text-sm font-bold text-[#242035]">{item.peer.nickname}</span>
-                          {item.peer.isOnline && (
-                            <span className="rounded-full bg-[#ecf8f1] px-2 py-0.5 text-[10px] font-bold text-[#107758]">
-                              Online
-                            </span>
+              <div className="divide-y divide-[#e7e4ed] overflow-hidden rounded-[22px] border border-[#e7e4ed] bg-white">
+                {recentCalls.map((item) => {
+                  const durMm = String(Math.floor(item.durationSeconds / 60)).padStart(2, '0');
+                  const durSs = String(item.durationSeconds % 60).padStart(2, '0');
+                  const isFav = favoriteIdSet.has(item.peer.id);
+                  return (
+                    <div
+                      key={item.callId}
+                      className="flex flex-col justify-between gap-3 p-4 sm:flex-row sm:items-center"
+                    >
+                      <div className="flex items-center gap-3">
+                        <div className="relative shrink-0">
+                          <AvatarArt avatarId={item.peer.avatarId} nickname={item.peer.nickname} size={46} />
+                          {item.peer.isOnline && !item.peer.isBusy && (
+                            <span className="animate-online-ring absolute -bottom-0.5 -right-0.5 h-3 w-3 rounded-full bg-[#25bb88]" />
                           )}
-                          <span className="rounded-full bg-[#f0edff] px-2 py-0.5 text-[10px] font-bold text-[#5833c6]">
-                            {item.callType} · {durMm}:{durSs}
-                          </span>
-                          {me.gender === 'MALE' ? (
-                            <span className="text-[11px] font-bold text-[#706b80] tabular-nums">
-                              {item.coinsCharged}c
-                            </span>
-                          ) : (
-                            <span className="text-[11px] font-bold text-[#107758] tabular-nums">
-                              +₹{(item.hostEarnedPaise / 100).toFixed(2)}
-                            </span>
-                          )}
+                          <span
+                            className={`absolute -bottom-0.5 -right-0.5 h-3 w-3 rounded-full ring-2 ring-white ${
+                              item.peer.isBusy ? 'bg-amber-400' : item.peer.isOnline ? 'bg-[#25bb88]' : 'bg-zinc-400'
+                            }`}
+                          />
                         </div>
-                        <p className="mt-0.5 text-[11px] text-[#706b80]">
-                          {new Date(item.startedAt).toLocaleString()} · {item.status}
-                        </p>
+                        <div className="min-w-0">
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            <span className="text-sm font-bold text-[#242035]">{item.peer.nickname}</span>
+                            {item.peer.isOnline && (
+                              <span className="rounded-full bg-[#ecf8f1] px-2 py-0.5 text-[10px] font-bold text-[#107758]">
+                                Online
+                              </span>
+                            )}
+                            <span className="rounded-full bg-[#f0edff] px-2 py-0.5 text-[10px] font-bold text-[#5833c6]">
+                              {item.callType} {durMm}:{durSs}
+                            </span>
+                            {me.gender === 'MALE' ? (
+                              <span className="text-[11px] font-bold text-[#6e6782] tabular-nums">
+                                {item.coinsCharged}c
+                              </span>
+                            ) : (
+                              <span className="text-[11px] font-bold text-[#107758] tabular-nums">
+                                +₹{(item.hostEarnedPaise / 100).toFixed(2)}
+                              </span>
+                            )}
+                          </div>
+                          <p className="mt-0.5 text-[11px] text-[#6e6782]">
+                            {new Date(item.startedAt).toLocaleString()}
+                          </p>
+                        </div>
                       </div>
-                    </div>
 
-                    <div className="flex flex-wrap items-center gap-2">
-                      <button
-                        type="button"
-                        onClick={() => toggleFavoriteUser(item.peer.id)}
-                        title={
-                          isFemaleUser
-                            ? isFav
-                              ? 'Unpin caller'
-                              : 'Pin caller'
-                            : isFav
-                              ? 'Remove from Favorites'
-                              : 'Add to Favorites'
-                        }
-                        className={`flex h-9 w-9 items-center justify-center rounded-2xl border transition ${
-                          isFav
-                            ? isFemaleUser
-                              ? 'border-[#6845d7]/30 bg-[#f0edff] text-[#5833c6]'
-                              : 'border-[#fc6149]/30 bg-[#ffebed] text-[#d63647]'
-                            : 'border-[#e7e4ed] bg-white text-[#706b80] hover:bg-[#f0edff]'
-                        }`}
-                      >
-                        {isFemaleUser ? (
-                          <Pin className={`h-4 w-4 transition ${isFav ? 'rotate-45 fill-current' : ''}`} />
-                        ) : (
-                          <Heart className={`h-4 w-4 ${isFav ? 'fill-current' : ''}`} />
-                        )}
-                      </button>
-                      <button
-                        onClick={() => startDirectCall(item.peer.id, 'AUDIO', item.peer.moods?.[0])}
-                        className="inline-flex items-center gap-1.5 rounded-2xl bg-[#6845d7] px-3.5 py-2 text-xs font-bold text-white"
-                      >
-                        <PhoneCall className="h-3.5 w-3.5" />
-                        Audio
-                      </button>
-                      <button
-                        onClick={() => startDirectCall(item.peer.id, 'VIDEO', item.peer.moods?.[0])}
-                        className="inline-flex items-center gap-1.5 rounded-2xl bg-[#f0edff] px-3.5 py-2 text-xs font-bold text-[#5833c6]"
-                      >
-                        <Video className="h-3.5 w-3.5" />
-                        Video
-                      </button>
-                    </div>
-                  </div>
-                );
-              })
-            )}
-          </section>
-
-          {/* 24h Mutual Reconnect Invites */}
-          {reconnects.length > 0 && (
-            <section className="space-y-3">
-              <h2 className="text-sm font-bold text-[#242035]">24h Mutual Reconnect Invites</h2>
-              {reconnects.map((item) => (
-                <div
-                  key={item.id}
-                  className="flex flex-col justify-between gap-4 rounded-[21px] border border-[#e7e4ed] bg-white p-4 sm:flex-row sm:items-center"
-                >
-                  <div className="flex items-center gap-3">
-                    <AvatarArt avatarId={item.peer.avatarId} nickname={item.peer.nickname} size={48} />
-                    <div>
                       <div className="flex items-center gap-2">
-                        <span className="text-sm font-bold text-[#242035]">{item.peer.nickname}</span>
-                        <span
-                          className={`rounded-full px-2.5 py-0.5 text-[10px] font-bold ${
-                            item.status === 'MUTUAL'
-                              ? 'bg-[#ecf8f1] text-[#107758]'
-                              : 'bg-[#f0edff] text-[#6845d7]'
+                        <button
+                          type="button"
+                          onClick={() => toggleFavoriteUser(item.peer.id)}
+                          title={
+                            isFemaleUser
+                              ? isFav
+                                ? 'Unpin caller'
+                                : 'Pin caller'
+                              : isFav
+                                ? 'Remove from Favorites'
+                                : 'Add to Favorites'
+                          }
+                          className={`btn-press flex h-9 w-9 items-center justify-center rounded-xl border transition ${
+                            isFav
+                              ? isFemaleUser
+                                ? 'border-[#6845d7]/30 bg-[#f0edff] text-[#5833c6]'
+                                : 'border-[#fc6149]/30 bg-[#ffebed] text-[#d63647]'
+                              : 'border-[#e7e4ed] bg-[#fbfaf8] text-[#6e6782] hover:bg-[#f0edff]'
                           }`}
                         >
-                          {item.status === 'MUTUAL' ? 'Mutual match' : 'Pending match'}
-                        </span>
-                      </div>
-                      <p className="mt-0.5 text-xs text-[#706b80]">
-                        {item.topic} · {item.peer.publicHandle}
-                      </p>
-                    </div>
-                  </div>
-                  <div className="flex flex-wrap gap-2">
-                    {item.status === 'MUTUAL' && (
-                      <>
-                        <button
-                          onClick={() => startDirectCall(item.peer.id, 'AUDIO', item.topic)}
-                          className="inline-flex items-center gap-1.5 rounded-2xl bg-[#6845d7] px-4 py-2 text-xs font-bold text-white"
-                        >
-                          <PhoneCall className="h-3.5 w-3.5" />
-                          Voice
+                          {isFemaleUser ? (
+                            <Pin className={`h-4 w-4 transition ${isFav ? 'rotate-45 fill-current' : ''}`} />
+                          ) : (
+                            <Heart className={`h-4 w-4 ${isFav ? 'fill-current' : ''}`} />
+                          )}
                         </button>
                         <button
-                          onClick={() => startDirectCall(item.peer.id, 'VIDEO', item.topic)}
-                          className="inline-flex items-center gap-1.5 rounded-2xl bg-[#f0edff] px-4 py-2 text-xs font-bold text-[#5833c6]"
+                          onClick={() => startDirectCall(item.peer.id, 'AUDIO', item.peer.moods?.[0])}
+                          className="btn-press inline-flex flex-1 items-center justify-center gap-1.5 rounded-xl bg-[#6845d7] px-3.5 py-2 text-xs font-bold text-white sm:flex-initial"
+                        >
+                          <PhoneCall className="h-3.5 w-3.5" />
+                          Audio
+                        </button>
+                        <button
+                          onClick={() => startDirectCall(item.peer.id, 'VIDEO', item.peer.moods?.[0])}
+                          className="btn-press inline-flex flex-1 items-center justify-center gap-1.5 rounded-xl bg-[#f0edff] px-3.5 py-2 text-xs font-bold text-[#5833c6] sm:flex-initial"
                         >
                           <Video className="h-3.5 w-3.5" />
                           Video
                         </button>
-                      </>
-                    )}
-                    <button
-                      onClick={() => handleRemoveReconnect(item.id)}
-                      className="rounded-2xl border border-[#e7e4ed] bg-white px-3.5 py-2 text-xs font-bold text-[#706b80] hover:text-[#b62f3d]"
-                    >
-                      Remove
-                    </button>
-                  </div>
-                </div>
-              ))}
-            </section>
-          )}
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </section>
         </main>
       )}
 
-      {/* TAB 3: PIN (FEMALE) / FAVORITES (MALE) */}
+      {/* TAB 3: PIN (FEMALE) / FAVORITES (MALE) — TWO-TIER ONLINE FIRST */}
       {tab === 'favorites' && (
-        <main key="favorites" className="animate-page-enter mx-auto max-w-3xl space-y-5 px-4 pt-6 sm:px-6">
+        <main key="favorites" className="animate-page-enter mx-auto max-w-3xl space-y-5 px-3.5 pt-5 sm:px-6">
           <div className="flex flex-wrap items-start justify-between gap-3">
             <div>
               <div className="flex items-center gap-2.5">
@@ -2649,43 +2786,24 @@ export default function HomePage() {
                     <Heart className="h-5 w-5 fill-current" />
                   )}
                 </span>
-                <h1 className="text-2xl font-bold tracking-tight text-[#242035]">{thirdTabLabel}</h1>
+                <h1 className="text-2xl font-bold tracking-[-0.03em] text-[#242035] sm:text-3xl">{thirdTabLabel}</h1>
                 {onlineFavoritesCount > 0 && (
-                  <span className="inline-flex items-center gap-1 rounded-full bg-[#ecf8f1] px-2.5 py-1 text-[11px] font-bold text-[#107758]">
+                  <span className="inline-flex items-center gap-1.5 rounded-full bg-[#ecf8f1] px-2.5 py-1 text-[11px] font-bold text-[#107758]">
                     <span className="h-1.5 w-1.5 rounded-full bg-[#25bb88]" />
-                    {onlineFavoritesCount} Online now
+                    {onlineFavoritesCount} online now
                   </span>
                 )}
               </div>
-              <p className="mt-1.5 text-xs text-[#706b80]">
+              <p className="mt-1 text-xs text-[#6e6782]">
                 {isFemaleUser
-                  ? 'Pin callers during any call or from Again. Online pinned users always show first with instant alerts.'
-                  : 'Your favorite hosts. Online hosts always appear first so you can call right away.'}
+                  ? 'Pin callers from any call or Again. Online pinned callers always rise to the top with instant alerts.'
+                  : 'Your saved hosts. Online hosts always appear first so you can call right away.'}
               </p>
             </div>
-
-            {typeof window !== 'undefined' &&
-              'Notification' in window &&
-              Notification.permission === 'default' && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    Notification.requestPermission()
-                      .then((perm) => {
-                        if (perm === 'granted') notify('Online notifications enabled!');
-                      })
-                      .catch(() => undefined);
-                  }}
-                  className="inline-flex items-center gap-1.5 rounded-full border border-[#e7e4ed] bg-white px-3.5 py-2 text-xs font-bold text-[#5833c6] hover:bg-[#f0edff]"
-                >
-                  <Bell className="h-3.5 w-3.5" />
-                  Enable alerts
-                </button>
-              )}
           </div>
 
           {sortedFavorites.length === 0 ? (
-            <div className="space-y-4 rounded-[21px] bg-[#f0ecff] p-6">
+            <div className="space-y-4 rounded-[22px] bg-[#f0ecff] p-6">
               <div className="flex items-center gap-2.5">
                 {isFemaleUser ? (
                   <Pin className="h-5 w-5 rotate-45 text-[#6845d7]" />
@@ -2696,100 +2814,156 @@ export default function HomePage() {
                   {isFemaleUser ? 'No pinned callers yet' : 'No favorites saved yet'}
                 </h2>
               </div>
-              <p className="text-xs leading-relaxed text-[#706b80]">
+              <p className="text-xs leading-relaxed text-[#6e6782]">
                 {isFemaleUser
-                  ? 'Tap the Pin button during a call, on your session receipt, or in Again to pin favorite callers here.'
-                  : 'Tap the heart icon on any host in Host Live, during a call, or on your call receipt to save them here.'}
+                  ? 'Tap Pin during a call, on your session receipt, or in Again to keep favorite callers here.'
+                  : 'Tap the heart on any host in Host Live, during a call, or on your receipt to save them here.'}
               </p>
               <button
                 onClick={() => setTab(isFemaleUser ? 'again' : 'meet')}
-                className="rounded-2xl bg-[#6845d7] px-5 py-3 text-xs font-bold text-white"
+                className="btn-press rounded-2xl bg-[#6845d7] px-5 py-3 text-xs font-bold text-white"
               >
                 {isFemaleUser ? 'Open Recent Calls (Again)' : 'Browse Host Live'}
               </button>
             </div>
           ) : (
-            <div className="space-y-3">
-              {sortedFavorites.map((fav) => (
-                <div
-                  key={fav.id}
-                  className={`card-interactive flex flex-col justify-between gap-4 rounded-[21px] border p-4 sm:flex-row sm:items-center ${
-                    fav.isOnline && !fav.isBusy
-                      ? 'border-[#25bb88]/40 bg-[#f6fdf9]'
-                      : 'border-[#e7e4ed] bg-white'
-                  }`}
-                >
-                  <div className="flex items-center gap-3.5">
-                    <div className="relative">
-                      <AvatarArt avatarId={fav.avatarId} nickname={fav.nickname} size={52} />
-                      {fav.isOnline && !fav.isBusy && (
-                        <span className="animate-online-ring absolute -bottom-0.5 -right-0.5 h-3.5 w-3.5 rounded-full bg-[#25bb88]" />
-                      )}
-                      <span
-                        className={`absolute -bottom-0.5 -right-0.5 h-3.5 w-3.5 rounded-full ring-2 ring-white ${
-                          fav.isBusy ? 'bg-amber-400' : fav.isOnline ? 'bg-[#25bb88]' : 'bg-zinc-400'
-                        }`}
-                      />
-                    </div>
-                    <div>
-                      <div className="flex flex-wrap items-center gap-2">
-                        <span className="font-bold text-[#242035]">{fav.nickname}</span>
-                        {fav.isVerifiedHost && <BadgeCheck className="h-4 w-4 text-[#107758]" />}
-                        <span
-                          className={`rounded-full px-2.5 py-0.5 text-[11px] font-bold ${
-                            fav.isBusy
-                              ? 'bg-amber-50 text-amber-800'
-                              : fav.isOnline
-                                ? 'bg-[#ecf8f1] text-[#107758]'
-                                : 'bg-[#f4f2f7] text-[#706b80]'
-                          }`}
+            <div className="space-y-5">
+              {/* Tier 1: Online Right Now */}
+              {sortedFavorites.some((f) => f.isOnline) && (
+                <div className="space-y-2.5">
+                  <h2 className="text-xs font-bold text-[#107758]">Online right now</h2>
+                  <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                    {sortedFavorites
+                      .filter((f) => f.isOnline)
+                      .map((fav) => (
+                        <div
+                          key={fav.id}
+                          className="card-interactive flex flex-col justify-between gap-3.5 rounded-[22px] border border-[#25bb88]/40 bg-[#fcfffd] p-4"
                         >
-                          {fav.isBusy ? 'In call' : fav.isOnline ? 'Online now' : 'Offline'}
-                        </span>
-                      </div>
-                      <p className="mt-0.5 text-xs text-[#706b80]">
-                        {fav.languages.join(' · ').toUpperCase()}
-                        {fav.moods?.length ? ` · ${fav.moods.join(', ')}` : ''}
-                      </p>
-                    </div>
-                  </div>
+                          <div className="flex items-start justify-between gap-2">
+                            <div className="flex items-center gap-3">
+                              <div className="relative shrink-0">
+                                <AvatarArt avatarId={fav.avatarId} nickname={fav.nickname} size={52} />
+                                {!fav.isBusy && (
+                                  <span className="animate-online-ring absolute -bottom-0.5 -right-0.5 h-3.5 w-3.5 rounded-full bg-[#25bb88]" />
+                                )}
+                                <span
+                                  className={`absolute -bottom-0.5 -right-0.5 h-3.5 w-3.5 rounded-full ring-2 ring-white ${
+                                    fav.isBusy ? 'bg-amber-400' : 'bg-[#25bb88]'
+                                  }`}
+                                />
+                              </div>
+                              <div className="min-w-0">
+                                <div className="flex items-center gap-1.5">
+                                  <span className="truncate font-bold text-[#242035]">{fav.nickname}</span>
+                                  {fav.isVerifiedHost && <BadgeCheck className="h-4 w-4 shrink-0 text-[#107758]" />}
+                                </div>
+                                <span
+                                  className={`mt-0.5 inline-block rounded-full px-2 py-0.5 text-[10px] font-bold ${
+                                    fav.isBusy ? 'bg-amber-50 text-amber-800' : 'bg-[#ecf8f1] text-[#107758]'
+                                  }`}
+                                >
+                                  {fav.isBusy ? 'In call' : 'Online now'}
+                                </span>
+                              </div>
+                            </div>
+                            <button
+                              type="button"
+                              onClick={() => toggleFavoriteUser(fav.id)}
+                              title={isFemaleUser ? 'Unpin caller' : 'Remove from Favorites'}
+                              className={`btn-press flex h-9 w-9 shrink-0 items-center justify-center rounded-full border ${
+                                isFemaleUser
+                                  ? 'border-[#6845d7]/30 bg-[#f0edff] text-[#5833c6]'
+                                  : 'border-[#fc6149]/30 bg-[#ffebed] text-[#d63647]'
+                              }`}
+                            >
+                              {isFemaleUser ? (
+                                <Pin className="h-4 w-4 rotate-45 fill-current" />
+                              ) : (
+                                <Heart className="h-4 w-4 fill-current" />
+                              )}
+                            </button>
+                          </div>
 
-                  <div className="flex shrink-0 items-center gap-2">
-                    <button
-                      type="button"
-                      onClick={() => toggleFavoriteUser(fav.id)}
-                      title={isFemaleUser ? 'Unpin caller' : 'Remove from Favorites'}
-                      className={`flex h-10 w-10 items-center justify-center rounded-2xl border ${
-                        isFemaleUser
-                          ? 'border-[#6845d7]/30 bg-[#f0edff] text-[#5833c6]'
-                          : 'border-[#fc6149]/30 bg-[#ffebed] text-[#d63647]'
-                      }`}
-                    >
-                      {isFemaleUser ? (
-                        <Pin className="h-4 w-4 rotate-45 fill-current" />
-                      ) : (
-                        <Heart className="h-4 w-4 fill-current" />
-                      )}
-                    </button>
-                    <button
-                      disabled={fav.isBusy}
-                      onClick={() => startDirectCall(fav.id, 'AUDIO', fav.moods?.[0])}
-                      className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-2xl bg-[#6845d7] px-4 py-2.5 text-xs font-bold text-white disabled:opacity-50 sm:flex-initial"
-                    >
-                      <PhoneCall className="h-3.5 w-3.5" />
-                      Audio
-                    </button>
-                    <button
-                      disabled={fav.isBusy}
-                      onClick={() => startDirectCall(fav.id, 'VIDEO', fav.moods?.[0])}
-                      className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-2xl bg-[#f0edff] px-4 py-2.5 text-xs font-bold text-[#5833c6] disabled:opacity-50 sm:flex-initial"
-                    >
-                      <Video className="h-3.5 w-3.5" />
-                      Video
-                    </button>
+                          <div className="grid grid-cols-2 gap-2">
+                            <button
+                              disabled={fav.isBusy}
+                              onClick={() => startDirectCall(fav.id, 'AUDIO', fav.moods?.[0])}
+                              className="btn-press inline-flex min-h-[42px] items-center justify-center gap-1.5 rounded-2xl bg-[#6845d7] px-3 py-2 text-xs font-bold text-white disabled:opacity-50"
+                            >
+                              <PhoneCall className="h-3.5 w-3.5" />
+                              Audio
+                            </button>
+                            <button
+                              disabled={fav.isBusy}
+                              onClick={() => startDirectCall(fav.id, 'VIDEO', fav.moods?.[0])}
+                              className="btn-press inline-flex min-h-[42px] items-center justify-center gap-1.5 rounded-2xl bg-[#f0edff] px-3 py-2 text-xs font-bold text-[#5833c6] disabled:opacity-50"
+                            >
+                              <Video className="h-3.5 w-3.5" />
+                              Video
+                            </button>
+                          </div>
+                        </div>
+                      ))}
                   </div>
                 </div>
-              ))}
+              )}
+
+              {/* Tier 2: Currently Offline */}
+              {sortedFavorites.some((f) => !f.isOnline) && (
+                <div className="space-y-2">
+                  <h2 className="text-xs font-bold text-[#6e6782]">Currently offline</h2>
+                  <div className="divide-y divide-[#e7e4ed] overflow-hidden rounded-[20px] border border-[#e7e4ed] bg-white">
+                    {sortedFavorites
+                      .filter((f) => !f.isOnline)
+                      .map((fav) => (
+                        <div key={fav.id} className="flex items-center justify-between gap-3 px-4 py-3">
+                          <div className="flex min-w-0 items-center gap-3">
+                            <div className="relative shrink-0 opacity-85">
+                              <AvatarArt avatarId={fav.avatarId} nickname={fav.nickname} size={42} />
+                              <span className="absolute -bottom-0.5 -right-0.5 h-3 w-3 rounded-full bg-zinc-400 ring-2 ring-white" />
+                            </div>
+                            <div className="min-w-0">
+                              <div className="flex items-center gap-1.5">
+                                <span className="truncate text-sm font-bold text-[#242035]">{fav.nickname}</span>
+                                {fav.isVerifiedHost && <BadgeCheck className="h-3.5 w-3.5 shrink-0 text-[#107758]" />}
+                              </div>
+                              <p className="truncate text-[11px] text-[#6e6782]">
+                                {languages.find((l) => l.code === fav.languages[0])?.label || fav.languages[0]}
+                                {fav.moods?.[0] ? ` · ${fav.moods[0]}` : ''}
+                              </p>
+                            </div>
+                          </div>
+
+                          <div className="flex shrink-0 items-center gap-1.5">
+                            <button
+                              type="button"
+                              onClick={() => toggleFavoriteUser(fav.id)}
+                              title={isFemaleUser ? 'Unpin caller' : 'Remove from Favorites'}
+                              className={`flex h-9 w-9 items-center justify-center rounded-xl border ${
+                                isFemaleUser
+                                  ? 'border-[#6845d7]/30 bg-[#f0edff] text-[#5833c6]'
+                                  : 'border-[#fc6149]/30 bg-[#ffebed] text-[#d63647]'
+                              }`}
+                            >
+                              {isFemaleUser ? (
+                                <Pin className="h-3.5 w-3.5 rotate-45 fill-current" />
+                              ) : (
+                                <Heart className="h-3.5 w-3.5 fill-current" />
+                              )}
+                            </button>
+                            <button
+                              onClick={() => startDirectCall(fav.id, 'AUDIO', fav.moods?.[0])}
+                              className="btn-press rounded-xl bg-[#f0edff] px-3 py-2 text-xs font-bold text-[#5833c6]"
+                            >
+                              Ring
+                            </button>
+                          </div>
+                        </div>
+                      ))}
+                  </div>
+                </div>
+              )}
             </div>
           )}
         </main>
@@ -2820,39 +2994,53 @@ export default function HomePage() {
               <section>
                 <h2 className="mb-3 text-base font-bold text-[#242035]">Coin Recharge Store</h2>
                 <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                  {packs.map((p, idx) => (
-                    <div
-                      key={p.id}
-                      className={`flex items-center justify-between rounded-[21px] border p-4 ${
-                        idx === 1 ? 'border-[#6845d7]/40 bg-[#f0edff]' : 'border-[#e7e4ed] bg-white'
-                      }`}
-                    >
-                      <div>
-                        <div className="flex items-center gap-2">
-                          <p className="text-sm font-bold text-[#242035]">{p.title}</p>
-                          {idx === 1 && (
-                            <span className="rounded-full bg-[#6845d7] px-2.5 py-0.5 text-[10px] font-bold text-white">
-                              Popular
-                            </span>
-                          )}
-                        </div>
-                        <p className="mt-1 text-xs font-bold text-[#6845d7] tabular-nums">
-                          {p.bonusCoins > 0
-                            ? `${p.coins} + ${p.bonusCoins} bonus = ${p.totalCoins} coins`
-                            : `${p.totalCoins} coins`}
-                        </p>
-                        <p className="text-[11px] text-[#706b80] tabular-nums">
-                          ~{(p.totalCoins / Math.max(1, rates.audioCoinsPerMin)).toFixed(1)} paid mins
-                        </p>
-                      </div>
-                      <button
-                        onClick={() => handleBuyPack(p)}
-                        className="rounded-2xl bg-[#242035] px-4 py-2.5 text-xs font-bold text-white hover:opacity-90 tabular-nums"
+                  {packs.map((p, idx) => {
+                    const mins = p.totalCoins / Math.max(1, rates.audioCoinsPerMin);
+                    const perMinRs = mins > 0 ? p.priceInr / mins : p.priceInr;
+                    const isBestValue = idx === packs.length - 1 && packs.length > 2;
+                    return (
+                      <div
+                        key={p.id}
+                        className={`card-interactive flex items-center justify-between rounded-[22px] border p-4 ${
+                          idx === 1
+                            ? 'border-[#6845d7]/40 bg-[#f0edff]'
+                            : isBestValue
+                              ? 'border-[#25bb88]/40 bg-[#fcfffd]'
+                              : 'border-[#e7e4ed] bg-white'
+                        }`}
                       >
-                        Buy ₹{p.priceInr}
-                      </button>
-                    </div>
-                  ))}
+                        <div>
+                          <div className="flex flex-wrap items-center gap-2">
+                            <p className="text-sm font-bold text-[#242035]">{p.title}</p>
+                            {idx === 1 && (
+                              <span className="rounded-full bg-[#6845d7] px-2.5 py-0.5 text-[10px] font-bold text-white">
+                                Popular
+                              </span>
+                            )}
+                            {isBestValue && (
+                              <span className="rounded-full bg-[#ecf8f1] px-2.5 py-0.5 text-[10px] font-bold text-[#107758]">
+                                Best value
+                              </span>
+                            )}
+                          </div>
+                          <p className="mt-1 text-xs font-bold text-[#6845d7] tabular-nums">
+                            {p.bonusCoins > 0
+                              ? `${p.coins} + ${p.bonusCoins} bonus = ${p.totalCoins} coins`
+                              : `${p.totalCoins} coins`}
+                          </p>
+                          <p className="text-[11px] text-[#6e6782] tabular-nums">
+                            ~{mins.toFixed(1)} paid mins · ₹{perMinRs.toFixed(1)}/min
+                          </p>
+                        </div>
+                        <button
+                          onClick={() => handleBuyPack(p)}
+                          className="btn-press shrink-0 rounded-2xl bg-[#242035] px-4 py-2.5 text-xs font-bold text-white hover:opacity-90 tabular-nums"
+                        >
+                          Buy ₹{p.priceInr}
+                        </button>
+                      </div>
+                    );
+                  })}
                 </div>
               </section>
             </>
@@ -2939,44 +3127,101 @@ export default function HomePage() {
                     />
                   </label>
                 </div>
+                {/* Real Voice Intro Recorder (Saved directly to Host Live profile) */}
+                <div className="space-y-2.5 rounded-[21px] border border-[#e7e4ed] bg-white p-5">
+                  <div className="flex items-center justify-between gap-2">
+                    <div>
+                      <p className="text-sm font-bold text-[#242035]">Voice Intro Greeting</p>
+                      <p className="text-xs text-[#6e6782]">Callers hear this clip directly on Host Live</p>
+                    </div>
+                    {me.voiceIntroUrl && (
+                      <span className="rounded-full bg-[#ecf8f1] px-2.5 py-0.5 text-[10px] font-bold text-[#107758]">
+                        Live clip set
+                      </span>
+                    )}
+                  </div>
+                  <VoiceRecorderButton
+                    value={me.voiceIntroUrl}
+                    onChange={saveHostVoiceIntro}
+                    maxSeconds={8}
+                    label="Record 8s intro"
+                  />
+                </div>
               </section>
 
               {me.kycStatus !== 'APPROVED' && (
-                <form onSubmit={handleSubmitKyc} className="space-y-3 rounded-[21px] border border-[#e7e4ed] bg-white p-6">
-                  <h2 className="text-base font-bold text-[#242035]">Host Verification (KYC)</h2>
-                  <p className="text-xs text-[#706b80]">
-                    Verified privately to protect hosts & enable UPI bank payouts. Legal ID & UPI stay hidden from callers.
-                  </p>
-                  <input
-                    required
-                    value={kycSelfieUrl}
-                    onChange={(e) => setKycSelfieUrl(e.target.value)}
-                    placeholder="Selfie verification media URL"
-                    className="w-full rounded-2xl border border-[#e7e4ed] bg-[#fbfaf8] px-3.5 py-2.5 text-xs outline-none focus:border-[#6845d7]"
-                  />
-                  <input
-                    required
-                    value={kycVoiceUrl}
-                    onChange={(e) => setKycVoiceUrl(e.target.value)}
-                    placeholder="5-sec voice sample URL"
-                    className="w-full rounded-2xl border border-[#e7e4ed] bg-[#fbfaf8] px-3.5 py-2.5 text-xs outline-none focus:border-[#6845d7]"
-                  />
-                  <input
-                    required
-                    value={kycUpiId}
-                    onChange={(e) => setKycUpiId(e.target.value)}
-                    placeholder="Your UPI ID (e.g. name@okicici)"
-                    className="w-full rounded-2xl border border-[#e7e4ed] bg-[#fbfaf8] px-3.5 py-2.5 text-xs outline-none focus:border-[#6845d7]"
-                  />
-                  <input
-                    value={kycPan}
-                    onChange={(e) => setKycPan(e.target.value)}
-                    placeholder="PAN number (optional — avoids 20% Sec 206AA TDS)"
-                    className="w-full rounded-2xl border border-[#e7e4ed] bg-[#fbfaf8] px-3.5 py-2.5 text-xs outline-none focus:border-[#6845d7]"
-                  />
+                <form onSubmit={handleSubmitKyc} className="space-y-4 rounded-[21px] border border-[#e7e4ed] bg-white p-6">
+                  <div>
+                    <h2 className="text-base font-bold text-[#242035]">Host Verification (KYC)</h2>
+                    <p className="mt-1 text-xs text-[#6e6782]">
+                      Verified privately to protect hosts & enable UPI payouts. Your photo & UPI stay hidden from callers.
+                    </p>
+                  </div>
+
+                  {/* Step 1: Real Selfie Camera / File Upload */}
+                  <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[#e7e4ed] bg-[#fbfaf8] p-3">
+                    <div className="flex items-center gap-3">
+                      {kycSelfieUrl ? (
+                        /* eslint-disable-next-line @next/next/no-img-element */
+                        <img
+                          src={kycSelfieUrl}
+                          alt="KYC Selfie preview"
+                          className="h-12 w-12 rounded-xl object-cover ring-1 ring-[#e7e4ed]"
+                        />
+                      ) : (
+                        <div className="flex h-12 w-12 items-center justify-center rounded-xl bg-[#f0edff] text-[#6845d7]">
+                          <Camera className="h-5 w-5" />
+                        </div>
+                      )}
+                      <div>
+                        <p className="text-xs font-bold text-[#242035]">1. Selfie photo check</p>
+                        <p className="text-[11px] text-[#6e6782]">
+                          {kycSelfieUrl ? 'Selfie attached cleanly' : 'Take or upload a clear selfie'}
+                        </p>
+                      </div>
+                    </div>
+                    <label className="btn-press inline-flex cursor-pointer items-center gap-1.5 rounded-xl bg-[#6845d7] px-3.5 py-2 text-xs font-bold text-white">
+                      <Camera className="h-3.5 w-3.5" />
+                      {uploadingKycSelfie ? 'Processing...' : kycSelfieUrl ? 'Change' : 'Capture / Upload'}
+                      <input
+                        type="file"
+                        accept="image/jpeg,image/png,image/webp"
+                        capture="user"
+                        onChange={handleKycSelfieUpload}
+                        className="hidden"
+                      />
+                    </label>
+                  </div>
+
+                  {/* Step 2: Real Voice Sample Recording */}
+                  <div className="space-y-1.5">
+                    <p className="text-xs font-bold text-[#242035]">2. Voice sample (5–8s)</p>
+                    <VoiceRecorderButton
+                      value={kycVoiceUrl || null}
+                      onChange={(val) => setKycVoiceUrl(val || '')}
+                      maxSeconds={8}
+                      label="Record voice sample"
+                    />
+                  </div>
+
+                  <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                    <input
+                      required
+                      value={kycUpiId}
+                      onChange={(e) => setKycUpiId(e.target.value)}
+                      placeholder="Your UPI ID (e.g. name@okicici)"
+                      className="w-full rounded-2xl border border-[#e7e4ed] bg-[#fbfaf8] px-3.5 py-2.5 text-xs outline-none focus:border-[#6845d7]"
+                    />
+                    <input
+                      value={kycPan}
+                      onChange={(e) => setKycPan(e.target.value)}
+                      placeholder="PAN (optional — avoids 20% TDS)"
+                      className="w-full rounded-2xl border border-[#e7e4ed] bg-[#fbfaf8] px-3.5 py-2.5 text-xs outline-none focus:border-[#6845d7]"
+                    />
+                  </div>
                   <button
                     type="submit"
-                    className="min-h-[46px] w-full rounded-2xl bg-[#107758] py-3 text-xs font-bold text-white"
+                    className="btn-press min-h-[46px] w-full rounded-2xl bg-[#107758] py-3 text-xs font-bold text-white"
                   >
                     Submit private verification
                   </button>
@@ -3012,109 +3257,147 @@ export default function HomePage() {
         </main>
       )}
 
-      {/* TAB 5: ME & SAFETY CENTRE */}
+      {/* TAB 5: ME & SAFETY CENTRE (CLEAN TABBED LAYOUT) */}
       {tab === 'me' && (
-        <main key="me" className="animate-page-enter mx-auto grid max-w-4xl grid-cols-1 gap-6 px-4 pt-6 sm:px-6 md:grid-cols-2">
-          {/* Edit Alias & Buddy */}
-          <form onSubmit={handleSaveProfile} className="space-y-4 rounded-[21px] border border-[#e7e4ed] bg-white p-6">
-            <div className="flex items-center justify-between gap-3.5">
-              <div className="flex items-center gap-3.5">
-                <AvatarArt avatarId={editAvatar} nickname={editNickname || me.nickname} size={64} />
-                <div>
-                  <h1 className="text-lg font-bold text-[#242035]">{me.nickname}</h1>
-                  <p className="text-xs text-[#706b80]">
-                    {me.publicHandle} · Trust {me.trustScore}/100
-                  </p>
+        <main key="me" className="animate-page-enter mx-auto max-w-3xl space-y-5 px-3.5 pt-5 sm:px-6">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <h1 className="text-2xl font-bold tracking-[-0.03em] text-[#242035] sm:text-3xl">Profile & Safety</h1>
+            <div className="grid grid-cols-2 gap-1 rounded-full border border-[#e7e4ed] bg-white p-1">
+              <button
+                type="button"
+                onClick={() => setMeTabSection('profile')}
+                className={`rounded-full px-4 py-1.5 text-xs font-bold transition ${
+                  meTabSection === 'profile' ? 'bg-[#6845d7] text-white' : 'text-[#6e6782]'
+                }`}
+              >
+                Profile & Language
+              </button>
+              <button
+                type="button"
+                onClick={() => setMeTabSection('safety')}
+                className={`rounded-full px-4 py-1.5 text-xs font-bold transition ${
+                  meTabSection === 'safety' ? 'bg-[#6845d7] text-white' : 'text-[#6e6782]'
+                }`}
+              >
+                Safety & Account
+              </button>
+            </div>
+          </div>
+
+          {meTabSection === 'profile' ? (
+            <form onSubmit={handleSaveProfile} className="space-y-4 rounded-[22px] border border-[#e7e4ed] bg-white p-6">
+              <div className="flex flex-wrap items-center justify-between gap-3.5">
+                <div className="flex items-center gap-3.5">
+                  <AvatarArt avatarId={editAvatar} nickname={editNickname || me.nickname} size={64} />
+                  <div>
+                    <h2 className="text-lg font-bold text-[#242035]">{me.nickname}</h2>
+                    <p className="text-xs text-[#6e6782]">
+                      {me.publicHandle} · Trust {me.trustScore}/100
+                    </p>
+                  </div>
+                </div>
+                <label className="btn-press inline-flex cursor-pointer items-center gap-1.5 rounded-2xl bg-[#f0edff] px-3.5 py-2 text-xs font-bold text-[#5833c6] hover:brightness-95">
+                  <Camera className="h-3.5 w-3.5" />
+                  {uploadingPhoto ? 'Uploading...' : 'Upload photo'}
+                  <input type="file" accept="image/jpeg,image/png,image/webp" onChange={handlePhotoUpload} className="hidden" />
+                </label>
+              </div>
+
+              <div>
+                <div className="flex items-center justify-between">
+                  <label className="block text-xs font-bold text-[#242035]">Photo or Buddy Avatar</label>
+                  {editAvatar.startsWith('data:image/') && (
+                    <button
+                      type="button"
+                      onClick={() => setEditAvatar('avatar-1')}
+                      className="text-[11px] font-bold text-[#b62f3d] hover:underline"
+                    >
+                      Remove photo
+                    </button>
+                  )}
+                </div>
+                <div className="mt-2 flex flex-wrap gap-2">
+                  {AVATAR_OPTIONS.map((av) => (
+                    <button
+                      key={av}
+                      type="button"
+                      onClick={() => setEditAvatar(av)}
+                      className={`relative rounded-full p-0.5 transition ${
+                        editAvatar === av ? 'ring-2 ring-[#6845d7]' : 'opacity-70 hover:opacity-100'
+                      }`}
+                    >
+                      <AvatarArt avatarId={av} nickname={editNickname || me.nickname} size={44} />
+                      {editAvatar === av && (
+                        <span className="absolute -right-0.5 -top-0.5 flex h-4 w-4 items-center justify-center rounded-full bg-[#6845d7] text-white">
+                          <Check className="h-2.5 w-2.5" />
+                        </span>
+                      )}
+                    </button>
+                  ))}
                 </div>
               </div>
-              <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-2xl bg-[#f0edff] px-3.5 py-2 text-xs font-bold text-[#5833c6] hover:brightness-95">
-                <Camera className="h-3.5 w-3.5" />
-                {uploadingPhoto ? 'Uploading...' : 'Upload photo'}
-                <input type="file" accept="image/jpeg,image/png,image/webp" onChange={handlePhotoUpload} className="hidden" />
-              </label>
-            </div>
 
-            <div>
-              <div className="flex items-center justify-between">
-                <label className="block text-xs font-bold text-[#242035]">Photo or Buddy Avatar (256×256)</label>
-                {editAvatar.startsWith('data:image/') && (
-                  <button
-                    type="button"
-                    onClick={() => setEditAvatar('avatar-1')}
-                    className="text-[11px] font-bold text-[#b62f3d] hover:underline"
-                  >
-                    Remove photo
-                  </button>
-                )}
+              <div className="flex items-center justify-between rounded-2xl bg-[#fbfaf8] px-4 py-3 ring-1 ring-[#e7e4ed]">
+                <div>
+                  <p className="text-xs font-bold text-[#242035]">Conversation language</p>
+                  <p className="text-[11px] text-[#6e6782]">
+                    {currentLang?.label} ({currentLang?.native})
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setLangModalOpen(true)}
+                  className="btn-press rounded-xl bg-[#f0edff] px-3 py-1.5 text-xs font-bold text-[#5833c6]"
+                >
+                  Change
+                </button>
               </div>
-              <div className="mt-2 flex flex-wrap gap-2">
-                {AVATAR_OPTIONS.map((av) => (
-                  <button
-                    key={av}
-                    type="button"
-                    onClick={() => setEditAvatar(av)}
-                    className={`relative rounded-full p-0.5 transition ${
-                      editAvatar === av ? 'ring-2 ring-[#6845d7]' : 'opacity-70 hover:opacity-100'
-                    }`}
-                  >
-                    <AvatarArt avatarId={av} nickname={editNickname || me.nickname} size={44} />
-                    {editAvatar === av && (
-                      <span className="absolute -right-0.5 -top-0.5 flex h-4 w-4 items-center justify-center rounded-full bg-[#6845d7] text-white">
-                        <Check className="h-2.5 w-2.5" />
-                      </span>
-                    )}
-                  </button>
-                ))}
+
+              <div>
+                <label className="block text-xs font-bold text-[#242035]">Public Alias</label>
+                <input
+                  required
+                  value={editNickname}
+                  onChange={(e) => setEditNickname(e.target.value)}
+                  className="mt-1.5 w-full rounded-2xl border border-[#e7e4ed] bg-[#fbfaf8] px-3.5 py-2.5 text-sm outline-none focus:border-[#6845d7]"
+                />
               </div>
-            </div>
 
-            <div>
-              <label className="block text-xs font-bold text-[#242035]">Public Alias</label>
-              <input
-                required
-                value={editNickname}
-                onChange={(e) => setEditNickname(e.target.value)}
-                className="mt-1.5 w-full rounded-2xl border border-[#e7e4ed] bg-[#fbfaf8] px-3.5 py-2.5 text-sm outline-none focus:border-[#6845d7]"
-              />
-            </div>
+              <div>
+                <label className="block text-xs font-bold text-[#242035]">Short Bio</label>
+                <textarea
+                  rows={3}
+                  value={editBio}
+                  onChange={(e) => setEditBio(e.target.value)}
+                  placeholder="Topics you enjoy talking about..."
+                  className="mt-1.5 w-full rounded-2xl border border-[#e7e4ed] bg-[#fbfaf8] px-3.5 py-2.5 text-sm outline-none focus:border-[#6845d7]"
+                />
+              </div>
 
-            <div>
-              <label className="block text-xs font-bold text-[#242035]">Short Bio</label>
-              <textarea
-                rows={3}
-                value={editBio}
-                onChange={(e) => setEditBio(e.target.value)}
-                placeholder="Topics you enjoy talking about..."
-                className="mt-1.5 w-full rounded-2xl border border-[#e7e4ed] bg-[#fbfaf8] px-3.5 py-2.5 text-sm outline-none focus:border-[#6845d7]"
-              />
-            </div>
-
-            <button
-              type="submit"
-              disabled={savingProfile}
-              className="min-h-[46px] w-full rounded-2xl bg-[#6845d7] py-2.5 text-sm font-bold text-white"
-            >
-              {savingProfile ? 'Saving...' : 'Save profile'}
-            </button>
-          </form>
-
-          {/* Safety Centre, Blocks, Reports & Actions */}
-          <div className="space-y-4">
-            <section className="space-y-4 rounded-[21px] border border-[#e7e4ed] bg-white p-6">
+              <button
+                type="submit"
+                disabled={savingProfile}
+                className="btn-press min-h-[46px] w-full rounded-2xl bg-[#6845d7] py-2.5 text-sm font-bold text-white"
+              >
+                {savingProfile ? 'Saving...' : 'Save profile'}
+              </button>
+            </form>
+          ) : (
+            <section className="space-y-4 rounded-[22px] border border-[#e7e4ed] bg-white p-6">
               <div className="flex items-center gap-2 text-base font-bold text-[#242035]">
                 <Shield className="h-4 w-4 text-[#107758]" />
                 Safety Centre
               </div>
-              <p className="text-xs leading-relaxed text-[#706b80]">
-                Your alias is visible in calls; your phone number is strictly private. End, block, or report at any
+              <p className="text-xs leading-relaxed text-[#6e6782]">
+                Your alias is visible in calls; your phone number stays strictly private. End, block, or report at any
                 moment — paid time pauses on report.
               </p>
 
               {/* My Reports */}
               <div>
-                <h3 className="mb-2 text-xs font-bold uppercase tracking-wider text-[#706b80]">My Reports</h3>
+                <h3 className="mb-2 text-xs font-bold text-[#6e6782]">My Reports</h3>
                 {safetyOverview.reports.length === 0 ? (
-                  <p className="text-xs text-[#706b80]">No reports submitted.</p>
+                  <p className="text-xs text-[#6e6782]">No reports submitted.</p>
                 ) : (
                   <div className="space-y-2">
                     {safetyOverview.reports.slice(0, 5).map((r) => (
@@ -3123,7 +3406,7 @@ export default function HomePage() {
                           <span>Case #{r.id.slice(0, 6)} · {r.reported_nickname}</span>
                           <span className="text-[#6845d7]">{r.status}</span>
                         </div>
-                        <p className="mt-0.5 text-[11px] text-[#706b80]">{r.reason}</p>
+                        <p className="mt-0.5 text-[11px] text-[#6e6782]">{r.reason}</p>
                       </div>
                     ))}
                   </div>
@@ -3132,9 +3415,9 @@ export default function HomePage() {
 
               {/* Blocked Accounts */}
               <div>
-                <h3 className="mb-2 text-xs font-bold uppercase tracking-wider text-[#706b80]">Blocked Accounts</h3>
+                <h3 className="mb-2 text-xs font-bold text-[#6e6782]">Blocked Accounts</h3>
                 {safetyOverview.blocks.length === 0 ? (
-                  <p className="text-xs text-[#706b80]">Your block list is empty.</p>
+                  <p className="text-xs text-[#6e6782]">Your block list is empty.</p>
                 ) : (
                   <div className="space-y-2">
                     {safetyOverview.blocks.map((b) => (
@@ -3161,36 +3444,36 @@ export default function HomePage() {
                   className="flex w-full items-center justify-between py-3 text-left text-[#242035]"
                 >
                   <span>Community rules & privacy notice</span>
-                  <ChevronRight className="h-4 w-4 text-[#706b80]" />
+                  <ChevronRight className="h-4 w-4 text-[#6e6782]" />
                 </button>
                 <Link href="/admin" className="flex w-full items-center justify-between py-3 text-[#242035]">
                   <span>Staff Moderation & Admin Desk</span>
-                  <ChevronRight className="h-4 w-4 text-[#706b80]" />
+                  <ChevronRight className="h-4 w-4 text-[#6e6782]" />
                 </Link>
                 <Link href="/delete-account" className="flex w-full items-center justify-between py-3 text-[#242035]">
                   <span>Web Account Deletion Request</span>
-                  <ChevronRight className="h-4 w-4 text-[#706b80]" />
+                  <ChevronRight className="h-4 w-4 text-[#6e6782]" />
                 </Link>
               </div>
 
               <div className="flex flex-wrap gap-2.5 pt-2">
                 <button
                   onClick={logout}
-                  className="inline-flex items-center gap-1.5 rounded-2xl bg-[#f0edff] px-4 py-2.5 text-xs font-bold text-[#5833c6]"
+                  className="btn-press inline-flex items-center gap-1.5 rounded-2xl bg-[#f0edff] px-4 py-2.5 text-xs font-bold text-[#5833c6]"
                 >
                   <LogOut className="h-3.5 w-3.5" />
                   Switch account
                 </button>
                 <button
                   onClick={handleDeleteOwnAccount}
-                  className="inline-flex items-center gap-1.5 rounded-2xl bg-[#ffebed] px-4 py-2.5 text-xs font-bold text-[#b62f3d]"
+                  className="btn-press inline-flex items-center gap-1.5 rounded-2xl bg-[#ffebed] px-4 py-2.5 text-xs font-bold text-[#b62f3d]"
                 >
                   <Trash2 className="h-3.5 w-3.5" />
                   Delete account
                 </button>
               </div>
             </section>
-          </div>
+          )}
         </main>
       )}
 

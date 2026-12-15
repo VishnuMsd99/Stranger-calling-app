@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useState } from 'react';
-import { Ban, CheckCircle2, Flag, Heart, Pin, RotateCcw } from 'lucide-react';
+import { Ban, CheckCircle2, Flag, Heart, Pin, RotateCcw, Star } from 'lucide-react';
 import { AvatarArt } from '@/components/AvatarArt';
 import { apiFetch, CallEndSummary } from '@/lib/api';
 
@@ -29,6 +29,26 @@ export function PostCallReceipt({
   const [inviteStatus, setInviteStatus] = useState<'IDLE' | 'PENDING' | 'MUTUAL'>('IDLE');
   const [favorited, setFavorited] = useState(initialFavorited);
   const [busy, setBusy] = useState(false);
+  const [ratingStars, setRatingStars] = useState(0);
+  const [vibeTag, setVibeTag] = useState('Great Listener');
+  const [ratingSaved, setRatingSaved] = useState(false);
+
+  const VIBE_TAGS = ['Great Listener', 'Warm Vibe', 'Fun Talk', 'Friendly'];
+
+  async function submitRating(stars: number, tag = vibeTag) {
+    setRatingStars(stars);
+    setVibeTag(tag);
+    try {
+      await apiFetch(
+        `/api/calls/${summary.callId}/rate`,
+        { method: 'POST', body: JSON.stringify({ stars, vibeTag: tag }) },
+        token
+      );
+      setRatingSaved(true);
+    } catch {
+      // Ignore silent rating failure
+    }
+  }
 
   const mm = String(Math.floor(summary.durationSeconds / 60)).padStart(2, '0');
   const ss = String(summary.durationSeconds % 60).padStart(2, '0');
@@ -153,6 +173,54 @@ export function PostCallReceipt({
           >
             Question charge or report session
           </button>
+        </div>
+
+        {/* 1-Tap Post-Call Vibe Rating */}
+        <div className="space-y-3 rounded-[21px] border border-[#e7e4ed] bg-white p-5">
+          <div className="flex items-center justify-between">
+            <h2 className="text-sm font-bold text-[#242035]">Rate the vibe with {summary.peer.nickname}</h2>
+            {ratingSaved && (
+              <span className="rounded-full bg-[#ecf8f1] px-2.5 py-0.5 text-[11px] font-bold text-[#107758]">
+                Saved
+              </span>
+            )}
+          </div>
+          <div className="flex items-center gap-1.5">
+            {[1, 2, 3, 4, 5].map((n) => (
+              <button
+                key={n}
+                type="button"
+                onClick={() => submitRating(n, vibeTag)}
+                aria-label={`Rate ${n} stars`}
+                className={`btn-press flex h-10 flex-1 items-center justify-center rounded-xl border transition ${
+                  ratingStars >= n
+                    ? 'border-[#ffc359] bg-[#fff9eb] text-[#d97706]'
+                    : 'border-[#e7e4ed] bg-[#fbfaf8] text-[#706b80]'
+                }`}
+              >
+                <Star className={`h-4 w-4 ${ratingStars >= n ? 'fill-current' : ''}`} />
+              </button>
+            ))}
+          </div>
+          <div className="flex flex-wrap gap-1.5">
+            {VIBE_TAGS.map((tag) => (
+              <button
+                key={tag}
+                type="button"
+                onClick={() => {
+                  setVibeTag(tag);
+                  if (ratingStars > 0) submitRating(ratingStars, tag);
+                }}
+                className={`btn-press rounded-full px-3 py-1 text-[11px] font-bold transition ${
+                  vibeTag === tag
+                    ? 'bg-[#6845d7] text-white'
+                    : 'border border-[#e7e4ed] bg-[#fbfaf8] text-[#706b80]'
+                }`}
+              >
+                {tag}
+              </button>
+            ))}
+          </div>
         </div>
 
         <div className="space-y-3 rounded-[21px] bg-[#f0ecff] p-5">

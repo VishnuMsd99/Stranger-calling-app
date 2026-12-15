@@ -193,3 +193,14 @@ CREATE TABLE IF NOT EXISTS app_settings (
   value TEXT NOT NULL,
   updated_at TEXT NOT NULL
 );
+
+CREATE TABLE IF NOT EXISTS call_ratings (
+  id TEXT PRIMARY KEY,
+  call_id TEXT NOT NULL REFERENCES calls(id) ON DELETE CASCADE,
+  rater_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  rated_user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  stars INTEGER NOT NULL CHECK (stars >= 1 AND stars <= 5),
+  vibe_tag TEXT NOT NULL DEFAULT 'Great Listener',
+  created_at TEXT NOT NULL,
+  UNIQUE(call_id, rater_id)
+);

@@ -49,6 +49,10 @@ export interface PublicProfile {
   trustScore: number;
   isOnline: boolean;
   isBusy: boolean;
+  ratingAvg?: number;
+  ratingCount?: number;
+  completedCalls?: number;
+  topVibeTag?: string;
 }
 
 export interface SelfProfile extends PublicProfile {

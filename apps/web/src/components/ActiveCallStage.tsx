@@ -63,6 +63,20 @@ const GIFTS = [
   { name: 'Crown', coins: 100 },
 ];
 
+const GIFT_EMOJI: Record<string, string> = {
+  Rose: '🌹',
+  Chaya: '☕',
+  Star: '⭐',
+  Crown: '👑',
+};
+
+interface QuickPack {
+  id: string;
+  title: string;
+  totalCoins: number;
+  priceInr: number;
+}
+
 export default function ActiveCallStage({
   session,
   me,
@@ -115,6 +129,21 @@ export default function ActiveCallStage({
   const [reportReason, setReportReason] = useState('Inappropriate behavior');
   const [reportDetails, setReportDetails] = useState('');
   const [submittingReport, setSubmittingReport] = useState(false);
+
+  // In-call Quick Top-Up + Animated Gift Celebration state
+  const [topUpOpen, setTopUpOpen] = useState(false);
+  const [quickPacks, setQuickPacks] = useState<QuickPack[]>([]);
+  const [buyingPackId, setBuyingPackId] = useState<string | null>(null);
+  const [topUpMsg, setTopUpMsg] = useState<string | null>(null);
+  const [giftBurst, setGiftBurst] = useState<{ id: number; name: string; emoji: string; from: string } | null>(null);
+
+  const triggerGiftBurst = useCallback((name: string, from: string) => {
+    const id = Date.now();
+    setGiftBurst({ id, name, emoji: GIFT_EMOJI[name] || '🎁', from });
+    setTimeout(() => {
+      setGiftBurst((cur) => (cur?.id === id ? null : cur));
+    }, 3200);
+  }, []);
 
   const localVideoRef = useRef<HTMLVideoElement | null>(null);
   const remoteVideoRef = useRef<HTMLVideoElement | null>(null);
@@ -650,6 +679,7 @@ export default function ActiveCallStage({
             content: `Sent ${gift.giftName} (${gift.giftCoins} coins)`,
           },
         ]);
+        triggerGiftBurst(gift.giftName, gift.senderNickname);
         if (!chatOpenRef.current) setUnreadChat((c) => c + 1);
       }
     };
@@ -737,7 +767,14 @@ export default function ActiveCallStage({
       socket.off('call:force-ended', onEnded);
       socket.off('call:rejected', onRejected);
     };
-  }, [socket, session.callId, session.peer.id, session.isInitiator, me.gender, finishCall]);
+  }, [socket, session.callId, session.peer.id, session.isInitiator, me.gender, finishCall, triggerGiftBurst]);
+
+  useEffect(() => {
+    if (me.gender !== 'MALE') return;
+    apiFetch<{ packs: QuickPack[] }>('/api/wallet/packs')
+      .then((res) => setQuickPacks(res.packs))
+      .catch(() => undefined);
+  }, [me.gender]);
 
   // Fallback poller while still ringing
   useEffect(() => {
@@ -975,6 +1012,7 @@ export default function ActiveCallStage({
       );
       onBalanceChangeRef.current(res.senderBalance);
       setRemainingCoins(res.senderBalance);
+      triggerGiftBurst(giftName, me.nickname);
       setMessages((prev) => [
         ...prev,
         {
@@ -988,6 +1026,75 @@ export default function ActiveCallStage({
     } catch (err) {
       setChatWarning(err instanceof Error ? err.message : 'Gift failed');
       setChatError(true);
+    }
+  }
+
+  async function quickBuyCoinsInCall(pack: QuickPack) {
+    setBuyingPackId(pack.id);
+    setTopUpMsg(null);
+    try {
+      const order = await apiFetch<{
+        orderId: string;
+        provider: 'RAZORPAY' | 'DEV_TEST';
+        providerOrderId: string;
+        amountPaise: number;
+        razorpayKeyId: string | null;
+      }>('/api/wallet/orders/create', { method: 'POST', body: JSON.stringify({ packId: pack.id }) }, token);
+
+      const rzpCtor = (window as unknown as {
+        Razorpay?: new (opts: Record<string, unknown>) => { open: () => void };
+      }).Razorpay;
+
+      if (order.provider === 'RAZORPAY' && order.razorpayKeyId && rzpCtor) {
+        const rzp = new rzpCtor({
+          key: order.razorpayKeyId,
+          amount: order.amountPaise,
+          currency: 'INR',
+          name: 'Quick Coin Top-Up',
+          description: `${pack.title} (${pack.totalCoins} coins)`,
+          order_id: order.providerOrderId,
+          handler: async (resp: { razorpay_payment_id: string; razorpay_signature: string }) => {
+            const verified = await apiFetch<{ coinBalance: number; coinsAdded: number }>(
+              '/api/wallet/orders/verify',
+              {
+                method: 'POST',
+                body: JSON.stringify({
+                  orderId: order.orderId,
+                  providerOrderId: order.providerOrderId,
+                  providerPaymentId: resp.razorpay_payment_id,
+                  signature: resp.razorpay_signature,
+                }),
+              },
+              token
+            );
+            setRemainingCoins(verified.coinBalance);
+            onBalanceChangeRef.current(verified.coinBalance);
+            setTopUpOpen(false);
+          },
+        });
+        rzp.open();
+        return;
+      }
+
+      const verified = await apiFetch<{ coinBalance: number; coinsAdded: number }>(
+        '/api/wallet/orders/verify',
+        {
+          method: 'POST',
+          body: JSON.stringify({
+            orderId: order.orderId,
+            providerOrderId: order.providerOrderId,
+            providerPaymentId: `pay_dev_${Date.now()}`,
+          }),
+        },
+        token
+      );
+      setRemainingCoins(verified.coinBalance);
+      onBalanceChangeRef.current(verified.coinBalance);
+      setTopUpOpen(false);
+    } catch (err) {
+      setTopUpMsg(err instanceof Error ? err.message : 'Recharge failed');
+    } finally {
+      setBuyingPackId(null);
     }
   }
 
@@ -1178,8 +1285,34 @@ export default function ActiveCallStage({
             </button>
           )}
 
+          {/* Low-Balance Alert Banner (Male Caller with < 30s coins left) */}
+          {me.gender === 'MALE' && callAccepted && remainingCoins <= Math.ceil(ratePerMin / 2) && (
+            <div className="animate-modal-pop flex items-center justify-between gap-3 rounded-2xl border border-amber-300 bg-amber-50 px-3.5 py-2.5 text-xs">
+              <span className="font-bold text-amber-900">
+                Low balance ({remainingCoins}c left) — top up to keep talking
+              </span>
+              <button
+                type="button"
+                onClick={() => setTopUpOpen(true)}
+                className="btn-press shrink-0 rounded-xl bg-[#6845d7] px-3 py-1.5 font-bold text-white"
+              >
+                + Add Coins
+              </button>
+            </div>
+          )}
+
           {/* Deep Plum Central Call Booth (Matching Prototype Screen) */}
           <div className="relative overflow-hidden rounded-[27px] bg-[#242035] px-4 py-6 text-center text-white">
+            {giftBurst && (
+              <div className="animate-modal-pop pointer-events-none absolute inset-x-4 top-4 z-30 flex flex-col items-center">
+                <div className="inline-flex items-center gap-2 rounded-full border border-[#fff4b5]/40 bg-[#2d1e4d]/95 px-4 py-2 shadow-xl backdrop-blur">
+                  <span className="text-2xl leading-none">{giftBurst.emoji}</span>
+                  <span className="text-xs font-bold text-[#fff4b5]">
+                    {giftBurst.name} from {giftBurst.from}!
+                  </span>
+                </div>
+              </div>
+            )}
             {session.callType === 'VIDEO' ? (
               <div className="relative flex min-h-[280px] flex-col items-center justify-center sm:min-h-[340px]">
                 <video
@@ -1604,6 +1737,51 @@ export default function ActiveCallStage({
               </button>
             </div>
           </form>
+        </div>
+      )}
+
+      {/* In-Call Quick Coin Top-Up Drawer */}
+      {topUpOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#201635]/55 p-4 backdrop-blur-sm">
+          <div className="animate-modal-pop w-full max-w-sm space-y-4 rounded-[25px] bg-[#fbfaf8] p-6 shadow-xl">
+            <div className="flex items-center justify-between">
+              <div>
+                <h3 className="text-lg font-bold text-[#242035]">Quick Coin Top-Up</h3>
+                <p className="text-xs text-[#706b80]">Add coins without leaving your call ({remainingCoins}c now)</p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setTopUpOpen(false)}
+                className="flex h-9 w-9 items-center justify-center rounded-full border border-[#e7e4ed] bg-white"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+
+            {topUpMsg && <p className="rounded-xl bg-[#ffebed] px-3 py-2 text-xs font-bold text-[#b62f3d]">{topUpMsg}</p>}
+
+            <div className="space-y-2">
+              {quickPacks.slice(0, 4).map((pack) => (
+                <div
+                  key={pack.id}
+                  className="flex items-center justify-between rounded-2xl border border-[#e7e4ed] bg-white px-4 py-3"
+                >
+                  <div>
+                    <p className="text-sm font-bold text-[#242035]">{pack.title}</p>
+                    <p className="text-xs font-bold text-[#6845d7] tabular-nums">{pack.totalCoins} coins</p>
+                  </div>
+                  <button
+                    type="button"
+                    disabled={buyingPackId === pack.id}
+                    onClick={() => quickBuyCoinsInCall(pack)}
+                    className="btn-press rounded-xl bg-[#242035] px-4 py-2 text-xs font-bold text-white disabled:opacity-50"
+                  >
+                    {buyingPackId === pack.id ? 'Adding...' : `₹${pack.priceInr}`}
+                  </button>
+                </div>
+              ))}
+            </div>
+          </div>
         </div>
       )}
     </div>

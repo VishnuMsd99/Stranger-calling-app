@@ -173,6 +173,15 @@ authRouter.get('/me', requireUser, async (req: AuthenticatedRequest, res) => {
   res.json({ user: toSelfProfile(req.user!) });
 });
 
+const AUDIO_MEDIA_REGEX = /^data:audio\/[a-z0-9.+_-]+(?:;[^;,]+)*;base64,[A-Za-z0-9+/=]+$/i;
+const IMAGE_MEDIA_REGEX = /^data:image\/(jpeg|jpg|png|webp);base64,[A-Za-z0-9+/=]+$/i;
+
+function isValidMediaInput(val: string, kind: 'image' | 'audio'): boolean {
+  if (val.startsWith('https://') && val.length <= 500) return true;
+  if (val.length > 350000) return false;
+  return kind === 'image' ? IMAGE_MEDIA_REGEX.test(val) : AUDIO_MEDIA_REGEX.test(val);
+}
+
 authRouter.patch('/me', requireUser, async (req: AuthenticatedRequest, res) => {
   try {
     const body = z
@@ -185,14 +194,19 @@ authRouter.patch('/me', requireUser, async (req: AuthenticatedRequest, res) => {
           .string()
           .max(350000)
           .refine(
-            (val) =>
-              val.length <= 40 ||
-              /^data:image\/(jpeg|jpg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(val) ||
-              (val.startsWith('https://') && val.length <= 500),
+            (val) => val.length <= 40 || isValidMediaInput(val, 'image'),
             'Avatar must be a preset ID or a valid resized photo (JPEG/PNG/WebP under 250KB)'
           )
           .optional(),
-        voiceIntroUrl: z.string().max(500).nullable().optional(),
+        voiceIntroUrl: z
+          .string()
+          .max(350000)
+          .refine(
+            (val) => isValidMediaInput(val, 'audio'),
+            'Voice intro must be a valid audio recording under 250KB or HTTPS URL'
+          )
+          .nullable()
+          .optional(),
       })
       .parse(req.body);
 
@@ -235,8 +249,16 @@ authRouter.post('/host-kyc', requireUser, async (req: AuthenticatedRequest, res)
 
     const body = z
       .object({
-        selfieMediaUrl: z.string().min(5).max(500),
-        voiceSampleUrl: z.string().min(5).max(500),
+        selfieMediaUrl: z
+          .string()
+          .min(5)
+          .max(350000)
+          .refine((val) => isValidMediaInput(val, 'image'), 'Upload a valid selfie photo (JPEG/PNG/WebP under 250KB)'),
+        voiceSampleUrl: z
+          .string()
+          .min(5)
+          .max(350000)
+          .refine((val) => isValidMediaInput(val, 'audio'), 'Record or upload a valid voice sample under 250KB'),
         upiId: z.string().min(4).max(80),
         panNumber: z.string().max(15).optional(),
       })

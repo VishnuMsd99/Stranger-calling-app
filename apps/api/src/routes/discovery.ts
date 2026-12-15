@@ -83,10 +83,48 @@ discoveryRouter.get('/hosts', requireUser, async (req: AuthenticatedRequest, res
     [me.id]
   );
 
+  const ratingRows = await db.query<{
+    rated_user_id: string;
+    avg_stars: number;
+    rating_count: number;
+    top_vibe_tag: string | null;
+  }>(
+    `SELECT rated_user_id,
+            AVG(stars) AS avg_stars,
+            COUNT(*) AS rating_count,
+            MAX(vibe_tag) AS top_vibe_tag
+     FROM call_ratings
+     GROUP BY rated_user_id`
+  );
+  const ratingMap = new Map(ratingRows.map((r) => [r.rated_user_id, r]));
+
+  const completedRows = await db.query<{ user_id: string; completed_calls: number }>(
+    `SELECT callee_id AS user_id, COUNT(*) AS completed_calls
+     FROM calls
+     WHERE status = 'ENDED' AND duration_seconds >= 15
+     GROUP BY callee_id`
+  );
+  const completedMap = new Map(completedRows.map((r) => [r.user_id, Number(r.completed_calls)]));
+
   const filtered = hosts
     .filter((h) => !blockedSet.has(h.id))
     .filter((h) => !language || safeJsonParseArray(h.languages).includes(language))
-    .map(toPublicProfile);
+    .map((h) => {
+      const pub = toPublicProfile(h);
+      const r = ratingMap.get(h.id);
+      const completed = completedMap.get(h.id) ?? 0;
+      return {
+        ...pub,
+        ...(r
+          ? {
+              ratingAvg: Math.round(Number(r.avg_stars) * 10) / 10,
+              ratingCount: Number(r.rating_count),
+              topVibeTag: r.top_vibe_tag ?? undefined,
+            }
+          : {}),
+        ...(completed > 0 ? { completedCalls: completed } : {}),
+      };
+    });
 
   res.json({ hosts: filtered });
 });
