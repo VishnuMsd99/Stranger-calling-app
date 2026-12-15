@@ -5,9 +5,15 @@ import { config } from '../config';
 import { db } from '../db/adapter';
 import { requireAdmin, signAdminToken } from '../middleware/auth';
 import { getPlatformSettings, updatePlatformSettings } from '../services/settings';
-import { emitToUser } from '../socket';
+import { broadcastHostsChanged, emitToUser } from '../socket';
 
 export const adminRouter = Router();
+
+function getIstDayStartIso(): string {
+  const istMs = Date.now() + 330 * 60_000;
+  const istDate = new Date(istMs).toISOString().slice(0, 10);
+  return new Date(`${istDate}T00:00:00.000+05:30`).toISOString();
+}
 
 adminRouter.post('/login', async (req, res) => {
   try {
@@ -24,77 +30,298 @@ adminRouter.post('/login', async (req, res) => {
 });
 
 adminRouter.get('/overview', requireAdmin, async (_req, res) => {
-  const [usersStats, activeCalls, revenueRow, pendingKyc, openReports, openAppeals, pendingPayouts, settings] =
-    await Promise.all([
-      db.queryOne<{
-        total_users: number | string;
-        online_boys: number | string;
-        online_hosts: number | string;
-      }>(`SELECT
-            COUNT(*) as total_users,
-            SUM(CASE WHEN gender = 'MALE' AND is_online = 1 THEN 1 ELSE 0 END) as online_boys,
-            SUM(CASE WHEN gender = 'FEMALE' AND is_verified_host = 1 AND is_online = 1 THEN 1 ELSE 0 END) as online_hosts
-          FROM users WHERE deleted_at IS NULL`),
-      db.query(
-        `SELECT c.*, u1.nickname as caller_nickname, u1.public_handle as caller_handle,
-                u2.nickname as callee_nickname, u2.public_handle as callee_handle
-         FROM calls c
-         JOIN users u1 ON u1.id = c.caller_id
-         JOIN users u2 ON u2.id = c.callee_id
-         WHERE c.status IN ('RINGING', 'ACTIVE')
-         ORDER BY c.started_at DESC`
-      ),
-      db.queryOne<{ total_revenue_paise: number | string | null; total_gst_paise: number | string | null }>(
-        "SELECT SUM(amount_inr_paise) as total_revenue_paise, SUM(gst_inr_paise) as total_gst_paise FROM payment_orders WHERE status = 'PAID'"
-      ),
-      db.query(
-        `SELECT hv.*, u.nickname, u.public_handle, u.languages
-         FROM host_verifications hv
-         JOIN users u ON u.id = hv.user_id
-         ORDER BY CASE WHEN hv.status = 'PENDING' THEN 0 ELSE 1 END, hv.created_at DESC
-         LIMIT 50`
-      ),
-      db.query(
-        `SELECT r.*, u1.nickname as reporter_nickname, u2.nickname as reported_nickname, u2.trust_score as reported_trust_score, u2.is_banned as reported_is_banned
-         FROM reports r
-         JOIN users u1 ON u1.id = r.reporter_id
-         JOIN users u2 ON u2.id = r.reported_user_id
-         ORDER BY CASE WHEN r.status = 'OPEN' THEN 0 ELSE 1 END, r.created_at DESC
-         LIMIT 50`
-      ),
-      db.query(
-        `SELECT a.*, u.nickname, u.public_handle, u.is_banned
-         FROM appeals a
-         JOIN users u ON u.id = a.user_id
-         ORDER BY CASE WHEN a.status = 'OPEN' THEN 0 ELSE 1 END, a.created_at DESC
-         LIMIT 50`
-      ),
-      db.query(
-        `SELECT p.*, u.nickname, u.public_handle
-         FROM payout_requests p
-         JOIN users u ON u.id = p.host_id
-         ORDER BY CASE WHEN p.status = 'PENDING' THEN 0 ELSE 1 END, p.created_at DESC
-         LIMIT 50`
-      ),
-      getPlatformSettings(),
-    ]);
+  const todayStartIso = getIstDayStartIso();
+
+  const [
+    usersStats,
+    activeCalls,
+    recentCalls,
+    revenueRow,
+    todayRevenueRow,
+    callsStatsRow,
+    payoutsPaidRow,
+    pendingKyc,
+    openReports,
+    openAppeals,
+    pendingPayouts,
+    recentOrders,
+    coinPacks,
+    deletionRequests,
+    usersList,
+    settings,
+  ] = await Promise.all([
+    db.queryOne<{
+      total_users: number | string;
+      online_boys: number | string;
+      online_hosts: number | string;
+      verified_hosts: number | string;
+      banned_users: number | string;
+    }>(`SELECT
+          COUNT(*) as total_users,
+          SUM(CASE WHEN gender = 'MALE' AND is_online = 1 THEN 1 ELSE 0 END) as online_boys,
+          SUM(CASE WHEN gender = 'FEMALE' AND is_verified_host = 1 AND is_online = 1 THEN 1 ELSE 0 END) as online_hosts,
+          SUM(CASE WHEN gender = 'FEMALE' AND is_verified_host = 1 THEN 1 ELSE 0 END) as verified_hosts,
+          SUM(CASE WHEN is_banned = 1 THEN 1 ELSE 0 END) as banned_users
+        FROM users WHERE deleted_at IS NULL`),
+    db.query(
+      `SELECT c.*, u1.nickname as caller_nickname, u1.public_handle as caller_handle,
+              u2.nickname as callee_nickname, u2.public_handle as callee_handle
+       FROM calls c
+       JOIN users u1 ON u1.id = c.caller_id
+       JOIN users u2 ON u2.id = c.callee_id
+       WHERE c.status IN ('RINGING', 'ACTIVE')
+       ORDER BY c.started_at DESC`
+    ),
+    db.query(
+      `SELECT c.id, c.call_type, c.match_mode, c.language, c.status, c.duration_seconds, c.billable_seconds,
+              c.coins_charged, c.host_earned_paise, c.end_reason, c.started_at, c.ended_at,
+              u1.nickname as caller_nickname, u1.public_handle as caller_handle,
+              u2.nickname as callee_nickname, u2.public_handle as callee_handle
+       FROM calls c
+       JOIN users u1 ON u1.id = c.caller_id
+       JOIN users u2 ON u2.id = c.callee_id
+       WHERE c.status IN ('ENDED', 'KILLED')
+       ORDER BY COALESCE(c.ended_at, c.started_at) DESC
+       LIMIT 40`
+    ),
+    db.queryOne<{ total_revenue_paise: number | string | null; total_gst_paise: number | string | null }>(
+      "SELECT COALESCE(SUM(amount_inr_paise), 0) as total_revenue_paise, COALESCE(SUM(gst_inr_paise), 0) as total_gst_paise FROM payment_orders WHERE status = 'PAID'"
+    ),
+    db.queryOne<{ today_revenue_paise: number | string | null }>(
+      "SELECT COALESCE(SUM(amount_inr_paise), 0) as today_revenue_paise FROM payment_orders WHERE status = 'PAID' AND created_at >= $1",
+      [todayStartIso]
+    ),
+    db.queryOne<{
+      total_calls: number | string | null;
+      total_billable_seconds: number | string | null;
+      total_host_earned_paise: number | string | null;
+    }>(
+      `SELECT COUNT(*) as total_calls,
+              COALESCE(SUM(billable_seconds), 0) as total_billable_seconds,
+              COALESCE(SUM(host_earned_paise), 0) as total_host_earned_paise
+       FROM calls`
+    ),
+    db.queryOne<{ total_paid_paise: number | string | null }>(
+      "SELECT COALESCE(SUM(net_paise), 0) as total_paid_paise FROM payout_requests WHERE status = 'PAID'"
+    ),
+    db.query(
+      `SELECT hv.*, u.nickname, u.public_handle, u.languages, u.phone
+       FROM host_verifications hv
+       JOIN users u ON u.id = hv.user_id
+       ORDER BY CASE WHEN hv.status = 'PENDING' THEN 0 ELSE 1 END, hv.created_at DESC
+       LIMIT 50`
+    ),
+    db.query(
+      `SELECT r.*, u1.nickname as reporter_nickname, u1.public_handle as reporter_handle,
+              u2.nickname as reported_nickname, u2.public_handle as reported_handle,
+              u2.trust_score as reported_trust_score, u2.is_banned as reported_is_banned
+       FROM reports r
+       JOIN users u1 ON u1.id = r.reporter_id
+       JOIN users u2 ON u2.id = r.reported_user_id
+       ORDER BY CASE WHEN r.status = 'OPEN' THEN 0 ELSE 1 END, r.created_at DESC
+       LIMIT 50`
+    ),
+    db.query(
+      `SELECT a.*, u.nickname, u.public_handle, u.phone, u.is_banned, u.trust_score
+       FROM appeals a
+       JOIN users u ON u.id = a.user_id
+       ORDER BY CASE WHEN a.status = 'OPEN' THEN 0 ELSE 1 END, a.created_at DESC
+       LIMIT 50`
+    ),
+    db.query(
+      `SELECT p.*, u.nickname, u.public_handle, u.phone
+       FROM payout_requests p
+       JOIN users u ON u.id = p.host_id
+       ORDER BY CASE WHEN p.status = 'PENDING' THEN 0 ELSE 1 END, p.created_at DESC
+       LIMIT 50`
+    ),
+    db.query(
+      `SELECT po.*, u.nickname, u.public_handle, cp.title as pack_title
+       FROM payment_orders po
+       JOIN users u ON u.id = po.user_id
+       LEFT JOIN coin_packs cp ON cp.id = po.pack_id
+       ORDER BY po.created_at DESC
+       LIMIT 40`
+    ),
+    db.query('SELECT * FROM coin_packs ORDER BY price_inr_paise ASC'),
+    db.query('SELECT * FROM deletion_requests ORDER BY created_at DESC LIMIT 30'),
+    db.query(
+      `SELECT id, phone, public_handle, nickname, gender, role, languages, is_verified_host,
+              kyc_status, coin_balance, host_earnings_paise, trust_score, is_online, is_busy, is_banned, created_at
+       FROM users
+       WHERE deleted_at IS NULL
+       ORDER BY is_online DESC, created_at DESC
+       LIMIT 100`
+    ),
+    getPlatformSettings(),
+  ]);
 
   res.json({
     kpis: {
       totalUsers: Number(usersStats?.total_users ?? 0),
       onlineBoys: Number(usersStats?.online_boys ?? 0),
       onlineHosts: Number(usersStats?.online_hosts ?? 0),
+      verifiedHosts: Number(usersStats?.verified_hosts ?? 0),
+      bannedUsers: Number(usersStats?.banned_users ?? 0),
       activeCallsCount: activeCalls.length,
       totalRevenuePaise: Number(revenueRow?.total_revenue_paise ?? 0),
+      todayRevenuePaise: Number(todayRevenueRow?.today_revenue_paise ?? 0),
       totalGstPaise: Number(revenueRow?.total_gst_paise ?? 0),
+      totalCallsCount: Number(callsStatsRow?.total_calls ?? 0),
+      totalBillableMinutes: Math.floor(Number(callsStatsRow?.total_billable_seconds ?? 0) / 60),
+      totalHostEarnedPaise: Number(callsStatsRow?.total_host_earned_paise ?? 0),
+      totalPayoutsPaidPaise: Number(payoutsPaidRow?.total_paid_paise ?? 0),
     },
     activeCalls,
+    recentCalls,
     kycQueue: pendingKyc,
     reports: openReports,
     appeals: openAppeals,
     payouts: pendingPayouts,
+    recentOrders,
+    coinPacks,
+    deletionRequests,
+    users: usersList,
     settings,
   });
+});
+
+// Search & Filter Users Directory
+adminRouter.get('/users', requireAdmin, async (req, res) => {
+  const q = typeof req.query.q === 'string' ? req.query.q.trim() : '';
+  const filter = typeof req.query.filter === 'string' ? req.query.filter : 'all';
+
+  const whereClauses: string[] = ['deleted_at IS NULL'];
+  const params: unknown[] = [];
+
+  if (q) {
+    params.push(`%${q}%`);
+    const idx = params.length;
+    whereClauses.push(
+      `(LOWER(nickname) LIKE LOWER($${idx}) OR LOWER(public_handle) LIKE LOWER($${idx}) OR phone LIKE $${idx})`
+    );
+  }
+
+  if (filter === 'online') {
+    whereClauses.push('is_online = 1');
+  } else if (filter === 'hosts') {
+    whereClauses.push("gender = 'FEMALE' AND is_verified_host = 1");
+  } else if (filter === 'callers') {
+    whereClauses.push("gender = 'MALE'");
+  } else if (filter === 'suspended') {
+    whereClauses.push('is_banned = 1');
+  }
+
+  const users = await db.query(
+    `SELECT id, phone, public_handle, nickname, gender, role, languages, is_verified_host,
+            kyc_status, coin_balance, host_earnings_paise, trust_score, is_online, is_busy, is_banned, created_at
+     FROM users
+     WHERE ${whereClauses.join(' AND ')}
+     ORDER BY is_online DESC, created_at DESC
+     LIMIT 150`,
+    params
+  );
+
+  res.json({ users });
+});
+
+// User Management Actions (Adjust Coins, Ban/Unban, Verify/Revoke Host, Force Offline, Reset Trust)
+adminRouter.post('/users/:userId/action', requireAdmin, async (req, res) => {
+  try {
+    const body = z
+      .object({
+        action: z.enum([
+          'ADJUST_COINS',
+          'BAN',
+          'UNBAN',
+          'VERIFY_HOST',
+          'REVOKE_HOST',
+          'FORCE_OFFLINE',
+          'RESET_TRUST',
+        ]),
+        coinDelta: z.number().int().min(-100000).max(100000).optional(),
+        reason: z.string().max(200).optional(),
+      })
+      .parse(req.body);
+
+    const userId = String(req.params.userId);
+    const user = await db.queryOne<{
+      id: string;
+      gender: string;
+      coin_balance: number;
+      nickname: string;
+      deleted_at: string | null;
+    }>('SELECT id, gender, coin_balance, nickname, deleted_at FROM users WHERE id = $1', [userId]);
+
+    if (!user || user.deleted_at) {
+      res.status(404).json({ error: 'User not found' });
+      return;
+    }
+
+    const now = new Date().toISOString();
+
+    if (body.action === 'ADJUST_COINS') {
+      const delta = body.coinDelta ?? 0;
+      if (delta === 0) {
+        res.status(400).json({ error: 'Provide a non-zero coin adjustment' });
+        return;
+      }
+      const nextBalance = Math.max(0, Number(user.coin_balance) + delta);
+      const appliedDelta = nextBalance - Number(user.coin_balance);
+
+      await db.withTransaction(async (tx) => {
+        await tx.execute('UPDATE users SET coin_balance = $1 WHERE id = $2', [nextBalance, user.id]);
+        await tx.execute(
+          `INSERT INTO wallet_transactions (id, user_id, ledger_type, tx_type, amount, reference_id, description, created_at)
+           VALUES ($1, $2, 'COIN', 'ADMIN_ADJUST', $3, $4, $5, $6)`,
+          [
+            crypto.randomUUID(),
+            user.id,
+            appliedDelta,
+            'admin',
+            body.reason?.trim() || `Admin coin adjustment (${appliedDelta > 0 ? '+' : ''}${appliedDelta})`,
+            now,
+          ]
+        );
+      });
+
+      emitToUser(user.id, 'wallet:updated', { coinBalance: nextBalance });
+      res.json({ updated: true, action: body.action, coinBalance: nextBalance });
+      return;
+    }
+
+    if (body.action === 'BAN') {
+      await db.execute('UPDATE users SET is_banned = 1, is_online = 0, is_busy = 0, trust_score = 0 WHERE id = $1', [
+        user.id,
+      ]);
+      emitToUser(user.id, 'call:force-ended', { callId: '', reason: 'ACCOUNT_SUSPENDED' });
+      broadcastHostsChanged();
+    } else if (body.action === 'UNBAN') {
+      await db.execute('UPDATE users SET is_banned = 0, trust_score = 75 WHERE id = $1', [user.id]);
+      broadcastHostsChanged();
+    } else if (body.action === 'VERIFY_HOST') {
+      if (user.gender !== 'FEMALE') {
+        res.status(400).json({ error: 'Only female accounts can be marked as verified hosts' });
+        return;
+      }
+      await db.execute("UPDATE users SET is_verified_host = 1, kyc_status = 'APPROVED' WHERE id = $1", [user.id]);
+      broadcastHostsChanged();
+    } else if (body.action === 'REVOKE_HOST') {
+      await db.execute("UPDATE users SET is_verified_host = 0, kyc_status = 'REJECTED', is_online = 0 WHERE id = $1", [
+        user.id,
+      ]);
+      broadcastHostsChanged();
+    } else if (body.action === 'FORCE_OFFLINE') {
+      await db.execute('UPDATE users SET is_online = 0, is_busy = 0 WHERE id = $1', [user.id]);
+      broadcastHostsChanged();
+    } else if (body.action === 'RESET_TRUST') {
+      await db.execute('UPDATE users SET trust_score = 100 WHERE id = $1', [user.id]);
+    }
+
+    res.json({ updated: true, action: body.action });
+  } catch (err) {
+    res.status(400).json({ error: err instanceof Error ? err.message : 'User action failed' });
+  }
 });
 
 // Live Moderation Kill-Switch (Mandatory Play Store Live Stream/Call Requirement)
@@ -120,6 +347,7 @@ adminRouter.post('/calls/:callId/kill', requireAdmin, async (req, res) => {
 
   emitToUser(call.caller_id, 'call:force-ended', { callId: call.id, reason: 'ADMIN_KILL_SWITCH' });
   emitToUser(call.callee_id, 'call:force-ended', { callId: call.id, reason: 'ADMIN_KILL_SWITCH' });
+  broadcastHostsChanged();
 
   res.json({ killed: true, callId: call.id });
 });
@@ -154,6 +382,7 @@ adminRouter.post('/kyc/:kycId/decision', requireAdmin, async (req, res) => {
       );
     });
 
+    broadcastHostsChanged();
     res.json({ updated: true, decision: body.decision });
   } catch (err) {
     res.status(400).json({ error: err instanceof Error ? err.message : 'KYC update failed' });
@@ -186,15 +415,21 @@ adminRouter.post('/reports/:reportId/resolve', requireAdmin, async (req, res) =>
         [body.action === 'DISMISS' ? 'DISMISSED' : 'ACTIONED', `${body.action}: ${body.notes ?? ''}`, now, report.id]
       );
       if (body.action === 'STRIKE_25') {
-        await tx.execute('UPDATE users SET trust_score = MAX(0, trust_score - 25) WHERE id = $1', [
+        const target = await tx.queryOne<{ trust_score: number }>('SELECT trust_score FROM users WHERE id = $1', [
           report.reported_user_id,
         ]);
+        const nextScore = Math.max(0, Number(target?.trust_score ?? 100) - 25);
+        await tx.execute('UPDATE users SET trust_score = $1 WHERE id = $2', [nextScore, report.reported_user_id]);
       } else if (body.action === 'BAN_USER') {
-        await tx.execute('UPDATE users SET is_banned = 1, is_online = 0, trust_score = 0 WHERE id = $1', [
+        await tx.execute('UPDATE users SET is_banned = 1, is_online = 0, is_busy = 0, trust_score = 0 WHERE id = $1', [
           report.reported_user_id,
         ]);
       }
     });
+
+    if (body.action === 'BAN_USER') {
+      broadcastHostsChanged();
+    }
 
     res.json({ resolved: true, action: body.action });
   } catch (err) {
@@ -239,6 +474,20 @@ adminRouter.post('/appeals/:appealId/resolve', requireAdmin, async (req, res) =>
   }
 });
 
+// Resolve Account Deletion Request Log
+adminRouter.post('/deletion-requests/:reqId/resolve', requireAdmin, async (req, res) => {
+  try {
+    const body = z.object({ status: z.enum(['PROCESSED', 'DISMISSED']) }).parse(req.body);
+    await db.execute('UPDATE deletion_requests SET status = $1 WHERE id = $2', [
+      body.status,
+      String(req.params.reqId),
+    ]);
+    res.json({ updated: true, status: body.status });
+  } catch (err) {
+    res.status(400).json({ error: err instanceof Error ? err.message : 'Deletion request update failed' });
+  }
+});
+
 // Approve / Mark Paid Host Payout (RazorpayX / UPI Settlement)
 adminRouter.post('/payouts/:payoutId/process', requireAdmin, async (req, res) => {
   try {
@@ -262,7 +511,12 @@ adminRouter.post('/payouts/:payoutId/process', requireAdmin, async (req, res) =>
     await db.withTransaction(async (tx) => {
       await tx.execute(
         'UPDATE payout_requests SET status = $1, provider_payout_id = $2, processed_at = $3 WHERE id = $4',
-        [body.status, body.providerPayoutId ?? `rzpx_${crypto.randomBytes(5).toString('hex')}`, now, payout.id]
+        [
+          body.status,
+          body.providerPayoutId?.trim() || `rzpx_${crypto.randomBytes(5).toString('hex')}`,
+          now,
+          payout.id,
+        ]
       );
       if (body.status === 'REJECTED') {
         await tx.execute('UPDATE users SET host_earnings_paise = host_earnings_paise + $1 WHERE id = $2', [
@@ -275,6 +529,65 @@ adminRouter.post('/payouts/:payoutId/process', requireAdmin, async (req, res) =>
     res.json({ processed: true, status: body.status });
   } catch (err) {
     res.status(400).json({ error: err instanceof Error ? err.message : 'Payout processing failed' });
+  }
+});
+
+// Create & Manage Coin Packs
+adminRouter.post('/packs', requireAdmin, async (req, res) => {
+  try {
+    const body = z
+      .object({
+        title: z.string().min(2).max(50),
+        coins: z.number().int().min(10).max(500000),
+        bonusCoins: z.number().int().min(0).max(500000),
+        priceInrPaise: z.number().int().min(100).max(10000000),
+        playSku: z.string().min(2).max(60),
+        isActive: z.boolean().optional(),
+      })
+      .parse(req.body);
+
+    const id = `pack-${crypto.randomBytes(4).toString('hex')}`;
+    await db.execute(
+      `INSERT INTO coin_packs (id, title, coins, bonus_coins, price_inr_paise, play_sku, is_active)
+       VALUES ($1, $2, $3, $4, $5, $6, $7)`,
+      [id, body.title.trim(), body.coins, body.bonusCoins, body.priceInrPaise, body.playSku.trim(), body.isActive === false ? 0 : 1]
+    );
+    res.json({ created: true, id });
+  } catch (err) {
+    res.status(400).json({ error: err instanceof Error ? err.message : 'Failed to create pack' });
+  }
+});
+
+adminRouter.put('/packs/:packId', requireAdmin, async (req, res) => {
+  try {
+    const body = z
+      .object({
+        title: z.string().min(2).max(50),
+        coins: z.number().int().min(10).max(500000),
+        bonusCoins: z.number().int().min(0).max(500000),
+        priceInrPaise: z.number().int().min(100).max(10000000),
+        playSku: z.string().min(2).max(60),
+        isActive: z.boolean(),
+      })
+      .parse(req.body);
+
+    await db.execute(
+      `UPDATE coin_packs
+       SET title = $1, coins = $2, bonus_coins = $3, price_inr_paise = $4, play_sku = $5, is_active = $6
+       WHERE id = $7`,
+      [
+        body.title.trim(),
+        body.coins,
+        body.bonusCoins,
+        body.priceInrPaise,
+        body.playSku.trim(),
+        body.isActive ? 1 : 0,
+        String(req.params.packId),
+      ]
+    );
+    res.json({ updated: true });
+  } catch (err) {
+    res.status(400).json({ error: err instanceof Error ? err.message : 'Failed to update pack' });
   }
 });
 
@@ -324,5 +637,62 @@ adminRouter.get('/finance/export', requireAdmin, async (_req, res) => {
 
   res.setHeader('Content-Type', 'text/csv; charset=utf-8');
   res.setHeader('Content-Disposition', 'attachment; filename="finance-ledger.csv"');
+  res.send(lines.join('\n'));
+});
+
+// Call Logs CSV Export
+adminRouter.get('/calls/export', requireAdmin, async (_req, res) => {
+  const calls = await db.query<{
+    id: string;
+    caller_handle: string;
+    callee_handle: string;
+    call_type: string;
+    match_mode: string;
+    language: string;
+    status: string;
+    duration_seconds: number;
+    billable_seconds: number;
+    coins_charged: number;
+    host_earned_paise: number;
+    end_reason: string | null;
+    started_at: string;
+    ended_at: string | null;
+  }>(
+    `SELECT c.id, u1.public_handle as caller_handle, u2.public_handle as callee_handle,
+            c.call_type, c.match_mode, c.language, c.status, c.duration_seconds, c.billable_seconds,
+            c.coins_charged, c.host_earned_paise, c.end_reason, c.started_at, c.ended_at
+     FROM calls c
+     JOIN users u1 ON u1.id = c.caller_id
+     JOIN users u2 ON u2.id = c.callee_id
+     ORDER BY c.started_at DESC
+     LIMIT 1000`
+  );
+
+  const lines = [
+    'call_id,caller_handle,callee_handle,call_type,match_mode,language,status,duration_sec,billable_sec,coins_charged,host_earned_inr,end_reason,started_at,ended_at',
+  ];
+  for (const c of calls) {
+    lines.push(
+      [
+        c.id,
+        c.caller_handle,
+        c.callee_handle,
+        c.call_type,
+        c.match_mode,
+        c.language,
+        c.status,
+        c.duration_seconds,
+        c.billable_seconds,
+        c.coins_charged,
+        (Number(c.host_earned_paise) / 100).toFixed(2),
+        c.end_reason ?? '',
+        c.started_at,
+        c.ended_at ?? '',
+      ].join(',')
+    );
+  }
+
+  res.setHeader('Content-Type', 'text/csv; charset=utf-8');
+  res.setHeader('Content-Disposition', 'attachment; filename="call-logs.csv"');
   res.send(lines.join('\n'));
 });
