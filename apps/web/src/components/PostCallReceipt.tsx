@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useState } from 'react';
-import { Ban, CheckCircle2, Flag, Heart, RotateCcw } from 'lucide-react';
+import { Ban, CheckCircle2, Flag, Heart, Pin, RotateCcw } from 'lucide-react';
 import { AvatarArt } from '@/components/AvatarArt';
 import { apiFetch, CallEndSummary } from '@/lib/api';
 
@@ -124,11 +124,24 @@ export function PostCallReceipt({
             type="button"
             onClick={toggleFavorite}
             className={`flex min-h-[44px] w-full items-center justify-center gap-2 rounded-2xl py-2.5 text-xs font-bold transition ${
-              favorited ? 'bg-[#ffebed] text-[#d63647]' : 'bg-[#fbfaf8] text-[#242035] ring-1 ring-[#e7e4ed]'
+              favorited
+                ? userGender === 'FEMALE'
+                  ? 'bg-[#f0edff] text-[#5833c6]'
+                  : 'bg-[#ffebed] text-[#d63647]'
+                : 'bg-[#fbfaf8] text-[#242035] ring-1 ring-[#e7e4ed]'
             }`}
           >
-            <Heart className={`h-4 w-4 ${favorited ? 'fill-current' : ''}`} />
-            {favorited ? 'Saved in Favorites' : 'Add to Favorites'}
+            {userGender === 'FEMALE' ? (
+              <>
+                <Pin className={`h-4 w-4 transition ${favorited ? 'rotate-45 fill-current' : ''}`} />
+                {favorited ? 'Pinned Caller' : 'Pin Caller'}
+              </>
+            ) : (
+              <>
+                <Heart className={`h-4 w-4 ${favorited ? 'fill-current' : ''}`} />
+                {favorited ? 'Saved in Favorites' : 'Add to Favorites'}
+              </>
+            )}
           </button>
 
           <button

@@ -20,6 +20,7 @@ import {
   Phone,
   PhoneCall,
   PhoneIncoming,
+  Pin,
   RefreshCw,
   RotateCcw,
   Shield,
@@ -130,6 +131,8 @@ export default function HomePage() {
   const [appName, setAppName] = useState(DEFAULT_APP_NAME);
   const [token, setToken] = useState<string | null>(null);
   const [me, setMe] = useState<SelfProfile | null>(null);
+  const meRef = useRef<SelfProfile | null>(null);
+  meRef.current = me;
   const [tab, setTab] = useState<TabKey>('meet');
   const [toast, setToast] = useState<string | null>(null);
 
@@ -211,11 +214,33 @@ export default function HomePage() {
   const [socketConnected, setSocketConnected] = useState(false);
   const socketRef = useRef<Socket | null>(null);
   const [socketState, setSocketState] = useState<Socket | null>(null);
+  const prevOnlineFavIdsRef = useRef<Set<string> | null>(null);
 
   const notify = useCallback((msg: string) => {
     setToast(msg);
     setTimeout(() => setToast((cur) => (cur === msg ? null : cur)), 3800);
   }, []);
+
+  const announceSavedOnline = useCallback(
+    (user: Pick<PublicProfile, 'id' | 'nickname'>) => {
+      const isFemale = meRef.current?.gender === 'FEMALE';
+      const msg = isFemale
+        ? `Pinned caller ${user.nickname} is online now!`
+        : `Favorite host ${user.nickname} is online now!`;
+      notify(msg);
+      if (typeof window !== 'undefined' && 'Notification' in window && Notification.permission === 'granted') {
+        try {
+          new Notification(msg, {
+            body: `Open ${appName} to talk with ${user.nickname} right away.`,
+            tag: `saved-online-${user.id}`,
+          });
+        } catch {
+          // Ignore browser Notification API error
+        }
+      }
+    },
+    [notify, appName]
+  );
 
   const refreshProfileAndData = useCallback(async (authToken: string) => {
     const [meRes, metaRes, hostsRes, packsRes, walletRes, reconnectRes, recentRes, favRes, safetyRes] =
@@ -277,6 +302,7 @@ export default function HomePage() {
       socketRef.current = null;
       setSocketState(null);
       setSocketConnected(false);
+      prevOnlineFavIdsRef.current = null;
       return;
     }
 
@@ -315,6 +341,25 @@ export default function HomePage() {
       apiFetch<{ hosts: PublicProfile[] }>('/api/discovery/hosts', {}, token)
         .then((res) => setHosts(res.hosts))
         .catch(() => undefined);
+      apiFetch<{ favorites: FavoriteProfile[] }>('/api/calls/favorites', {}, token)
+        .then((res) => setFavorites(res.favorites))
+        .catch(() => undefined);
+    });
+
+    s.on('favorite:online', (payload: { user: PublicProfile }) => {
+      if (!payload?.user) return;
+      setFavorites((prev) =>
+        prev.map((f) => (f.id === payload.user.id ? { ...f, isOnline: true, isBusy: payload.user.isBusy } : f))
+      );
+      if (prevOnlineFavIdsRef.current) {
+        prevOnlineFavIdsRef.current.add(payload.user.id);
+      } else {
+        prevOnlineFavIdsRef.current = new Set([payload.user.id]);
+      }
+      announceSavedOnline(payload.user);
+      apiFetch<{ favorites: FavoriteProfile[] }>('/api/calls/favorites', {}, token)
+        .then((res) => setFavorites(res.favorites))
+        .catch(() => undefined);
     });
 
     const onIncomingCancelled = (data: { callId: string }) => {
@@ -329,7 +374,36 @@ export default function HomePage() {
       setSocketConnected(false);
       s.disconnect();
     };
-  }, [token, refreshProfileAndData]);
+  }, [token, refreshProfileAndData, announceSavedOnline]);
+
+  // Alert when favorited (Boys) or pinned (Girls) users come online or are online at session load
+  useEffect(() => {
+    if (!token || !me) return;
+    const onlineSaved = favorites.filter((f) => f.isOnline);
+    const currentIds = new Set(onlineSaved.map((f) => f.id));
+
+    if (prevOnlineFavIdsRef.current === null) {
+      if (favorites.length === 0) return;
+      prevOnlineFavIdsRef.current = currentIds;
+      if (onlineSaved.length > 0) {
+        const tabLabel = me.gender === 'FEMALE' ? 'Pin' : 'Favorites';
+        const names = onlineSaved
+          .slice(0, 2)
+          .map((f) => f.nickname)
+          .join(', ');
+        const extra = onlineSaved.length > 2 ? ` +${onlineSaved.length - 2}` : '';
+        notify(`${names}${extra} ${onlineSaved.length === 1 ? 'is' : 'are'} online in ${tabLabel}!`);
+      }
+      return;
+    }
+
+    for (const f of onlineSaved) {
+      if (!prevOnlineFavIdsRef.current.has(f.id)) {
+        announceSavedOnline(f);
+      }
+    }
+    prevOnlineFavIdsRef.current = currentIds;
+  }, [favorites, token, me, notify, announceSavedOnline]);
 
   // Poll incoming/cancelled calls so ringtone stops promptly if caller hangs up
   useEffect(() => {
@@ -814,12 +888,21 @@ export default function HomePage() {
   async function toggleFavoriteUser(targetUserId: string) {
     if (!token) return;
     const isFav = favorites.some((f) => f.id === targetUserId);
+    const isFemale = me?.gender === 'FEMALE';
     try {
       await apiFetch(`/api/calls/favorites/${targetUserId}`, { method: isFav ? 'DELETE' : 'POST' }, token);
-      notify(isFav ? 'Removed from Favorites' : 'Added to Favorites');
+      notify(
+        isFemale
+          ? isFav
+            ? 'Removed from Pin'
+            : 'Pinned to your Pin tab!'
+          : isFav
+            ? 'Removed from Favorites'
+            : 'Added to Favorites'
+      );
       await refreshProfileAndData(token);
     } catch (err) {
-      notify(err instanceof Error ? err.message : 'Could not update favorites');
+      notify(err instanceof Error ? err.message : isFemale ? 'Could not update Pin' : 'Could not update favorites');
     }
   }
 
@@ -867,6 +950,12 @@ export default function HomePage() {
   const visibleHosts = [...rotatedOnlineHosts, ...busyHosts, ...offlineHosts];
 
   const favoriteIdSet = new Set(favorites.map((f) => f.id));
+  const sortedFavorites = [...favorites].sort((a, b) => {
+    if (a.isOnline !== b.isOnline) return a.isOnline ? -1 : 1;
+    if (a.isBusy !== b.isBusy) return a.isBusy ? 1 : -1;
+    return new Date(b.favoritedAt).getTime() - new Date(a.favoritedAt).getTime();
+  });
+  const onlineFavoritesCount = sortedFavorites.filter((f) => f.isOnline).length;
 
   // ACTIVE CALL BOOTH
   if (activeCall && me && token) {
@@ -1176,6 +1265,8 @@ export default function HomePage() {
   }
 
   // LOGGED-IN 5-TAB APP SHELL
+  const isFemaleUser = me.gender === 'FEMALE';
+  const thirdTabLabel = isFemaleUser ? 'Pin' : 'Favorites';
   const fourthTabLabel = me.gender === 'MALE' ? 'Coins' : 'Studio';
 
   return (
@@ -1201,18 +1292,33 @@ export default function HomePage() {
             {[
               { key: 'meet', label: 'Host Live' },
               { key: 'again', label: 'Again' },
-              { key: 'favorites', label: 'Favorites' },
+              { key: 'favorites', label: thirdTabLabel },
               { key: 'wallet', label: fourthTabLabel },
               { key: 'me', label: 'Me' },
             ].map((item) => (
               <button
                 key={item.key}
                 onClick={() => setTab(item.key as TabKey)}
-                className={`rounded-full px-4 py-1.5 text-xs font-bold transition ${
+                className={`inline-flex items-center gap-1.5 rounded-full px-4 py-1.5 text-xs font-bold transition ${
                   tab === item.key ? 'bg-[#6845d7] text-white' : 'text-[#706b80] hover:text-[#242035]'
                 }`}
               >
+                {item.key === 'favorites' &&
+                  (isFemaleUser ? (
+                    <Pin className="h-3.5 w-3.5 rotate-45" />
+                  ) : (
+                    <Heart className="h-3.5 w-3.5" />
+                  ))}
                 {item.label}
+                {item.key === 'favorites' && onlineFavoritesCount > 0 && (
+                  <span
+                    className={`rounded-full px-1.5 py-0.5 text-[10px] font-bold leading-none ${
+                      tab === 'favorites' ? 'bg-[#25bb88] text-white' : 'bg-[#ecf8f1] text-[#107758]'
+                    }`}
+                  >
+                    {onlineFavoritesCount}
+                  </span>
+                )}
               </button>
             ))}
           </nav>
@@ -1572,18 +1678,20 @@ export default function HomePage() {
                     </div>
 
                     <div className="flex shrink-0 items-center gap-2">
-                      <button
-                        type="button"
-                        onClick={() => toggleFavoriteUser(host.id)}
-                        title={favoriteIdSet.has(host.id) ? 'Remove from Favorites' : 'Add to Favorites'}
-                        className={`flex h-10 w-10 items-center justify-center rounded-2xl border transition ${
-                          favoriteIdSet.has(host.id)
-                            ? 'border-[#fc6149]/30 bg-[#ffebed] text-[#d63647]'
-                            : 'border-[#e7e4ed] bg-white text-[#706b80] hover:bg-[#f0edff]'
-                        }`}
-                      >
-                        <Heart className={`h-4 w-4 ${favoriteIdSet.has(host.id) ? 'fill-current' : ''}`} />
-                      </button>
+                      {!isFemaleUser && (
+                        <button
+                          type="button"
+                          onClick={() => toggleFavoriteUser(host.id)}
+                          title={favoriteIdSet.has(host.id) ? 'Remove from Favorites' : 'Add to Favorites'}
+                          className={`flex h-10 w-10 items-center justify-center rounded-2xl border transition ${
+                            favoriteIdSet.has(host.id)
+                              ? 'border-[#fc6149]/30 bg-[#ffebed] text-[#d63647]'
+                              : 'border-[#e7e4ed] bg-white text-[#706b80] hover:bg-[#f0edff]'
+                          }`}
+                        >
+                          <Heart className={`h-4 w-4 ${favoriteIdSet.has(host.id) ? 'fill-current' : ''}`} />
+                        </button>
+                      )}
                       <button
                         disabled={host.isBusy}
                         onClick={() => startDirectCall(host.id, 'AUDIO', host.moods[0])}
@@ -1648,7 +1756,9 @@ export default function HomePage() {
           <div>
             <h1 className="text-2xl font-bold tracking-tight text-[#242035]">Again · Recent Calls</h1>
             <p className="mt-1 text-xs text-[#706b80]">
-              Your recent conversations, quick favorites, and 24-hour mutual reconnect invites.
+              {isFemaleUser
+                ? 'Your recent calls, quick caller pins, and 24-hour mutual reconnect invites.'
+                : 'Your recent conversations, quick favorites, and 24-hour mutual reconnect invites.'}
             </p>
           </div>
 
@@ -1678,10 +1788,22 @@ export default function HomePage() {
                     className="flex flex-col justify-between gap-3 rounded-[21px] border border-[#e7e4ed] bg-white p-4 sm:flex-row sm:items-center"
                   >
                     <div className="flex items-center gap-3">
-                      <AvatarArt avatarId={item.peer.avatarId} nickname={item.peer.nickname} size={48} />
+                      <div className="relative">
+                        <AvatarArt avatarId={item.peer.avatarId} nickname={item.peer.nickname} size={48} />
+                        <span
+                          className={`absolute -bottom-0.5 -right-0.5 h-3 w-3 rounded-full ring-2 ring-white ${
+                            item.peer.isBusy ? 'bg-amber-400' : item.peer.isOnline ? 'bg-[#25bb88]' : 'bg-zinc-400'
+                          }`}
+                        />
+                      </div>
                       <div>
                         <div className="flex flex-wrap items-center gap-2">
                           <span className="text-sm font-bold text-[#242035]">{item.peer.nickname}</span>
+                          {item.peer.isOnline && (
+                            <span className="rounded-full bg-[#ecf8f1] px-2 py-0.5 text-[10px] font-bold text-[#107758]">
+                              Online
+                            </span>
+                          )}
                           <span className="rounded-full bg-[#f0edff] px-2 py-0.5 text-[10px] font-bold text-[#5833c6]">
                             {item.callType} · {durMm}:{durSs}
                           </span>
@@ -1705,14 +1827,28 @@ export default function HomePage() {
                       <button
                         type="button"
                         onClick={() => toggleFavoriteUser(item.peer.id)}
-                        title={isFav ? 'Remove from Favorites' : 'Add to Favorites'}
+                        title={
+                          isFemaleUser
+                            ? isFav
+                              ? 'Unpin caller'
+                              : 'Pin caller'
+                            : isFav
+                              ? 'Remove from Favorites'
+                              : 'Add to Favorites'
+                        }
                         className={`flex h-9 w-9 items-center justify-center rounded-2xl border transition ${
                           isFav
-                            ? 'border-[#fc6149]/30 bg-[#ffebed] text-[#d63647]'
+                            ? isFemaleUser
+                              ? 'border-[#6845d7]/30 bg-[#f0edff] text-[#5833c6]'
+                              : 'border-[#fc6149]/30 bg-[#ffebed] text-[#d63647]'
                             : 'border-[#e7e4ed] bg-white text-[#706b80] hover:bg-[#f0edff]'
                         }`}
                       >
-                        <Heart className={`h-4 w-4 ${isFav ? 'fill-current' : ''}`} />
+                        {isFemaleUser ? (
+                          <Pin className={`h-4 w-4 transition ${isFav ? 'rotate-45 fill-current' : ''}`} />
+                        ) : (
+                          <Heart className={`h-4 w-4 ${isFav ? 'fill-current' : ''}`} />
+                        )}
                       </button>
                       <button
                         onClick={() => startDirectCall(item.peer.id, 'AUDIO', item.peer.moods?.[0])}
@@ -1797,36 +1933,92 @@ export default function HomePage() {
         </main>
       )}
 
-      {/* TAB 3: FAVORITES */}
+      {/* TAB 3: PIN (FEMALE) / FAVORITES (MALE) */}
       {tab === 'favorites' && (
         <main className="mx-auto max-w-3xl space-y-5 px-4 pt-6 sm:px-6">
-          <div>
-            <h1 className="text-2xl font-bold tracking-tight text-[#242035]">Favorites</h1>
-            <p className="mt-1 text-xs text-[#706b80]">
-              Your saved hosts & listeners. Call them directly whenever they are online.
-            </p>
+          <div className="flex flex-wrap items-start justify-between gap-3">
+            <div>
+              <div className="flex items-center gap-2.5">
+                <span
+                  className={`flex h-9 w-9 items-center justify-center rounded-2xl ${
+                    isFemaleUser ? 'bg-[#f0edff] text-[#6845d7]' : 'bg-[#ffebed] text-[#d63647]'
+                  }`}
+                >
+                  {isFemaleUser ? (
+                    <Pin className="h-5 w-5 rotate-45 fill-current" />
+                  ) : (
+                    <Heart className="h-5 w-5 fill-current" />
+                  )}
+                </span>
+                <h1 className="text-2xl font-bold tracking-tight text-[#242035]">{thirdTabLabel}</h1>
+                {onlineFavoritesCount > 0 && (
+                  <span className="inline-flex items-center gap-1 rounded-full bg-[#ecf8f1] px-2.5 py-1 text-[11px] font-bold text-[#107758]">
+                    <span className="h-1.5 w-1.5 rounded-full bg-[#25bb88]" />
+                    {onlineFavoritesCount} Online now
+                  </span>
+                )}
+              </div>
+              <p className="mt-1.5 text-xs text-[#706b80]">
+                {isFemaleUser
+                  ? 'Pin callers during any call or from Again. Online pinned users always show first with instant alerts.'
+                  : 'Your favorite hosts. Online hosts always appear first so you can call right away.'}
+              </p>
+            </div>
+
+            {typeof window !== 'undefined' &&
+              'Notification' in window &&
+              Notification.permission === 'default' && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    Notification.requestPermission()
+                      .then((perm) => {
+                        if (perm === 'granted') notify('Online notifications enabled!');
+                      })
+                      .catch(() => undefined);
+                  }}
+                  className="inline-flex items-center gap-1.5 rounded-full border border-[#e7e4ed] bg-white px-3.5 py-2 text-xs font-bold text-[#5833c6] hover:bg-[#f0edff]"
+                >
+                  <Bell className="h-3.5 w-3.5" />
+                  Enable alerts
+                </button>
+              )}
           </div>
 
-          {favorites.length === 0 ? (
+          {sortedFavorites.length === 0 ? (
             <div className="space-y-4 rounded-[21px] bg-[#f0ecff] p-6">
-              <h2 className="text-base font-bold text-[#242035]">No favorites saved yet</h2>
+              <div className="flex items-center gap-2.5">
+                {isFemaleUser ? (
+                  <Pin className="h-5 w-5 rotate-45 text-[#6845d7]" />
+                ) : (
+                  <Heart className="h-5 w-5 text-[#d63647]" />
+                )}
+                <h2 className="text-base font-bold text-[#242035]">
+                  {isFemaleUser ? 'No pinned callers yet' : 'No favorites saved yet'}
+                </h2>
+              </div>
               <p className="text-xs leading-relaxed text-[#706b80]">
-                Tap the heart icon on any host in <strong>Host Live</strong>, during a call, or on your call receipt to
-                save them here.
+                {isFemaleUser
+                  ? 'Tap the Pin button during a call, on your session receipt, or in Again to pin favorite callers here.'
+                  : 'Tap the heart icon on any host in Host Live, during a call, or on your call receipt to save them here.'}
               </p>
               <button
-                onClick={() => setTab('meet')}
+                onClick={() => setTab(isFemaleUser ? 'again' : 'meet')}
                 className="rounded-2xl bg-[#6845d7] px-5 py-3 text-xs font-bold text-white"
               >
-                Browse Host Live
+                {isFemaleUser ? 'Open Recent Calls (Again)' : 'Browse Host Live'}
               </button>
             </div>
           ) : (
             <div className="space-y-3">
-              {favorites.map((fav) => (
+              {sortedFavorites.map((fav) => (
                 <div
                   key={fav.id}
-                  className="flex flex-col justify-between gap-4 rounded-[21px] border border-[#e7e4ed] bg-white p-4 sm:flex-row sm:items-center"
+                  className={`flex flex-col justify-between gap-4 rounded-[21px] border p-4 sm:flex-row sm:items-center ${
+                    fav.isOnline && !fav.isBusy
+                      ? 'border-[#25bb88]/40 bg-[#f6fdf9]'
+                      : 'border-[#e7e4ed] bg-white'
+                  }`}
                 >
                   <div className="flex items-center gap-3.5">
                     <div className="relative">
@@ -1840,7 +2032,7 @@ export default function HomePage() {
                     <div>
                       <div className="flex flex-wrap items-center gap-2">
                         <span className="font-bold text-[#242035]">{fav.nickname}</span>
-                        <BadgeCheck className="h-4 w-4 text-[#107758]" />
+                        {fav.isVerifiedHost && <BadgeCheck className="h-4 w-4 text-[#107758]" />}
                         <span
                           className={`rounded-full px-2.5 py-0.5 text-[11px] font-bold ${
                             fav.isBusy
@@ -1850,11 +2042,12 @@ export default function HomePage() {
                                 : 'bg-[#f4f2f7] text-[#706b80]'
                           }`}
                         >
-                          {fav.isBusy ? 'In call' : fav.isOnline ? 'Online' : 'Offline'}
+                          {fav.isBusy ? 'In call' : fav.isOnline ? 'Online now' : 'Offline'}
                         </span>
                       </div>
                       <p className="mt-0.5 text-xs text-[#706b80]">
-                        {fav.languages.join(' · ').toUpperCase()} · {fav.moods.join(', ')}
+                        {fav.languages.join(' · ').toUpperCase()}
+                        {fav.moods?.length ? ` · ${fav.moods.join(', ')}` : ''}
                       </p>
                     </div>
                   </div>
@@ -1863,14 +2056,22 @@ export default function HomePage() {
                     <button
                       type="button"
                       onClick={() => toggleFavoriteUser(fav.id)}
-                      title="Remove from Favorites"
-                      className="flex h-10 w-10 items-center justify-center rounded-2xl border border-[#fc6149]/30 bg-[#ffebed] text-[#d63647]"
+                      title={isFemaleUser ? 'Unpin caller' : 'Remove from Favorites'}
+                      className={`flex h-10 w-10 items-center justify-center rounded-2xl border ${
+                        isFemaleUser
+                          ? 'border-[#6845d7]/30 bg-[#f0edff] text-[#5833c6]'
+                          : 'border-[#fc6149]/30 bg-[#ffebed] text-[#d63647]'
+                      }`}
                     >
-                      <Heart className="h-4 w-4 fill-current" />
+                      {isFemaleUser ? (
+                        <Pin className="h-4 w-4 rotate-45 fill-current" />
+                      ) : (
+                        <Heart className="h-4 w-4 fill-current" />
+                      )}
                     </button>
                     <button
                       disabled={fav.isBusy}
-                      onClick={() => startDirectCall(fav.id, 'AUDIO', fav.moods[0])}
+                      onClick={() => startDirectCall(fav.id, 'AUDIO', fav.moods?.[0])}
                       className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-2xl bg-[#6845d7] px-4 py-2.5 text-xs font-bold text-white disabled:opacity-50 sm:flex-initial"
                     >
                       <PhoneCall className="h-3.5 w-3.5" />
@@ -1878,7 +2079,7 @@ export default function HomePage() {
                     </button>
                     <button
                       disabled={fav.isBusy}
-                      onClick={() => startDirectCall(fav.id, 'VIDEO', fav.moods[0])}
+                      onClick={() => startDirectCall(fav.id, 'VIDEO', fav.moods?.[0])}
                       className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-2xl bg-[#f0edff] px-4 py-2.5 text-xs font-bold text-[#5833c6] disabled:opacity-50 sm:flex-initial"
                     >
                       <Video className="h-3.5 w-3.5" />
@@ -2297,18 +2498,25 @@ export default function HomePage() {
           {[
             { key: 'meet', label: 'Host Live', Icon: Phone },
             { key: 'again', label: 'Again', Icon: RotateCcw },
-            { key: 'favorites', label: 'Favorites', Icon: Heart },
+            { key: 'favorites', label: thirdTabLabel, Icon: isFemaleUser ? Pin : Heart },
             { key: 'wallet', label: fourthTabLabel, Icon: me.gender === 'MALE' ? Coins : BarChart3 },
             { key: 'me', label: 'Me', Icon: User },
           ].map(({ key, label, Icon }) => (
             <button
               key={key}
               onClick={() => setTab(key as TabKey)}
-              className={`flex flex-col items-center gap-1 py-1 text-[11px] font-bold ${
+              className={`relative flex flex-col items-center gap-1 py-1 text-[11px] font-bold ${
                 tab === key ? 'text-[#6845d7]' : 'text-[#777183]'
               }`}
             >
-              <Icon className="h-5 w-5" />
+              <span className="relative">
+                <Icon className={`h-5 w-5 ${key === 'favorites' && isFemaleUser ? 'rotate-45' : ''}`} />
+                {key === 'favorites' && onlineFavoritesCount > 0 && (
+                  <span className="absolute -right-2 -top-1 flex h-4 min-w-[16px] items-center justify-center rounded-full bg-[#25bb88] px-1 text-[9px] font-bold text-white">
+                    {onlineFavoritesCount}
+                  </span>
+                )}
+              </span>
               {label}
             </button>
           ))}

@@ -4,6 +4,7 @@ import { config } from './config';
 import { db } from './db/adapter';
 import { verifyToken } from './middleware/auth';
 import { matchmakingQueue } from './services/matchmaking';
+import { toPublicProfile, UserRow } from './types';
 
 let ioInstance: SocketIOServer | null = null;
 const userSockets = new Map<string, Set<string>>();
@@ -59,6 +60,33 @@ export function broadcastHostsChanged(): void {
   ioInstance.emit('hosts:changed');
 }
 
+export async function notifyFavoritesUserOnline(userId: string): Promise<void> {
+  if (!ioInstance) return;
+  const user = await db.queryOne<UserRow>(
+    'SELECT * FROM users WHERE id = $1 AND is_banned = 0 AND deleted_at IS NULL',
+    [userId]
+  );
+  if (!user) return;
+
+  const watchers = await db.query<{ user_id: string }>(
+    `SELECT f.user_id
+     FROM user_favorites f
+     WHERE f.favorite_user_id = $1
+       AND NOT EXISTS (
+         SELECT 1 FROM user_blocks b
+         WHERE (b.blocker_id = f.user_id AND b.blocked_id = $1)
+            OR (b.blocker_id = $1 AND b.blocked_id = f.user_id)
+       )`,
+    [userId]
+  );
+  if (watchers.length === 0) return;
+
+  const payload = { user: toPublicProfile({ ...user, is_online: 1 }) };
+  for (const w of watchers) {
+    emitToUser(w.user_id, 'favorite:online', payload);
+  }
+}
+
 export function initSocketServer(httpServer: http.Server): SocketIOServer {
   const io = new SocketIOServer(httpServer, {
     cors: {
@@ -83,6 +111,7 @@ export function initSocketServer(httpServer: http.Server): SocketIOServer {
   io.on('connection', async (socket) => {
     const userId = socket.data.userId as string;
     const pendingTimer = disconnectGraceTimers.get(userId);
+    const wasFreshlyOnline = (!userSockets.has(userId) || userSockets.get(userId)!.size === 0) && !pendingTimer;
     if (pendingTimer) {
       clearTimeout(pendingTimer);
       disconnectGraceTimers.delete(userId);
@@ -92,6 +121,9 @@ export function initSocketServer(httpServer: http.Server): SocketIOServer {
 
     await db.execute('UPDATE users SET is_online = 1 WHERE id = $1', [userId]).catch(() => undefined);
     broadcastHostsChanged();
+    if (wasFreshlyOnline) {
+      notifyFavoritesUserOnline(userId).catch(() => undefined);
+    }
 
     // WebRTC Signaling Relay for local browser Web MVP testing (LiveKit handles production SFU)
     socket.on('webrtc:ready', (data: { toUserId: string; callId: string }) => {

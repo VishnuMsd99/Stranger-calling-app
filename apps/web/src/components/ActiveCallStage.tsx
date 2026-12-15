@@ -15,6 +15,7 @@ import {
   Mic,
   MicOff,
   PhoneOff,
+  Pin,
   RefreshCw,
   Send,
   Shield,
@@ -1093,15 +1094,31 @@ export default function ActiveCallStage({
           <div className="flex shrink-0 items-center gap-1.5">
             <button
               onClick={toggleFavoriteInCall}
-              title={favorited ? 'Remove from Favorites' : 'Add to Favorites'}
+              title={
+                me.gender === 'FEMALE'
+                  ? favorited
+                    ? 'Unpin caller'
+                    : 'Pin caller'
+                  : favorited
+                    ? 'Remove from Favorites'
+                    : 'Add to Favorites'
+              }
               className={`inline-flex items-center gap-1 rounded-full border px-3 py-1.5 text-xs font-bold transition ${
                 favorited
-                  ? 'border-[#fc6149]/30 bg-[#ffebed] text-[#d63647]'
+                  ? me.gender === 'FEMALE'
+                    ? 'border-[#6845d7]/30 bg-[#f0edff] text-[#5833c6]'
+                    : 'border-[#fc6149]/30 bg-[#ffebed] text-[#d63647]'
                   : 'border-[#e7e4ed] bg-white text-[#242035] hover:bg-[#f0edff]'
               }`}
             >
-              <Heart className={`h-3.5 w-3.5 ${favorited ? 'fill-current' : ''}`} />
-              <span className="hidden sm:inline">{favorited ? 'Saved' : 'Fav'}</span>
+              {me.gender === 'FEMALE' ? (
+                <Pin className={`h-3.5 w-3.5 transition ${favorited ? 'rotate-45 fill-current' : ''}`} />
+              ) : (
+                <Heart className={`h-3.5 w-3.5 ${favorited ? 'fill-current' : ''}`} />
+              )}
+              <span className="hidden sm:inline">
+                {me.gender === 'FEMALE' ? (favorited ? 'Pinned' : 'Pin') : favorited ? 'Saved' : 'Fav'}
+              </span>
             </button>
 
             <button

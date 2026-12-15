@@ -113,8 +113,15 @@ export async function processCallHeartbeat(
     const inFreeVibeCheck = effectiveActiveSeconds <= settings.freeVibeCheckSeconds;
     const newBillableSeconds = Math.max(0, effectiveActiveSeconds - settings.freeVibeCheckSeconds);
 
-    // Caller pays only when caller is MALE calling a FEMALE or paid pool; females are free!
-    const callerPays = caller.gender === 'MALE';
+    // Male pays regardless of who dialed (supports Female host callbacks from Pin); verified female host earns!
+    const payer = caller.gender === 'MALE' ? caller : callee.gender === 'MALE' ? callee : null;
+    const earner =
+      callee.gender === 'FEMALE' && callee.is_verified_host
+        ? callee
+        : caller.gender === 'FEMALE' && caller.is_verified_host
+          ? caller
+          : null;
+    const callerPays = Boolean(payer);
     const ratePerMin = call.call_type === 'VIDEO' ? settings.videoCoinsPerMin : settings.audioCoinsPerMin;
 
     // Exact per-second billing past the free vibe check window (e.g., 120 coins/min = 2 coins/sec)
@@ -123,11 +130,11 @@ export async function processCallHeartbeat(
 
     let coinsChargedThisTick = 0;
     let hostPaiseThisTick = 0;
-    let updatedBalance = Number(caller.coin_balance);
+    let updatedBalance = Number(payer?.coin_balance ?? caller.coin_balance);
     let shouldTerminate = false;
     let terminateReason: string | undefined;
 
-    if (coinsDueThisTick > 0) {
+    if (coinsDueThisTick > 0 && payer) {
       if (updatedBalance < coinsDueThisTick) {
         shouldTerminate = true;
         terminateReason = 'INSUFFICIENT_COINS';
@@ -135,13 +142,13 @@ export async function processCallHeartbeat(
         updatedBalance -= coinsDueThisTick;
         coinsChargedThisTick = coinsDueThisTick;
 
-        await tx.execute('UPDATE users SET coin_balance = $1 WHERE id = $2', [updatedBalance, caller.id]);
+        await tx.execute('UPDATE users SET coin_balance = $1 WHERE id = $2', [updatedBalance, payer.id]);
         await tx.execute(
           `INSERT INTO wallet_transactions (id, user_id, ledger_type, tx_type, amount, reference_id, description, created_at)
            VALUES ($1, $2, 'COIN', 'CALL_DEBIT', $3, $4, $5, $6)`,
           [
             crypto.randomUUID(),
-            caller.id,
+            payer.id,
             -coinsChargedThisTick,
             call.id,
             `${call.call_type} call minute charge`,
@@ -150,20 +157,20 @@ export async function processCallHeartbeat(
         );
 
         // Verified female hosts earn INR service reward share (never raw withdrawable coins!)
-        if (callee.gender === 'FEMALE' && callee.is_verified_host) {
+        if (earner) {
           hostPaiseThisTick = Math.round(
             (coinsChargedThisTick * settings.coinToPaiseRate * settings.hostSharePercent) / 100
           );
           await tx.execute('UPDATE users SET host_earnings_paise = host_earnings_paise + $1 WHERE id = $2', [
             hostPaiseThisTick,
-            callee.id,
+            earner.id,
           ]);
           await tx.execute(
             `INSERT INTO wallet_transactions (id, user_id, ledger_type, tx_type, amount, reference_id, description, created_at)
              VALUES ($1, $2, 'HOST_EARNING', 'HOST_CALL_CREDIT', $3, $4, $5, $6)`,
             [
               crypto.randomUUID(),
-              callee.id,
+              earner.id,
               hostPaiseThisTick,
               call.id,
               `Listener reward for ${call.call_type.toLowerCase()} call`,

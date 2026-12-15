@@ -125,6 +125,11 @@ callsRouter.post('/safety/block', requireUser, async (req: AuthenticatedRequest,
          WHERE (from_user_id = $1 AND to_user_id = $2) OR (from_user_id = $2 AND to_user_id = $1)`,
         [me.id, body.targetUserId]
       );
+      await tx.execute(
+        `DELETE FROM user_favorites
+         WHERE (user_id = $1 AND favorite_user_id = $2) OR (user_id = $2 AND favorite_user_id = $1)`,
+        [me.id, body.targetUserId]
+      );
     });
     res.json({ blocked: true, targetUserId: body.targetUserId });
   } catch (err) {
@@ -556,16 +561,19 @@ callsRouter.get('/:callId/status', requireUser, async (req: AuthenticatedRequest
     return;
   }
   const settings = await getPlatformSettings();
-  const caller = await db.queryOne<{ coin_balance: number }>('SELECT coin_balance FROM users WHERE id = $1', [
-    call.caller_id,
-  ]);
+  const participants = await db.query<{ id: string; gender: string; coin_balance: number }>(
+    'SELECT id, gender, coin_balance FROM users WHERE id IN ($1, $2)',
+    [call.caller_id, call.callee_id]
+  );
+  const callerRow = participants.find((p) => p.id === call.caller_id);
+  const payerRow = participants.find((p) => p.gender === 'MALE') ?? callerRow;
   const effectiveActive = Math.max(0, call.duration_seconds - call.dark_screen_paused_seconds);
   res.json({
     callId: call.id,
     status: call.status,
     durationSeconds: call.duration_seconds,
     inFreeVibeCheck: effectiveActive <= settings.freeVibeCheckSeconds,
-    callerCoinBalance: Number(caller?.coin_balance ?? 0),
+    callerCoinBalance: Number(payerRow?.coin_balance ?? 0),
     hostEarnedPaiseTotal: call.host_earned_paise,
     endReason: call.end_reason,
   });
@@ -855,6 +863,11 @@ callsRouter.post('/safety/report', requireUser, async (req: AuthenticatedRequest
         await tx.execute(
           `UPDATE reconnect_invites SET status = 'REMOVED'
            WHERE (from_user_id = $1 AND to_user_id = $2) OR (from_user_id = $2 AND to_user_id = $1)`,
+          [me.id, body.reportedUserId]
+        );
+        await tx.execute(
+          `DELETE FROM user_favorites
+           WHERE (user_id = $1 AND favorite_user_id = $2) OR (user_id = $2 AND favorite_user_id = $1)`,
           [me.id, body.reportedUserId]
         );
       }
