@@ -38,7 +38,7 @@ export const metadata: Metadata = {
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
     <html lang="en" className={`${dmSans.variable} ${malayalam.variable}`}>
-      <body className="min-h-screen antialiased selection:bg-[#6845d7]/20 selection:text-[#242035]">
+      <body className="min-h-screen overflow-x-hidden antialiased selection:bg-[#6845d7]/20 selection:text-[#242035]">
         {children}
         <Script src="https://checkout.razorpay.com/v1/checkout.js" strategy="lazyOnload" />
       </body>

@@ -2082,7 +2082,7 @@ export default function HomePage() {
 
   return (
     <div
-      className={`min-h-screen ${
+      className={`min-h-screen overflow-x-hidden ${
         tab === 'meet' && !isFemaleUser && !hideHostOfferBar && packs.length > 0
           ? 'pb-48 md:pb-32'
           : 'pb-24 md:pb-12'
@@ -2090,10 +2090,10 @@ export default function HomePage() {
     >
       {/* Top Bar */}
       <header className="sticky top-0 z-30 border-b border-[#e7e4ed] bg-[#fbfaf8]/90 backdrop-blur-lg">
-        <div className="mx-auto flex max-w-5xl items-center justify-between gap-3 px-4 py-3 sm:px-6">
-          <div className="flex items-center gap-2 text-base font-bold tracking-tight text-[#242035]">
+        <div className="mx-auto flex max-w-5xl items-center justify-between gap-2 px-3.5 py-2.5 sm:gap-3 sm:px-6 sm:py-3">
+          <div className="flex min-w-0 items-center gap-2 text-base font-bold tracking-tight text-[#242035]">
             <WaveMarkLogo size={32} />
-            <span>{appName}</span>
+            <span className="truncate">{appName}</span>
             <span
               className={`ml-1 hidden items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-bold sm:inline-flex ${
                 socketConnected ? 'bg-[#ecf8f1] text-[#107758]' : 'bg-amber-50 text-amber-800'
@@ -2145,7 +2145,7 @@ export default function HomePage() {
             ))}
           </nav>
 
-          <div className="flex items-center gap-2">
+          <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
             {me.gender === 'MALE' ? (
               <button
                 onClick={() => setTab('wallet')}
@@ -2350,7 +2350,7 @@ export default function HomePage() {
               <div key="slide-1" className="animate-page-enter rounded-[20px] bg-[#ffe6d7] p-3.5 text-[#4b2331] sm:rounded-[24px] sm:p-5">
                 <div className="flex flex-col justify-between gap-2.5 sm:flex-row sm:items-center sm:gap-3">
                   <div className="min-w-0 space-y-1">
-                    <div className="flex items-center gap-2">
+                    <div className="flex flex-wrap items-center gap-2">
                       <span className="inline-flex items-center gap-1 text-[11px] font-bold uppercase tracking-wider text-[#973e2d]">
                         <Sparkles className="h-3.5 w-3.5" />
                         Two takes · {selectedMood}
@@ -2394,7 +2394,7 @@ export default function HomePage() {
               <div key="slide-2" className="animate-page-enter rounded-[20px] border border-[#e7e4ed] bg-[#f0edff] p-3.5 text-[#242035] sm:rounded-[24px] sm:p-5">
                 <div className="flex flex-col justify-between gap-2.5 sm:flex-row sm:items-center sm:gap-3">
                   <div className="space-y-1">
-                    <div className="flex items-center gap-2">
+                    <div className="flex flex-wrap items-center gap-2">
                       <span className="rounded-full bg-[#6845d7] px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-white">
                         8 pm IST
                       </span>
@@ -2452,11 +2452,11 @@ export default function HomePage() {
 
           {/* Main Home Section: Editorial Audio-First Live Lounge */}
           <section className="space-y-4">
-            <div className="flex items-end justify-between gap-2">
+            <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="min-w-0">
-                <div className="flex items-center gap-2.5">
-                  <h1 className="text-2xl font-bold tracking-[-0.03em] text-[#242035] sm:text-3xl">Host Live</h1>
-                  <span className="inline-flex items-center gap-1.5 rounded-full bg-[#ecf8f1] px-2.5 py-0.5 text-xs font-bold text-[#107758]">
+                <div className="flex flex-wrap items-center gap-2">
+                  <h1 className="text-xl font-bold tracking-[-0.03em] text-[#242035] sm:text-3xl">Host Live</h1>
+                  <span className="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full bg-[#ecf8f1] px-2.5 py-0.5 text-xs font-bold text-[#107758]">
                     <span className="relative flex h-2 w-2">
                       <span className="animate-online-ring absolute inline-flex h-full w-full rounded-full bg-[#25bb88]" />
                       <span className="relative inline-flex h-2 w-2 rounded-full bg-[#25bb88]" />
@@ -2465,13 +2465,13 @@ export default function HomePage() {
                   </span>
                 </div>
                 <p className="mt-1 text-xs text-[#6e6782]">
-                  {rates.freeVibeCheckSeconds}s free preview first, then {rates.audioCoinsPerMin} coins per minute
+                  {rates.freeVibeCheckSeconds}s free preview first, then {rates.audioCoinsPerMin} coins/min
                 </p>
               </div>
               <button
                 type="button"
                 onClick={() => setLangModalOpen(true)}
-                className="btn-press inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border border-[#e7e4ed] bg-white px-3.5 py-2 text-xs font-bold text-[#242035] hover:border-[#6845d7]/40 hover:text-[#6845d7]"
+                className="btn-press inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border border-[#e7e4ed] bg-white px-3 py-1.5 text-xs font-bold text-[#242035] hover:border-[#6845d7]/40 hover:text-[#6845d7] sm:px-3.5 sm:py-2"
               >
                 <Languages className="h-3.5 w-3.5 text-[#6845d7]" />
                 {hostFilterLang ? languages.find((l) => l.code === hostFilterLang)?.label || 'Language' : 'All languages'}
@@ -2663,7 +2663,7 @@ export default function HomePage() {
                 <div className="divide-y divide-[#e7e4ed] overflow-hidden rounded-[20px] border border-[#e7e4ed] bg-white">
                   {[...busyHosts, ...offlineHosts].map((host) => (
                     <div key={host.id} className="flex items-center justify-between gap-3 px-3.5 py-3">
-                      <div className="flex min-w-0 items-center gap-3">
+                      <div className="flex min-w-0 flex-1 items-center gap-3">
                         <div className="relative shrink-0 opacity-85">
                           <AvatarArt avatarId={host.avatarId} nickname={host.nickname} size={42} />
                           <span
@@ -2931,7 +2931,7 @@ export default function HomePage() {
                         </div>
                       </div>
 
-                      <div className="flex items-center gap-2">
+                      <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
                         <button
                           type="button"
                           onClick={() => toggleFavoriteUser(item.peer.id)}
@@ -3131,7 +3131,7 @@ export default function HomePage() {
                       .filter((f) => !f.isOnline)
                       .map((fav) => (
                         <div key={fav.id} className="flex items-center justify-between gap-3 px-4 py-3">
-                          <div className="flex min-w-0 items-center gap-3">
+                          <div className="flex min-w-0 flex-1 items-center gap-3">
                             <div className="relative shrink-0 opacity-85">
                               <AvatarArt avatarId={fav.avatarId} nickname={fav.nickname} size={42} />
                               <span className="absolute -bottom-0.5 -right-0.5 h-3 w-3 rounded-full bg-zinc-400 ring-2 ring-white" />
@@ -3211,7 +3211,7 @@ export default function HomePage() {
                     <Gift className="h-5 w-5" />
                   </div>
                   <div>
-                    <div className="flex items-center gap-2">
+                    <div className="flex flex-wrap items-center gap-2">
                       <p className="text-sm font-bold text-[#242035]">Daily Check-In Bonus</p>
                       {(walletSummary?.dailyCheckin?.streakDays ?? 0) > 0 && (
                         <span className="rounded-full bg-[#fff9eb] px-2 py-0.5 text-[10px] font-bold text-[#b45309]">
@@ -3886,8 +3886,8 @@ export default function HomePage() {
           if (offers.length === 0) return null;
           const activeSlide = offerSlideIdx % offers.length;
           return (
-            <div className="fixed bottom-[70px] left-3 right-3 z-20 mx-auto max-w-xl md:bottom-4">
-              <div className="animate-modal-pop rounded-[22px] border border-[#ffc359] bg-[#fffaf0]/95 px-3.5 py-3 shadow-[0_12px_32px_rgba(36,32,53,0.18)] backdrop-blur-md">
+            <div className="fixed bottom-[74px] left-3 right-3 z-20 mx-auto max-w-xl md:bottom-4">
+              <div className="animate-modal-pop rounded-[22px] border border-[#ffc359] bg-[#fffaf0]/95 px-3.5 py-2.5 shadow-[0_12px_32px_rgba(36,32,53,0.18)] backdrop-blur-md">
                 <div className="overflow-hidden">
                   <div
                     className="flex transition-transform duration-500 ease-out"
@@ -3898,7 +3898,7 @@ export default function HomePage() {
                       const isWelcome = p.id === 'pack-welcome';
                       const isPopular = p.id === 'pack-popular' || (!isWelcome && idx === 1);
                       return (
-                        <div key={p.id} className="flex w-full shrink-0 items-center justify-between gap-2.5 pr-1">
+                        <div key={p.id} className="flex w-full shrink-0 items-center justify-between gap-2">
                           <div className="flex min-w-0 items-center gap-2.5">
                             <span
                               className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-2xl text-white ${
@@ -3988,7 +3988,7 @@ export default function HomePage() {
         })()}
 
       {/* Mobile 5-Tab Bottom Navigation */}
-      <nav className="fixed bottom-0 left-0 right-0 z-30 border-t border-[#e7e4ed] bg-[#fffeff]/95 backdrop-blur-lg md:hidden">
+      <nav className="fixed bottom-0 left-0 right-0 z-30 border-t border-[#e7e4ed] bg-[#fffeff]/95 pb-[env(safe-area-inset-bottom)] backdrop-blur-lg md:hidden">
         <div className="mx-auto grid max-w-md grid-cols-5 py-2">
           {[
             { key: 'meet', label: 'Host Live', Icon: Phone },
@@ -4000,7 +4000,7 @@ export default function HomePage() {
             <button
               key={key}
               onClick={() => setTab(key as TabKey)}
-              className={`btn-press relative flex flex-col items-center gap-1 py-1 text-[11px] font-bold transition ${
+              className={`btn-press relative flex flex-col items-center gap-1 whitespace-nowrap py-1 text-[10px] font-bold transition sm:text-[11px] ${
                 tab === key ? 'text-[#6845d7]' : 'text-[#777183]'
               }`}
             >
