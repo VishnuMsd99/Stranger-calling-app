@@ -252,6 +252,7 @@ export default function HomePage() {
   const [rulesModalOpen, setRulesModalOpen] = useState(false);
   const [teaBreakReminder, setTeaBreakReminder] = useState(false);
   const [bannerSlide, setBannerSlide] = useState(0);
+  const [hideHostOfferBar, setHideHostOfferBar] = useState(false);
 
   const [rouletteCallType, setRouletteCallType] = useState<'AUDIO' | 'VIDEO'>('AUDIO');
   const [preferredGender, setPreferredGender] = useState<'ANY' | 'FEMALE'>('FEMALE');
@@ -2057,7 +2058,13 @@ export default function HomePage() {
   const fourthTabLabel = me.gender === 'MALE' ? 'Coins' : 'Studio';
 
   return (
-    <div className="min-h-screen pb-24 md:pb-12">
+    <div
+      className={`min-h-screen ${
+        tab === 'meet' && !isFemaleUser && !hideHostOfferBar && packs.length > 0
+          ? 'pb-48 md:pb-32'
+          : 'pb-24 md:pb-12'
+      }`}
+    >
       {/* Top Bar */}
       <header className="sticky top-0 z-30 border-b border-[#e7e4ed] bg-[#fbfaf8]/90 backdrop-blur-lg">
         <div className="mx-auto flex max-w-5xl items-center justify-between gap-3 px-4 py-3 sm:px-6">
@@ -2744,88 +2751,6 @@ export default function HomePage() {
                 ))}
               </div>
             </div>
-
-            {/* Recharge Offers Strip at bottom of Host Live (Boys / Male Callers only) */}
-            {!isFemaleUser && packs.length > 0 && (
-              <div className="space-y-3 pb-4 pt-3">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <div className="flex items-center gap-2">
-                    <span className="flex h-7 w-7 items-center justify-center rounded-xl bg-[#fff8eb] text-[#b45309] ring-1 ring-[#ffc359]/40">
-                      <Coins className="h-4 w-4" />
-                    </span>
-                    <div>
-                      <h3 className="text-sm font-bold text-[#242035]">Recharge Offers</h3>
-                      <p className="text-[11px] text-[#6e6782]">
-                        Balance: <strong className="text-[#242035]">{me.coinBalance}c</strong> · {rates.audioCoinsPerMin}c/min
-                      </p>
-                    </div>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => setTab('wallet')}
-                    className="btn-press inline-flex items-center gap-1 rounded-full bg-[#f0edff] px-3 py-1.5 text-[11px] font-bold text-[#5833c6] hover:brightness-95"
-                  >
-                    All packs
-                    <ChevronRight className="h-3.5 w-3.5" />
-                  </button>
-                </div>
-
-                <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
-                  {packs
-                    .filter((p) => p.id !== 'pack-welcome' || walletSummary?.isFirstRechargeAvailable)
-                    .slice(0, 4)
-                    .map((p, idx) => {
-                      const mins = p.totalCoins / Math.max(1, rates.audioCoinsPerMin);
-                      const isWelcome = p.id === 'pack-welcome';
-                      const isPopular = p.id === 'pack-popular' || (!isWelcome && idx === 1);
-                      return (
-                        <div
-                          key={p.id}
-                          className={`card-interactive flex items-center justify-between gap-3 rounded-[20px] border p-3.5 ${
-                            isWelcome
-                              ? 'border-[#ffc359] bg-[#fffaf0]'
-                              : isPopular
-                                ? 'border-[#6845d7]/35 bg-[#f7f4ff]'
-                                : 'border-[#e7e4ed] bg-white'
-                          }`}
-                        >
-                          <div className="min-w-0">
-                            <div className="flex flex-wrap items-center gap-1.5">
-                              <p className="truncate text-xs font-bold text-[#242035]">{p.title}</p>
-                              {isWelcome && (
-                                <span className="rounded-full bg-[#fc6149] px-2 py-0.5 text-[10px] font-bold text-white">
-                                  2x Offer
-                                </span>
-                              )}
-                              {!isWelcome && p.bonusCoins > 0 && (
-                                <span className="rounded-full bg-[#ecf8f1] px-2 py-0.5 text-[10px] font-bold text-[#107758]">
-                                  +{p.bonusCoins} bonus
-                                </span>
-                              )}
-                              {!isWelcome && p.bonusCoins === 0 && isPopular && (
-                                <span className="rounded-full bg-[#6845d7] px-2 py-0.5 text-[10px] font-bold text-white">
-                                  Popular
-                                </span>
-                              )}
-                            </div>
-                            <p className="mt-1 text-xs font-extrabold text-[#6845d7] tabular-nums">
-                              {p.totalCoins} coins{' '}
-                              <span className="font-medium text-[#6e6782]">· ~{mins.toFixed(1)} mins</span>
-                            </p>
-                          </div>
-                          <button
-                            type="button"
-                            onClick={() => handleBuyPack(p)}
-                            className="btn-press shrink-0 rounded-xl bg-[#242035] px-3.5 py-2 text-xs font-bold text-white hover:opacity-90 tabular-nums"
-                          >
-                            ₹{p.priceInr}
-                          </button>
-                        </div>
-                      );
-                    })}
-                </div>
-              </div>
-            )}
           </section>
         </main>
       )}
@@ -3920,6 +3845,86 @@ export default function HomePage() {
             </section>
           )}
         </main>
+      )}
+
+      {/* Sticky Closable Recharge Offers Bar (Host Live · Boys only) */}
+      {tab === 'meet' && !isFemaleUser && !hideHostOfferBar && packs.length > 0 && (
+        <div className="fixed bottom-[70px] left-3 right-3 z-20 mx-auto max-w-xl md:bottom-4">
+          <div className="animate-modal-pop rounded-[22px] border border-[#ffc359] bg-[#fffaf0]/95 p-3 shadow-[0_12px_32px_rgba(36,32,53,0.18)] backdrop-blur-md">
+            <div className="mb-2 flex items-center justify-between gap-2">
+              <div className="flex min-w-0 items-center gap-2">
+                <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-lg bg-[#fc6149] text-white">
+                  <Coins className="h-3.5 w-3.5" />
+                </span>
+                <p className="truncate text-xs font-extrabold text-[#242035]">
+                  Recharge Offers
+                  <span className="ml-1.5 font-semibold text-[#6e6782]">· Bal {me.coinBalance}c</span>
+                </p>
+              </div>
+              <div className="flex shrink-0 items-center gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => setTab('wallet')}
+                  className="rounded-full bg-[#f0edff] px-2.5 py-1 text-[10px] font-bold text-[#5833c6] hover:brightness-95"
+                >
+                  All packs
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setHideHostOfferBar(true)}
+                  aria-label="Close recharge offers"
+                  className="flex h-6 w-6 items-center justify-center rounded-full bg-[#242035]/10 text-[#242035] transition hover:bg-[#242035]/20"
+                >
+                  <X className="h-3.5 w-3.5" />
+                </button>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-3 gap-2">
+              {packs
+                .filter((p) => p.id !== 'pack-welcome' || walletSummary?.isFirstRechargeAvailable)
+                .slice(0, 3)
+                .map((p, idx) => {
+                  const isWelcome = p.id === 'pack-welcome';
+                  const isPopular = p.id === 'pack-popular' || (!isWelcome && idx === 1);
+                  return (
+                    <button
+                      key={p.id}
+                      type="button"
+                      onClick={() => handleBuyPack(p)}
+                      className={`btn-press flex flex-col items-start rounded-2xl border px-2.5 py-2 text-left transition ${
+                        isWelcome
+                          ? 'border-[#fc6149]/50 bg-white hover:bg-[#fff3ed]'
+                          : isPopular
+                            ? 'border-[#6845d7]/40 bg-[#f6f3ff] hover:bg-[#ede8ff]'
+                            : 'border-[#e7e4ed] bg-white hover:bg-[#fbfaf8]'
+                      }`}
+                    >
+                      <div className="flex w-full items-center justify-between gap-1">
+                        <span className="text-xs font-extrabold text-[#242035] tabular-nums">₹{p.priceInr}</span>
+                        {isWelcome ? (
+                          <span className="rounded-full bg-[#fc6149] px-1.5 py-0.5 text-[9px] font-bold text-white">
+                            2x
+                          </span>
+                        ) : p.bonusCoins > 0 ? (
+                          <span className="rounded-full bg-[#ecf8f1] px-1.5 py-0.5 text-[9px] font-bold text-[#107758]">
+                            +{p.bonusCoins}
+                          </span>
+                        ) : isPopular ? (
+                          <span className="rounded-full bg-[#6845d7] px-1.5 py-0.5 text-[9px] font-bold text-white">
+                            Top
+                          </span>
+                        ) : null}
+                      </div>
+                      <span className="mt-0.5 text-[11px] font-bold text-[#6845d7] tabular-nums">
+                        {p.totalCoins} coins
+                      </span>
+                    </button>
+                  );
+                })}
+            </div>
+          </div>
+        </div>
       )}
 
       {/* Mobile 5-Tab Bottom Navigation */}
