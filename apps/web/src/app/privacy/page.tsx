@@ -9,7 +9,7 @@ const DEFAULT_APP_NAME = process.env.NEXT_PUBLIC_APP_NAME || 'Webtooliner';
 
 export default function PrivacyPolicyPage() {
   return (
-    <main className="mx-auto min-h-screen max-w-2xl px-5 py-10">
+    <main className="animate-page-enter mx-auto min-h-screen max-w-2xl px-5 py-10">
       <header className="mb-6 flex items-center justify-between">
         <Link href="/" className="flex items-center gap-2 text-lg font-bold tracking-tight text-[#242035]">
           <WaveMarkLogo size={32} />
@@ -25,7 +25,7 @@ export default function PrivacyPolicyPage() {
         </div>
       </header>
 
-      <article className="space-y-5 rounded-[25px] border border-[#e7e4ed] bg-white p-7 text-sm leading-relaxed text-[#706b80]">
+      <article className="card-interactive space-y-5 rounded-[25px] border border-[#e7e4ed] bg-white p-7 text-sm leading-relaxed text-[#706b80]">
         <div className="flex items-center gap-2.5 text-[#107758]">
           <Lock className="h-5 w-5" />
           <h1 className="text-2xl font-bold tracking-tight text-[#242035]">Privacy Policy</h1>

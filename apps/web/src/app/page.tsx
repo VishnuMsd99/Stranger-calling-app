@@ -1325,7 +1325,7 @@ export default function HomePage() {
           </nav>
         </header>
 
-        <main className="mx-auto flex max-w-2xl flex-col items-center gap-6 px-4 pb-12 pt-3 sm:px-6 sm:pb-16 sm:pt-6">
+        <main className="animate-page-enter mx-auto flex max-w-2xl flex-col items-center gap-6 px-4 pb-12 pt-3 sm:px-6 sm:pb-16 sm:pt-6">
           {/* 18+ Private Voice & Consent Video Pill */}
           <div className="flex justify-center">
             <span className="inline-flex items-center gap-2 rounded-full bg-[#f0edff] px-4 py-1.5 text-xs font-bold text-[#6845d7]">
@@ -1336,7 +1336,7 @@ export default function HomePage() {
 
           {/* Login / Mobile Number & Quick Login Card ON TOP */}
           <section className="w-full max-w-md">
-            <div className="rounded-[26px] border border-[#e7e4ed] bg-white p-6 shadow-sm sm:p-7">
+            <div className="card-interactive rounded-[26px] border border-[#e7e4ed] bg-white p-6 shadow-sm sm:p-7">
               <div className="flex items-center justify-between gap-2">
                 <h2 className="text-2xl font-bold tracking-tight text-[#242035]">Quick login</h2>
                 <span className="rounded-full bg-[#f0edff] px-2.5 py-1 text-[11px] font-bold text-[#6845d7]">
@@ -1472,13 +1472,13 @@ export default function HomePage() {
                   <button
                     type="submit"
                     disabled={sendingOtp}
-                    className="min-h-[48px] w-full rounded-2xl bg-[#6845d7] py-3 text-sm font-bold text-white transition hover:brightness-95 disabled:opacity-60"
+                    className="btn-press min-h-[48px] w-full rounded-2xl bg-[#6845d7] py-3 text-sm font-bold text-white transition hover:brightness-95 disabled:opacity-60"
                   >
                     {sendingOtp ? 'Sending OTP...' : 'Get OTP'}
                   </button>
                 </form>
               ) : (
-                <form onSubmit={handleVerifyOtp} className="mt-4 space-y-4">
+                <form onSubmit={handleVerifyOtp} className="animate-page-enter mt-4 space-y-4">
                   <div className="flex items-center justify-between gap-2 rounded-2xl bg-[#fbfaf8] px-3.5 py-2.5 ring-1 ring-[#e7e4ed]">
                     <div className="min-w-0">
                       <p className="text-[11px] font-bold uppercase tracking-wider text-[#706b80]">OTP sent to</p>
@@ -1564,7 +1564,7 @@ export default function HomePage() {
                   <button
                     type="submit"
                     disabled={verifyingOtp || otpCode.length < 4}
-                    className="min-h-[48px] w-full rounded-2xl bg-[#6845d7] py-3 text-sm font-bold text-white transition hover:brightness-95 disabled:opacity-50"
+                    className="btn-press min-h-[48px] w-full rounded-2xl bg-[#6845d7] py-3 text-sm font-bold text-white transition hover:brightness-95 disabled:opacity-50"
                   >
                     {verifyingOtp ? 'Verifying...' : 'Verify & Enter'}
                   </button>
@@ -1688,7 +1688,7 @@ export default function HomePage() {
         )}
 
         {toast && (
-          <div className="fixed bottom-6 left-1/2 z-50 -translate-x-1/2 rounded-2xl bg-[#242035] px-4 py-2.5 text-xs font-bold text-white shadow-lg">
+          <div className="animate-modal-pop fixed bottom-6 left-1/2 z-50 -translate-x-1/2 rounded-2xl bg-[#242035] px-4 py-2.5 text-xs font-bold text-white shadow-lg">
             {toast}
           </div>
         )}
@@ -1716,7 +1716,7 @@ export default function HomePage() {
           </span>
         </header>
 
-        <main className="mx-auto max-w-3xl space-y-5 px-4 pt-2 sm:px-6">
+        <main className="animate-page-enter mx-auto max-w-3xl space-y-5 px-4 pt-2 sm:px-6">
           <div className="space-y-1.5">
             <h1 className="text-2xl font-bold tracking-tight text-[#242035] sm:text-3xl">
               Select your conversation language
@@ -1743,7 +1743,7 @@ export default function HomePage() {
                   key={lang.code}
                   type="button"
                   onClick={() => setLangGateSelection(lang.code)}
-                  className={`flex flex-col justify-between rounded-[20px] border p-3.5 text-left transition ${
+                  className={`card-interactive flex flex-col justify-between rounded-[20px] border p-3.5 text-left transition ${
                     selected
                       ? 'border-[#6845d7] bg-[#f0edff] ring-2 ring-[#6845d7]/20'
                       : 'border-[#e7e4ed] bg-white hover:border-[#6845d7]/40'
@@ -1783,7 +1783,7 @@ export default function HomePage() {
               type="button"
               disabled={savingLang}
               onClick={() => applyLanguageChoice(langGateSelection, true)}
-              className="min-h-[48px] flex-1 rounded-2xl bg-[#6845d7] px-6 py-3 text-sm font-bold text-white shadow-sm transition hover:brightness-95 disabled:opacity-60"
+              className="btn-press min-h-[48px] flex-1 rounded-2xl bg-[#6845d7] px-6 py-3 text-sm font-bold text-white shadow-sm transition hover:brightness-95 disabled:opacity-60"
             >
               {savingLang
                 ? 'Applying language...'
@@ -1813,7 +1813,12 @@ export default function HomePage() {
                 socketConnected ? 'bg-[#ecf8f1] text-[#107758]' : 'bg-amber-50 text-amber-800'
               }`}
             >
-              <span className={`h-1.5 w-1.5 rounded-full ${socketConnected ? 'bg-[#25bb88]' : 'bg-amber-500'}`} />
+              <span className="relative flex h-1.5 w-1.5">
+                {socketConnected && (
+                  <span className="animate-online-ring absolute inline-flex h-full w-full rounded-full bg-[#25bb88]" />
+                )}
+                <span className={`relative inline-flex h-1.5 w-1.5 rounded-full ${socketConnected ? 'bg-[#25bb88]' : 'bg-amber-500'}`} />
+              </span>
               {socketConnected ? 'Live' : 'Sync'}
             </span>
           </div>
@@ -1889,7 +1894,7 @@ export default function HomePage() {
 
       {/* Incoming Call Sheet */}
       {incomingCall && (
-        <div className="mx-auto mt-4 max-w-5xl px-4 sm:px-6">
+        <div className="animate-modal-pop mx-auto mt-4 max-w-5xl px-4 sm:px-6">
           <div className="flex flex-wrap items-center justify-between gap-4 rounded-[22px] border border-[#107758]/30 bg-white p-4 shadow-md">
             <div className="flex items-center gap-3">
               <div className="flex h-11 w-11 animate-pulse items-center justify-center rounded-full bg-[#ecf8f1] text-[#107758]">
@@ -1941,11 +1946,11 @@ export default function HomePage() {
 
       {/* TAB 1: HOST LIVE (Compact Sliding Banner + Live Hosts List) */}
       {tab === 'meet' && (
-        <main className="mx-auto max-w-5xl space-y-4 px-3.5 pt-3 sm:space-y-5 sm:px-6 sm:pt-4">
+        <main key="meet" className="animate-page-enter mx-auto max-w-5xl space-y-4 px-3.5 pt-3 sm:space-y-5 sm:px-6 sm:pt-4">
           {/* Compact Top Sliding Banner */}
           <section className="space-y-2">
             {bannerSlide === 0 && (
-              <div className="hero-banner rounded-[20px] p-3.5 text-white sm:rounded-[24px] sm:p-5">
+              <div key="slide-0" className="animate-page-enter hero-banner rounded-[20px] p-3.5 text-white sm:rounded-[24px] sm:p-5">
                 <div className="flex flex-col justify-between gap-2.5 sm:flex-row sm:items-center sm:gap-3">
                   <div className="min-w-0 space-y-1">
                     <div className="flex flex-wrap items-center gap-2">
@@ -2014,7 +2019,7 @@ export default function HomePage() {
             )}
 
             {bannerSlide === 1 && (
-              <div className="rounded-[20px] bg-[#ffe6d7] p-3.5 text-[#4b2331] sm:rounded-[24px] sm:p-5">
+              <div key="slide-1" className="animate-page-enter rounded-[20px] bg-[#ffe6d7] p-3.5 text-[#4b2331] sm:rounded-[24px] sm:p-5">
                 <div className="flex flex-col justify-between gap-2.5 sm:flex-row sm:items-center sm:gap-3">
                   <div className="min-w-0 space-y-1">
                     <div className="flex items-center gap-2">
@@ -2058,7 +2063,7 @@ export default function HomePage() {
             )}
 
             {bannerSlide === 2 && (
-              <div className="rounded-[20px] border border-[#e7e4ed] bg-[#f0edff] p-3.5 text-[#242035] sm:rounded-[24px] sm:p-5">
+              <div key="slide-2" className="animate-page-enter rounded-[20px] border border-[#e7e4ed] bg-[#f0edff] p-3.5 text-[#242035] sm:rounded-[24px] sm:p-5">
                 <div className="flex flex-col justify-between gap-2.5 sm:flex-row sm:items-center sm:gap-3">
                   <div className="space-y-1">
                     <div className="flex items-center gap-2">
@@ -2206,7 +2211,7 @@ export default function HomePage() {
                 return (
                   <div
                     key={host.id}
-                    className={`flex flex-col justify-between gap-3.5 rounded-[20px] border p-3.5 sm:flex-row sm:items-center sm:rounded-[21px] sm:p-4 ${
+                    className={`card-interactive flex flex-col justify-between gap-3.5 rounded-[20px] border p-3.5 sm:flex-row sm:items-center sm:rounded-[21px] sm:p-4 ${
                       host.isOnline && !host.isBusy
                         ? 'border-[#25bb88]/35 bg-[#fcfffd]'
                         : 'border-[#e7e4ed] bg-white'
@@ -2215,6 +2220,9 @@ export default function HomePage() {
                     <div className="flex items-start gap-3">
                       <div className="relative shrink-0">
                         <AvatarArt avatarId={host.avatarId} nickname={host.nickname} size={50} />
+                        {host.isOnline && !host.isBusy && (
+                          <span className="animate-online-ring absolute -bottom-0.5 -right-0.5 h-3.5 w-3.5 rounded-full bg-[#25bb88]" />
+                        )}
                         <span
                           className={`absolute -bottom-0.5 -right-0.5 h-3.5 w-3.5 rounded-full ring-2 ring-white ${
                             host.isBusy ? 'bg-amber-400' : host.isOnline ? 'bg-[#25bb88]' : 'bg-zinc-400'
@@ -2357,7 +2365,7 @@ export default function HomePage() {
 
       {/* TAB 2: AGAIN (RECENT CALL LIST + 24H MUTUAL RECONNECTS) */}
       {tab === 'again' && (
-        <main className="mx-auto max-w-3xl space-y-6 px-4 pt-6 sm:px-6">
+        <main key="again" className="animate-page-enter mx-auto max-w-3xl space-y-6 px-4 pt-6 sm:px-6">
           <div>
             <h1 className="text-2xl font-bold tracking-tight text-[#242035]">Again · Recent Calls</h1>
             <p className="mt-1 text-xs text-[#706b80]">
@@ -2390,7 +2398,7 @@ export default function HomePage() {
                 return (
                   <div
                     key={item.callId}
-                    className="flex flex-col justify-between gap-3 rounded-[21px] border border-[#e7e4ed] bg-white p-4 sm:flex-row sm:items-center"
+                    className="card-interactive flex flex-col justify-between gap-3 rounded-[21px] border border-[#e7e4ed] bg-white p-4 sm:flex-row sm:items-center"
                   >
                     <div className="flex items-center gap-3">
                       <div className="relative">
@@ -2540,7 +2548,7 @@ export default function HomePage() {
 
       {/* TAB 3: PIN (FEMALE) / FAVORITES (MALE) */}
       {tab === 'favorites' && (
-        <main className="mx-auto max-w-3xl space-y-5 px-4 pt-6 sm:px-6">
+        <main key="favorites" className="animate-page-enter mx-auto max-w-3xl space-y-5 px-4 pt-6 sm:px-6">
           <div className="flex flex-wrap items-start justify-between gap-3">
             <div>
               <div className="flex items-center gap-2.5">
@@ -2619,7 +2627,7 @@ export default function HomePage() {
               {sortedFavorites.map((fav) => (
                 <div
                   key={fav.id}
-                  className={`flex flex-col justify-between gap-4 rounded-[21px] border p-4 sm:flex-row sm:items-center ${
+                  className={`card-interactive flex flex-col justify-between gap-4 rounded-[21px] border p-4 sm:flex-row sm:items-center ${
                     fav.isOnline && !fav.isBusy
                       ? 'border-[#25bb88]/40 bg-[#f6fdf9]'
                       : 'border-[#e7e4ed] bg-white'
@@ -2628,6 +2636,9 @@ export default function HomePage() {
                   <div className="flex items-center gap-3.5">
                     <div className="relative">
                       <AvatarArt avatarId={fav.avatarId} nickname={fav.nickname} size={52} />
+                      {fav.isOnline && !fav.isBusy && (
+                        <span className="animate-online-ring absolute -bottom-0.5 -right-0.5 h-3.5 w-3.5 rounded-full bg-[#25bb88]" />
+                      )}
                       <span
                         className={`absolute -bottom-0.5 -right-0.5 h-3.5 w-3.5 rounded-full ring-2 ring-white ${
                           fav.isBusy ? 'bg-amber-400' : fav.isOnline ? 'bg-[#25bb88]' : 'bg-zinc-400'
@@ -2700,7 +2711,7 @@ export default function HomePage() {
 
       {/* TAB 3: COINS (MALE) / HOST STUDIO (FEMALE) */}
       {tab === 'wallet' && (
-        <main className="mx-auto max-w-4xl space-y-6 px-4 pt-6 sm:px-6">
+        <main key="wallet" className="animate-page-enter mx-auto max-w-4xl space-y-6 px-4 pt-6 sm:px-6">
           {me.gender === 'MALE' ? (
             <>
               <section className="hero-banner flex flex-wrap items-center justify-between gap-4 rounded-[26px] p-6 text-white">
@@ -2917,7 +2928,7 @@ export default function HomePage() {
 
       {/* TAB 5: ME & SAFETY CENTRE */}
       {tab === 'me' && (
-        <main className="mx-auto grid max-w-4xl grid-cols-1 gap-6 px-4 pt-6 sm:px-6 md:grid-cols-2">
+        <main key="me" className="animate-page-enter mx-auto grid max-w-4xl grid-cols-1 gap-6 px-4 pt-6 sm:px-6 md:grid-cols-2">
           {/* Edit Alias & Buddy */}
           <form onSubmit={handleSaveProfile} className="space-y-4 rounded-[21px] border border-[#e7e4ed] bg-white p-6">
             <div className="flex items-center justify-between gap-3.5">
@@ -3110,12 +3121,16 @@ export default function HomePage() {
             <button
               key={key}
               onClick={() => setTab(key as TabKey)}
-              className={`relative flex flex-col items-center gap-1 py-1 text-[11px] font-bold ${
+              className={`btn-press relative flex flex-col items-center gap-1 py-1 text-[11px] font-bold transition ${
                 tab === key ? 'text-[#6845d7]' : 'text-[#777183]'
               }`}
             >
               <span className="relative">
-                <Icon className={`h-5 w-5 ${key === 'favorites' && isFemaleUser ? 'rotate-45' : ''}`} />
+                <Icon
+                  className={`h-5 w-5 transition-transform duration-150 ${tab === key ? 'scale-110' : ''} ${
+                    key === 'favorites' && isFemaleUser ? 'rotate-45' : ''
+                  }`}
+                />
                 {key === 'favorites' && onlineFavoritesCount > 0 && (
                   <span className="absolute -right-2 -top-1 flex h-4 min-w-[16px] items-center justify-center rounded-full bg-[#25bb88] px-1 text-[9px] font-bold text-white">
                     {onlineFavoritesCount}
@@ -3131,7 +3146,7 @@ export default function HomePage() {
       {/* Modals: Language Picker, Malayalam Prompt, Two Takes Preview, Payout, Community Rules */}
       {langModalOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#201635]/50 p-4 backdrop-blur-sm">
-          <div className="flex max-h-[82vh] w-full max-w-md flex-col rounded-[25px] bg-[#fbfaf8] p-6 shadow-xl">
+          <div className="animate-modal-pop flex max-h-[82vh] w-full max-w-md flex-col rounded-[25px] bg-[#fbfaf8] p-6 shadow-xl">
             <div className="flex items-center justify-between">
               <h3 className="text-lg font-bold text-[#242035]">All Indian languages & English</h3>
               <button
@@ -3191,7 +3206,7 @@ export default function HomePage() {
 
       {promptModalOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#201635]/50 p-4 backdrop-blur-sm">
-          <div className="w-full max-w-sm space-y-4 rounded-[25px] bg-[#fbfaf8] p-6 shadow-xl">
+          <div className="animate-modal-pop w-full max-w-sm space-y-4 rounded-[25px] bg-[#fbfaf8] p-6 shadow-xl">
             <div className="flex items-center justify-between">
               <h3 className="text-lg font-bold text-[#242035]">Malayalam prompt</h3>
               <button
@@ -3217,7 +3232,7 @@ export default function HomePage() {
 
       {twoTakePreviewOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#201635]/50 p-4 backdrop-blur-sm">
-          <div className="w-full max-w-sm space-y-3 rounded-[25px] bg-[#fbfaf8] p-6 shadow-xl">
+          <div className="animate-modal-pop w-full max-w-sm space-y-3 rounded-[25px] bg-[#fbfaf8] p-6 shadow-xl">
             <div className="flex items-center justify-between">
               <h3 className="text-lg font-bold text-[#242035]">Two takes · {deck.label}</h3>
               <button
@@ -3253,7 +3268,7 @@ export default function HomePage() {
 
       {payoutModalOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#201635]/50 p-4 backdrop-blur-sm">
-          <form onSubmit={handleWithdraw} className="w-full max-w-sm space-y-4 rounded-[25px] bg-[#fbfaf8] p-6 shadow-xl">
+          <form onSubmit={handleWithdraw} className="animate-modal-pop w-full max-w-sm space-y-4 rounded-[25px] bg-[#fbfaf8] p-6 shadow-xl">
             <div className="flex items-center justify-between">
               <h3 className="text-lg font-bold text-[#242035]">Request UPI payout</h3>
               <button
@@ -3293,7 +3308,7 @@ export default function HomePage() {
       )}
 
       {toast && (
-        <div className="fixed bottom-20 left-1/2 z-50 -translate-x-1/2 rounded-2xl bg-[#242035] px-4 py-2.5 text-xs font-bold text-white shadow-lg md:bottom-8">
+        <div className="animate-modal-pop fixed bottom-20 left-1/2 z-50 -translate-x-1/2 rounded-2xl bg-[#242035] px-4 py-2.5 text-xs font-bold text-white shadow-lg md:bottom-8">
           {toast}
         </div>
       )}
@@ -3306,7 +3321,7 @@ function LegalRulesModal({ initialTab, onClose }: { initialTab: 'terms' | 'priva
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#201635]/50 p-4 backdrop-blur-sm">
-      <div className="w-full max-w-md space-y-4 rounded-[25px] bg-[#fbfaf8] p-6 shadow-xl">
+      <div className="animate-modal-pop w-full max-w-md space-y-4 rounded-[25px] bg-[#fbfaf8] p-6 shadow-xl">
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-2 text-lg font-bold text-[#242035]">
             <FileText className="h-5 w-5 text-[#6845d7]" />

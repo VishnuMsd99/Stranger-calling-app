@@ -29,7 +29,7 @@ export default function DeleteAccountPublicPage() {
   }
 
   return (
-    <main className="mx-auto flex min-h-screen max-w-lg flex-col justify-center px-5 py-12">
+    <main className="animate-page-enter mx-auto flex min-h-screen max-w-lg flex-col justify-center px-5 py-12">
       <div className="mb-5 flex items-center justify-between">
         <Link href="/" className="flex items-center gap-2 text-lg font-bold tracking-tight text-[#242035]">
           <WaveMarkLogo size={32} />
@@ -40,7 +40,7 @@ export default function DeleteAccountPublicPage() {
         </Link>
       </div>
 
-      <div className="rounded-[25px] border border-[#e7e4ed] bg-white p-7">
+      <div className="card-interactive rounded-[25px] border border-[#e7e4ed] bg-white p-7">
         <div className="flex items-center gap-2.5 text-[#fc6149]">
           <Trash2 className="h-5 w-5" />
           <h1 className="text-xl font-bold tracking-tight text-[#242035]">Account & Data Deletion</h1>

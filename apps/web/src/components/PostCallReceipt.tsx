@@ -91,17 +91,19 @@ export function PostCallReceipt({
   }
 
   return (
-    <main className="mx-auto max-w-md px-4 py-8">
+    <main className="animate-page-enter mx-auto max-w-md px-4 py-8">
       <div className="space-y-5">
         <div className="flex flex-col items-center text-center">
-          <AvatarArt avatarId={summary.peer.avatarId} nickname={summary.peer.nickname} size={96} />
+          <div className="animate-modal-pop">
+            <AvatarArt avatarId={summary.peer.avatarId} nickname={summary.peer.nickname} size={96} />
+          </div>
           <h1 className="mt-4 text-2xl font-bold tracking-tight text-[#242035]">Session ended</h1>
           <p className="mt-1 text-sm text-[#706b80] tabular-nums">
             {summary.peer.nickname} · {mm}:{ss} total ({paidSeconds}s paid)
           </p>
         </div>
 
-        <div className="space-y-3 rounded-[21px] border border-[#e7e4ed] bg-white p-5">
+        <div className="card-interactive space-y-3 rounded-[21px] border border-[#e7e4ed] bg-white p-5">
           {userGender === 'MALE' ? (
             <div className="flex items-center justify-between">
               <span className="text-sm font-medium text-[#706b80]">Coins charged</span>
@@ -181,7 +183,7 @@ export function PostCallReceipt({
         <button
           type="button"
           onClick={onClose}
-          className="min-h-[48px] w-full rounded-2xl bg-[#242035] py-3 text-sm font-bold text-white"
+          className="btn-press min-h-[48px] w-full rounded-2xl bg-[#242035] py-3 text-sm font-bold text-white"
         >
           Back to Host Live
         </button>

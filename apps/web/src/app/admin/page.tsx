@@ -176,7 +176,7 @@ export default function AdminDashboardPage() {
   if (!adminToken || !data) {
     return (
       <div className="min-h-screen bg-[#0c0e13] text-[#faf8ff]">
-        <main className="mx-auto flex min-h-screen max-w-md flex-col justify-center px-6">
+        <main className="animate-page-enter mx-auto flex min-h-screen max-w-md flex-col justify-center px-6">
         <div className="rounded-3xl border border-white/10 bg-[#13101b] p-8 shadow-2xl">
           <div className="flex items-center gap-2.5 text-[#2ee6b8]">
             <ShieldCheck className="h-5 w-5" />
@@ -230,7 +230,7 @@ export default function AdminDashboardPage() {
 
   return (
     <div className="min-h-screen bg-[#0c0e13] px-4 py-6 text-[#faf8ff] sm:px-8">
-      <div className="mx-auto max-w-6xl space-y-6">
+      <div className="animate-page-enter mx-auto max-w-6xl space-y-6">
         {/* Header */}
         <header className="flex flex-wrap items-center justify-between gap-4 border-b border-white/10 pb-5">
           <div>

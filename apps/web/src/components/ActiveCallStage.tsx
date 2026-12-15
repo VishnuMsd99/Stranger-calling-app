@@ -1072,7 +1072,7 @@ export default function ActiveCallStage({
   const ratePerMin = session.ratePerMin ?? 120;
 
   return (
-    <div className="fixed inset-0 z-50 flex flex-col bg-[#fbfaf8] text-[#242035]">
+    <div className="animate-page-enter fixed inset-0 z-50 flex flex-col bg-[#fbfaf8] text-[#242035]">
       <audio ref={remoteAudioRef} autoPlay />
 
       {/* Top Booth Bar */}
@@ -1236,10 +1236,15 @@ export default function ActiveCallStage({
             ) : (
               <div className="flex flex-col items-center py-4">
                 <span className="mb-4 inline-flex items-center gap-2 rounded-full bg-white/15 px-3 py-1 text-xs font-bold">
-                  <span className="h-2 w-2 rounded-full bg-[#25bb88]" />
+                  <span className="relative flex h-2 w-2">
+                    <span className="animate-online-ring absolute inline-flex h-full w-full rounded-full bg-[#25bb88]" />
+                    <span className="relative inline-flex h-2 w-2 rounded-full bg-[#25bb88]" />
+                  </span>
                   {callAccepted ? (inFreeVibeCheck ? 'Free intro active' : 'Paid voice booth') : 'Ringing...'}
                 </span>
-                <AvatarArt avatarId={session.peer.avatarId} nickname={session.peer.nickname} size={116} />
+                <div className={!callAccepted ? 'animate-float-gentle' : ''}>
+                  <AvatarArt avatarId={session.peer.avatarId} nickname={session.peer.nickname} size={116} />
+                </div>
                 <h2 className="mt-4 text-2xl font-bold tracking-tight text-white">{session.peer.nickname}</h2>
 
                 {/* Soundwave Equalizer Bars */}

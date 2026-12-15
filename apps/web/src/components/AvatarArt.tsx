@@ -126,7 +126,7 @@ export function WaveMarkLogo({ size = 34 }: { size?: number }) {
   return (
     <span
       style={{ width: size, height: size }}
-      className="inline-flex shrink-0 items-center justify-center rounded-xl bg-[#fc6149] text-white"
+      className="inline-flex shrink-0 items-center justify-center rounded-xl bg-[#fc6149] text-white shadow-sm shadow-[#fc6149]/30 transition-transform duration-200 hover:scale-105"
       aria-hidden="true"
     >
       <svg width={Math.round(size * 0.68)} height={Math.round(size * 0.68)} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round">
@@ -138,7 +138,7 @@ export function WaveMarkLogo({ size = 34 }: { size?: number }) {
 
 export function BuddyPairIllustration({ className = '' }: { className?: string }) {
   return (
-    <svg viewBox="0 0 316 145" className={className} aria-label="Two smiling headphone buddies">
+    <svg viewBox="0 0 316 145" className={`animate-float-gentle ${className}`} aria-label="Two smiling headphone buddies">
       <g fill="none" stroke="#d3c7ff" opacity=".35">
         <ellipse cx="158" cy="80" rx="165" ry="48" transform="rotate(-9 158 80)" />
         <ellipse cx="158" cy="80" rx="165" ry="48" transform="rotate(9 158 80)" />
