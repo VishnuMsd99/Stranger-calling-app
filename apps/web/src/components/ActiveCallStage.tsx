@@ -772,8 +772,9 @@ export default function ActiveCallStage({
 
   // Soft 60-second low-balance warning chime for paid callers
   useEffect(() => {
+    const minRate = session.ratePerMin ?? 120;
     if (me.gender !== 'MALE' || !callAccepted || inFreeVibeCheck) return;
-    if (remainingCoins > ratePerMin) {
+    if (remainingCoins > minRate) {
       lowBalanceWarnedRef.current = false;
       return;
     }
@@ -802,7 +803,7 @@ export default function ActiveCallStage({
     } catch {
       // Ignore blocked audio context
     }
-  }, [me.gender, callAccepted, inFreeVibeCheck, remainingCoins, ratePerMin]);
+  }, [me.gender, callAccepted, inFreeVibeCheck, remainingCoins, session.ratePerMin]);
 
   useEffect(() => {
     if (me.gender !== 'MALE') return;
