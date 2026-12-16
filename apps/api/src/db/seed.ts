@@ -11,6 +11,8 @@ export const DEFAULT_SETTINGS: Record<string, string> = {
   coin_to_paise_rate: '11', // ₹98 / 900 coins ≈ ₹0.11 per coin
   min_payout_paise: '50000', // ₹500
   gst_percent: '18',
+  announcement_text: '',
+  announcement_active: '0',
 };
 
 export async function seedDatabase(database: AppDatabase): Promise<void> {
@@ -60,6 +62,13 @@ export async function seedDatabase(database: AppDatabase): Promise<void> {
       [pack.id, pack.title, pack.coins, pack.bonus_coins, pack.price_inr_paise, pack.play_sku]
     );
   }
+
+  await database.execute(
+    `INSERT INTO promo_codes (id, code, bonus_coins, max_uses, used_count, is_active, created_at)
+     VALUES ($1, $2, $3, $4, 0, 1, $5)
+     ON CONFLICT (code) DO NOTHING`,
+    ['promo-welcome50', 'WEBTOOLINER50', 50, 500, now]
+  );
 
   const existingUsers = await database.queryOne<{ count: number | string }>('SELECT COUNT(*) as count FROM users');
   if (Number(existingUsers?.count ?? 0) > 0) {

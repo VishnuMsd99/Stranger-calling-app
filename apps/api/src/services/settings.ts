@@ -11,6 +11,8 @@ export interface PlatformSettings {
   coinToPaiseRate: number;
   minPayoutPaise: number;
   gstPercent: number;
+  announcementText: string;
+  announcementActive: boolean;
 }
 
 export async function getPlatformSettings(database: AppDatabase = db): Promise<PlatformSettings> {
@@ -30,6 +32,8 @@ export async function getPlatformSettings(database: AppDatabase = db): Promise<P
     coinToPaiseRate: Number(map.coin_to_paise_rate),
     minPayoutPaise: Number(map.min_payout_paise),
     gstPercent: Number(map.gst_percent),
+    announcementText: map.announcement_text || '',
+    announcementActive: map.announcement_active === '1' || map.announcement_active === 'true',
   };
 }
 

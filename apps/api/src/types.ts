@@ -15,6 +15,7 @@ export interface UserRow {
   moods: string;
   avatar_id: string;
   bio: string;
+  availability_hours?: string;
   voice_intro_url: string | null;
   is_verified_host: number;
   kyc_status: KycStatus;
@@ -44,6 +45,7 @@ export interface PublicProfile {
   moods: string[];
   avatarId: string;
   bio: string;
+  availabilityHours?: string;
   voiceIntroUrl: string | null;
   isVerifiedHost: boolean;
   trustScore: number;
@@ -85,6 +87,7 @@ export function toPublicProfile(row: UserRow): PublicProfile {
     moods: safeJsonParseArray(row.moods, ['Chill Talk']),
     avatarId: row.avatar_id,
     bio: row.bio,
+    availabilityHours: row.availability_hours || '',
     voiceIntroUrl: row.voice_intro_url,
     isVerifiedHost: Boolean(row.is_verified_host),
     trustScore: Number(row.trust_score),

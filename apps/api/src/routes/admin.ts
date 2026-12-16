@@ -5,13 +5,16 @@ import { config } from '../config';
 import { db } from '../db/adapter';
 import { requireAdmin, signAdminToken } from '../middleware/auth';
 import { getPlatformSettings, updatePlatformSettings } from '../services/settings';
-import { broadcastHostsChanged, emitToUser } from '../socket';
+import { broadcastAnnouncement, broadcastHostsChanged, emitToUser } from '../socket';
 
 export const adminRouter = Router();
 
-function getIstDayStartIso(): string {
-  const istMs = Date.now() + 330 * 60_000;
-  const istDate = new Date(istMs).toISOString().slice(0, 10);
+function getIstDateKeyFromMs(ms = Date.now()): string {
+  return new Date(ms + 330 * 60_000).toISOString().slice(0, 10);
+}
+
+function getIstDayStartIso(offsetDays = 0): string {
+  const istDate = getIstDateKeyFromMs(Date.now() + offsetDays * 86_400_000);
   return new Date(`${istDate}T00:00:00.000+05:30`).toISOString();
 }
 
@@ -30,7 +33,8 @@ adminRouter.post('/login', async (req, res) => {
 });
 
 adminRouter.get('/overview', requireAdmin, async (_req, res) => {
-  const todayStartIso = getIstDayStartIso();
+  const todayStartIso = getIstDayStartIso(0);
+  const weekStartIso = getIstDayStartIso(-6);
 
   const [
     usersStats,
@@ -46,8 +50,12 @@ adminRouter.get('/overview', requireAdmin, async (_req, res) => {
     pendingPayouts,
     recentOrders,
     coinPacks,
+    promoCodes,
+    supportTickets,
     deletionRequests,
     usersList,
+    weeklyOrders,
+    weeklyCalls,
     settings,
   ] = await Promise.all([
     db.queryOne<{
@@ -144,6 +152,14 @@ adminRouter.get('/overview', requireAdmin, async (_req, res) => {
        LIMIT 40`
     ),
     db.query('SELECT * FROM coin_packs ORDER BY price_inr_paise ASC'),
+    db.query('SELECT * FROM promo_codes ORDER BY created_at DESC LIMIT 50'),
+    db.query(
+      `SELECT st.*, u.nickname, u.public_handle, u.phone
+       FROM support_tickets st
+       JOIN users u ON u.id = st.user_id
+       ORDER BY CASE WHEN st.status = 'OPEN' THEN 0 ELSE 1 END, st.created_at DESC
+       LIMIT 50`
+    ),
     db.query('SELECT * FROM deletion_requests ORDER BY created_at DESC LIMIT 30'),
     db.query(
       `SELECT id, phone, public_handle, nickname, gender, role, languages, is_verified_host,
@@ -153,8 +169,47 @@ adminRouter.get('/overview', requireAdmin, async (_req, res) => {
        ORDER BY is_online DESC, created_at DESC
        LIMIT 100`
     ),
+    db.query<{ amount_inr_paise: number; created_at: string }>(
+      "SELECT amount_inr_paise, created_at FROM payment_orders WHERE status = 'PAID' AND created_at >= $1",
+      [weekStartIso]
+    ),
+    db.query<{ billable_seconds: number; started_at: string }>(
+      'SELECT billable_seconds, started_at FROM calls WHERE started_at >= $1',
+      [weekStartIso]
+    ),
     getPlatformSettings(),
   ]);
+
+  const dailyMap = new Map<string, { revenuePaise: number; callSeconds: number; callsCount: number }>();
+  const orderedDays: Array<{ date: string; label: string }> = [];
+  for (let offset = -6; offset <= 0; offset += 1) {
+    const key = getIstDateKeyFromMs(Date.now() + offset * 86_400_000);
+    dailyMap.set(key, { revenuePaise: 0, callSeconds: 0, callsCount: 0 });
+    orderedDays.push({ date: key, label: key.slice(5) });
+  }
+  for (const ord of weeklyOrders) {
+    const key = getIstDateKeyFromMs(new Date(ord.created_at).getTime());
+    const bucket = dailyMap.get(key);
+    if (bucket) bucket.revenuePaise += Number(ord.amount_inr_paise || 0);
+  }
+  for (const call of weeklyCalls) {
+    const key = getIstDateKeyFromMs(new Date(call.started_at).getTime());
+    const bucket = dailyMap.get(key);
+    if (bucket) {
+      bucket.callSeconds += Number(call.billable_seconds || 0);
+      bucket.callsCount += 1;
+    }
+  }
+  const dailyMetrics = orderedDays.map((d) => {
+    const bucket = dailyMap.get(d.date)!;
+    return {
+      date: d.date,
+      label: d.label,
+      revenuePaise: bucket.revenuePaise,
+      callMinutes: Math.round(bucket.callSeconds / 60),
+      callsCount: bucket.callsCount,
+    };
+  });
 
   res.json({
     kpis: {
@@ -180,9 +235,70 @@ adminRouter.get('/overview', requireAdmin, async (_req, res) => {
     payouts: pendingPayouts,
     recentOrders,
     coinPacks,
+    promoCodes,
+    supportTickets,
     deletionRequests,
     users: usersList,
+    dailyMetrics,
     settings,
+  });
+});
+
+// User Call & Ledger Detail Drawer
+adminRouter.get('/users/:userId/details', requireAdmin, async (req, res) => {
+  const userId = String(req.params.userId);
+  const user = await db.queryOne(
+    `SELECT id, phone, public_handle, nickname, gender, role, languages, availability_hours,
+            is_verified_host, kyc_status, coin_balance, host_earnings_paise, trust_score,
+            is_online, is_busy, is_banned, created_at
+     FROM users
+     WHERE id = $1 AND deleted_at IS NULL`,
+    [userId]
+  );
+  if (!user) {
+    res.status(404).json({ error: 'User not found' });
+    return;
+  }
+
+  const [recentCalls, orders, transactions, referralRow] = await Promise.all([
+    db.query(
+      `SELECT c.id, c.call_type, c.duration_seconds, c.billable_seconds, c.coins_charged,
+              c.host_earned_paise, c.status, c.end_reason, c.started_at,
+              u1.nickname as caller_nickname, u2.nickname as callee_nickname
+       FROM calls c
+       JOIN users u1 ON u1.id = c.caller_id
+       JOIN users u2 ON u2.id = c.callee_id
+       WHERE c.caller_id = $1 OR c.callee_id = $1
+       ORDER BY c.started_at DESC
+       LIMIT 20`,
+      [userId]
+    ),
+    db.query(
+      `SELECT po.id, po.provider, po.amount_inr_paise, po.coins_credited, po.status, po.created_at,
+              cp.title as pack_title
+       FROM payment_orders po
+       LEFT JOIN coin_packs cp ON cp.id = po.pack_id
+       WHERE po.user_id = $1
+       ORDER BY po.created_at DESC
+       LIMIT 15`,
+      [userId]
+    ),
+    db.query(
+      'SELECT id, ledger_type, tx_type, amount, description, created_at FROM wallet_transactions WHERE user_id = $1 ORDER BY created_at DESC LIMIT 20',
+      [userId]
+    ),
+    db.queryOne<{ cnt: number | string }>(
+      'SELECT COUNT(*) AS cnt FROM referral_redemptions WHERE inviter_id = $1',
+      [userId]
+    ),
+  ]);
+
+  res.json({
+    user,
+    recentCalls,
+    orders,
+    transactions,
+    invitedCount: Number(referralRow?.cnt ?? 0),
   });
 });
 
@@ -591,6 +707,61 @@ adminRouter.put('/packs/:packId', requireAdmin, async (req, res) => {
   }
 });
 
+// Create & Toggle Promo Codes
+adminRouter.post('/promos', requireAdmin, async (req, res) => {
+  try {
+    const body = z
+      .object({
+        code: z.string().min(3).max(24),
+        bonusCoins: z.number().int().min(5).max(50000),
+        maxUses: z.number().int().min(1).max(100000),
+      })
+      .parse(req.body);
+
+    const cleanCode = body.code.replace(/[^A-Z0-9_-]/gi, '').toUpperCase();
+    if (cleanCode.length < 3) {
+      res.status(400).json({ error: 'Promo code must be at least 3 alphanumeric characters' });
+      return;
+    }
+
+    const id = `promo-${crypto.randomBytes(4).toString('hex')}`;
+    await db.execute(
+      `INSERT INTO promo_codes (id, code, bonus_coins, max_uses, used_count, is_active, created_at)
+       VALUES ($1, $2, $3, $4, 0, 1, $5)`,
+      [id, cleanCode, body.bonusCoins, body.maxUses, new Date().toISOString()]
+    );
+    res.json({ created: true, id, code: cleanCode });
+  } catch (err) {
+    res.status(400).json({ error: err instanceof Error ? err.message : 'Failed to create promo code' });
+  }
+});
+
+adminRouter.post('/promos/:promoId/toggle', requireAdmin, async (req, res) => {
+  const promoId = String(req.params.promoId);
+  const row = await db.queryOne<{ is_active: number }>('SELECT is_active FROM promo_codes WHERE id = $1', [promoId]);
+  if (!row) {
+    res.status(404).json({ error: 'Promo code not found' });
+    return;
+  }
+  const nextActive = row.is_active ? 0 : 1;
+  await db.execute('UPDATE promo_codes SET is_active = $1 WHERE id = $2', [nextActive, promoId]);
+  res.json({ updated: true, isActive: Boolean(nextActive) });
+});
+
+// Reply & Resolve Support Ticket
+adminRouter.post('/support/:ticketId/reply', requireAdmin, async (req, res) => {
+  try {
+    const body = z.object({ reply: z.string().min(2).max(500) }).parse(req.body);
+    await db.execute(
+      "UPDATE support_tickets SET admin_reply = $1, status = 'RESOLVED', resolved_at = $2 WHERE id = $3",
+      [body.reply.trim(), new Date().toISOString(), String(req.params.ticketId)]
+    );
+    res.json({ resolved: true });
+  } catch (err) {
+    res.status(400).json({ error: err instanceof Error ? err.message : 'Failed to reply to ticket' });
+  }
+});
+
 // Dynamic Pricing & Commission Settings
 adminRouter.put('/settings', requireAdmin, async (req, res) => {
   try {
@@ -600,6 +771,7 @@ adminRouter.put('/settings', requireAdmin, async (req, res) => {
       strUpdates[k] = String(v);
     }
     const updated = await updatePlatformSettings(strUpdates);
+    broadcastAnnouncement({ text: updated.announcementText, active: updated.announcementActive });
     res.json({ settings: updated });
   } catch (err) {
     res.status(400).json({ error: err instanceof Error ? err.message : 'Settings update failed' });

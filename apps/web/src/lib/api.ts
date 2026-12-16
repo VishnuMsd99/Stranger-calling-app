@@ -25,6 +25,7 @@ export interface SelfProfile {
   moods: string[];
   avatarId: string;
   bio: string;
+  availabilityHours?: string;
   voiceIntroUrl: string | null;
   isVerifiedHost: boolean;
   trustScore: number;
@@ -47,6 +48,7 @@ export interface PublicProfile {
   moods: string[];
   avatarId: string;
   bio: string;
+  availabilityHours?: string;
   voiceIntroUrl: string | null;
   isVerifiedHost: boolean;
   trustScore: number;

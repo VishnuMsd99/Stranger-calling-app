@@ -160,6 +160,7 @@ export default function ActiveCallStage({
   const wakeLockRef = useRef<{ release: () => Promise<void> } | null>(null);
 
   const endedRef = useRef(false);
+  const lowBalanceWarnedRef = useRef(false);
   const elapsedRef = useRef(session.durationSeconds ?? 0);
   const coinsSpentRef = useRef(0);
   const hostEarnedRef = useRef(0);
@@ -769,6 +770,40 @@ export default function ActiveCallStage({
     };
   }, [socket, session.callId, session.peer.id, session.isInitiator, me.gender, finishCall, triggerGiftBurst]);
 
+  // Soft 60-second low-balance warning chime for paid callers
+  useEffect(() => {
+    if (me.gender !== 'MALE' || !callAccepted || inFreeVibeCheck) return;
+    if (remainingCoins > ratePerMin) {
+      lowBalanceWarnedRef.current = false;
+      return;
+    }
+    if (remainingCoins <= 0 || lowBalanceWarnedRef.current || typeof window === 'undefined') return;
+    lowBalanceWarnedRef.current = true;
+    try {
+      const AudioCtx =
+        window.AudioContext || (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+      if (!AudioCtx) return;
+      const ctx = new AudioCtx();
+      const now = ctx.currentTime;
+      [0, 0.22].forEach((offset, idx) => {
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(idx === 0 ? 587.33 : 440, now + offset);
+        gain.gain.setValueAtTime(0.001, now + offset);
+        gain.gain.exponentialRampToValueAtTime(0.18, now + offset + 0.02);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + offset + 0.18);
+        osc.connect(gain);
+        gain.connect(ctx.destination);
+        osc.start(now + offset);
+        osc.stop(now + offset + 0.2);
+      });
+      setTimeout(() => ctx.close().catch(() => undefined), 700);
+    } catch {
+      // Ignore blocked audio context
+    }
+  }, [me.gender, callAccepted, inFreeVibeCheck, remainingCoins, ratePerMin]);
+
   useEffect(() => {
     if (me.gender !== 'MALE') return;
     apiFetch<{ packs: QuickPack[] }>('/api/wallet/packs')
@@ -1285,11 +1320,11 @@ export default function ActiveCallStage({
             </button>
           )}
 
-          {/* Low-Balance Alert Banner (Male Caller with < 30s coins left) */}
-          {me.gender === 'MALE' && callAccepted && remainingCoins <= Math.ceil(ratePerMin / 2) && (
-            <div className="animate-modal-pop flex items-center justify-between gap-3 rounded-2xl border border-amber-300 bg-amber-50 px-3.5 py-2.5 text-xs">
+          {/* Low-Balance Alert Banner (Male Caller with < 60s coins left) */}
+          {me.gender === 'MALE' && callAccepted && remainingCoins <= ratePerMin && (
+            <div role="status" aria-live="polite" className="animate-modal-pop flex items-center justify-between gap-3 rounded-2xl border border-amber-300 bg-amber-50 px-3.5 py-2.5 text-xs">
               <span className="font-bold text-amber-900">
-                Low balance ({remainingCoins}c left) — top up to keep talking
+                Low balance ({remainingCoins}c left, &lt;1 min) — top up to keep talking
               </span>
               <button
                 type="button"

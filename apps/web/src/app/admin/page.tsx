@@ -8,6 +8,7 @@ import {
   BadgeCheck,
   Coins,
   Download,
+  Languages,
   LogOut,
   Package,
   RefreshCw,
@@ -18,6 +19,7 @@ import {
   Users,
   Wallet,
 } from 'lucide-react';
+import { ADMIN_COPY, AdminLang } from '@/lib/adminCopy';
 import { apiFetch, getApiUrl } from '@/lib/api';
 
 interface AdminUserRow {
@@ -157,6 +159,27 @@ interface AdminOverview {
     created_at: string;
   }>;
   coinPacks: CoinPackAdminRow[];
+  promoCodes: Array<{
+    id: string;
+    code: string;
+    bonus_coins: number;
+    max_uses: number;
+    used_count: number;
+    is_active: number;
+    created_at: string;
+  }>;
+  supportTickets: Array<{
+    id: string;
+    nickname: string;
+    public_handle: string;
+    phone?: string;
+    category: string;
+    subject: string;
+    message: string;
+    status: string;
+    admin_reply?: string | null;
+    created_at: string;
+  }>;
   deletionRequests: Array<{
     id: string;
     phone_or_handle: string;
@@ -165,6 +188,13 @@ interface AdminOverview {
     created_at: string;
   }>;
   users: AdminUserRow[];
+  dailyMetrics: Array<{
+    date: string;
+    label: string;
+    revenuePaise: number;
+    callMinutes: number;
+    callsCount: number;
+  }>;
   settings: {
     audioCoinsPerMin: number;
     videoCoinsPerMin: number;
@@ -175,6 +205,8 @@ interface AdminOverview {
     coinToPaiseRate: number;
     minPayoutPaise: number;
     gstPercent: number;
+    announcementText: string;
+    announcementActive: boolean;
   };
 }
 
@@ -202,6 +234,7 @@ export default function AdminDashboardPage() {
   const [data, setData] = useState<AdminOverview | null>(null);
   const [tab, setTab] = useState<AdminTab>('live');
   const [statusMsg, setStatusMsg] = useState<{ text: string; tone: 'ok' | 'err' } | null>(null);
+  const [adminLang, setAdminLang] = useState<AdminLang>('en');
   const [autoRefresh, setAutoRefresh] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
 
@@ -236,6 +269,47 @@ export default function AdminDashboardPage() {
   const [coinToPaiseRate, setCoinToPaiseRate] = useState('10');
   const [minPayoutInr, setMinPayoutInr] = useState('500');
   const [gstPercent, setGstPercent] = useState('18');
+  const [announcementText, setAnnouncementText] = useState('');
+  const [announcementActive, setAnnouncementActive] = useState(false);
+
+  // Promo & Support state
+  const [newPromoCode, setNewPromoCode] = useState('');
+  const [newPromoCoins, setNewPromoCoins] = useState('50');
+  const [newPromoMaxUses, setNewPromoMaxUses] = useState('200');
+  const [supportReplies, setSupportReplies] = useState<Record<string, string>>({});
+  const [userDetail, setUserDetail] = useState<{
+    user: AdminUserRow & { availability_hours?: string };
+    recentCalls: Array<{
+      id: string;
+      call_type: string;
+      duration_seconds: number;
+      coins_charged: number;
+      host_earned_paise: number;
+      status: string;
+      caller_nickname: string;
+      callee_nickname: string;
+      started_at: string;
+    }>;
+    orders: Array<{
+      id: string;
+      pack_title: string | null;
+      provider: string;
+      amount_inr_paise: number;
+      coins_credited: number;
+      status: string;
+      created_at: string;
+    }>;
+    transactions: Array<{
+      id: string;
+      ledger_type: string;
+      tx_type: string;
+      amount: number;
+      description: string;
+      created_at: string;
+    }>;
+    invitedCount: number;
+  } | null>(null);
+  const [loadingUserDetail, setLoadingUserDetail] = useState(false);
 
   const syncFormState = useCallback((res: AdminOverview) => {
     setAudioRate(String(res.settings.audioCoinsPerMin));
@@ -247,6 +321,8 @@ export default function AdminDashboardPage() {
     setCoinToPaiseRate(String(res.settings.coinToPaiseRate));
     setMinPayoutInr(String(Math.round(res.settings.minPayoutPaise / 100)));
     setGstPercent(String(res.settings.gstPercent));
+    setAnnouncementText(res.settings.announcementText || '');
+    setAnnouncementActive(Boolean(res.settings.announcementActive));
 
     const nextPacks: Record<
       string,
@@ -301,6 +377,10 @@ export default function AdminDashboardPage() {
   );
 
   useEffect(() => {
+    const savedLang = localStorage.getItem('app_admin_lang');
+    if (savedLang === 'ml' || savedLang === 'en') {
+      setAdminLang(savedLang);
+    }
     const saved = localStorage.getItem('app_admin_token');
     if (saved) {
       setAdminToken(saved);
@@ -346,6 +426,30 @@ export default function AdminDashboardPage() {
     setData(null);
   }
 
+  function changeAdminLang(nextLang: AdminLang) {
+    setAdminLang(nextLang);
+    try {
+      localStorage.setItem('app_admin_lang', nextLang);
+    } catch {
+      // Ignore storage error
+    }
+  }
+
+  async function openUserDetails(userId: string) {
+    if (!adminToken) return;
+    setLoadingUserDetail(true);
+    try {
+      const res = await apiFetch<NonNullable<typeof userDetail>>(`/api/admin/users/${userId}/details`, {}, adminToken);
+      setUserDetail(res);
+    } catch (err) {
+      setStatusMsg({ text: err instanceof Error ? err.message : 'Failed to load user details', tone: 'err' });
+    } finally {
+      setLoadingUserDetail(false);
+    }
+  }
+
+  const t = ADMIN_COPY[adminLang];
+
   async function runAction(fn: () => Promise<unknown>, okMsg: string, syncInputs = false) {
     if (!adminToken) return;
     try {
@@ -380,16 +484,38 @@ export default function AdminDashboardPage() {
       <div className="min-h-screen bg-[#090b10] text-[#f5f7fb]">
         <main className="mx-auto flex min-h-screen max-w-md flex-col justify-center px-6">
           <div className="rounded-3xl border border-white/10 bg-[#11141d] p-8 shadow-2xl">
-            <div className="flex items-center gap-2.5 text-[#2ee6b8]">
-              <ShieldCheck className="h-5 w-5" />
-              <h1 className="text-xl font-bold text-white">{appName} Control Desk</h1>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2.5 text-[#2ee6b8]">
+                <ShieldCheck className="h-5 w-5" />
+                <h1 className="text-xl font-bold text-white">
+                  {appName} {t.controlDesk}
+                </h1>
+              </div>
+              <div className="inline-flex rounded-xl bg-[#090b10] p-1 text-[11px] font-semibold ring-1 ring-white/10">
+                <button
+                  type="button"
+                  onClick={() => changeAdminLang('en')}
+                  className={`rounded-lg px-2.5 py-1 transition ${
+                    adminLang === 'en' ? 'bg-[#6845d7] text-white' : 'text-[#969eb5] hover:text-white'
+                  }`}
+                >
+                  EN
+                </button>
+                <button
+                  type="button"
+                  onClick={() => changeAdminLang('ml')}
+                  className={`rounded-lg px-2.5 py-1 transition ${
+                    adminLang === 'ml' ? 'bg-[#6845d7] text-white' : 'text-[#969eb5] hover:text-white'
+                  }`}
+                >
+                  മലയാളം
+                </button>
+              </div>
             </div>
-            <p className="mt-2 text-xs leading-relaxed text-[#969eb5]">
-              Manage live calls, host verification, safety appeals, users, coin packs, and UPI payouts.
-            </p>
+            <p className="mt-2 text-xs leading-relaxed text-[#969eb5]">{t.loginSub}</p>
             <form onSubmit={handleLogin} className="mt-6 space-y-4">
               <div>
-                <label className="block text-xs font-medium text-[#969eb5]">Admin email</label>
+                <label className="block text-xs font-medium text-[#969eb5]">{t.adminEmail}</label>
                 <input
                   type="email"
                   required
@@ -399,11 +525,11 @@ export default function AdminDashboardPage() {
                 />
               </div>
               <div>
-                <label className="block text-xs font-medium text-[#969eb5]">Password</label>
+                <label className="block text-xs font-medium text-[#969eb5]">{t.password}</label>
                 <input
                   type="password"
                   required
-                  placeholder="Enter admin password"
+                  placeholder={t.passwordPlaceholder}
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
                   className="mt-1.5 w-full rounded-xl bg-[#090b10] px-4 py-2.5 text-sm text-white ring-1 ring-white/15 outline-none focus:ring-[#6845d7]"
@@ -418,11 +544,11 @@ export default function AdminDashboardPage() {
                 type="submit"
                 className="w-full rounded-xl bg-[#6845d7] py-2.5 text-sm font-semibold text-white transition hover:brightness-110"
               >
-                Sign in to desk
+                {t.signIn}
               </button>
             </form>
             <Link href="/" className="mt-5 inline-block text-xs text-[#969eb5] hover:text-white">
-              Return to {appName}
+              {t.returnTo} {appName}
             </Link>
           </div>
         </main>
@@ -435,20 +561,21 @@ export default function AdminDashboardPage() {
   const openAppealsCount = data.appeals.filter((a) => a.status === 'OPEN').length;
   const pendingPayoutsCount = data.payouts.filter((p) => p.status === 'PENDING').length;
   const openDeletionCount = data.deletionRequests.filter((d) => d.status === 'RECEIVED').length;
+  const openSupportCount = (data.supportTickets || []).filter((s) => s.status === 'OPEN').length;
 
   const navItems: Array<{ key: AdminTab; label: string; icon: React.ReactNode; badge?: number }> = [
-    { key: 'live', label: 'Calls & Logs', icon: <Activity className="h-4 w-4" />, badge: data.activeCalls.length },
-    { key: 'users', label: 'Users Directory', icon: <Users className="h-4 w-4" />, badge: data.kpis.totalUsers },
-    { key: 'kyc', label: 'Host KYC', icon: <BadgeCheck className="h-4 w-4" />, badge: pendingKycCount },
+    { key: 'live', label: t.navLive, icon: <Activity className="h-4 w-4" />, badge: data.activeCalls.length },
+    { key: 'users', label: t.navUsers, icon: <Users className="h-4 w-4" />, badge: data.kpis.totalUsers },
+    { key: 'kyc', label: t.navKyc, icon: <BadgeCheck className="h-4 w-4" />, badge: pendingKycCount },
     {
       key: 'safety',
-      label: 'Safety & Appeals',
+      label: t.navSafety,
       icon: <ShieldAlert className="h-4 w-4" />,
-      badge: openReportsCount + openAppealsCount + openDeletionCount,
+      badge: openReportsCount + openAppealsCount + openDeletionCount + openSupportCount,
     },
-    { key: 'payouts', label: 'Orders & Payouts', icon: <Wallet className="h-4 w-4" />, badge: pendingPayoutsCount },
-    { key: 'packs', label: 'Coin Packs', icon: <Package className="h-4 w-4" />, badge: data.coinPacks.length },
-    { key: 'settings', label: 'Rates & Rules', icon: <Settings className="h-4 w-4" /> },
+    { key: 'payouts', label: t.navPayouts, icon: <Wallet className="h-4 w-4" />, badge: pendingPayoutsCount },
+    { key: 'packs', label: t.navPacks, icon: <Package className="h-4 w-4" />, badge: data.coinPacks.length },
+    { key: 'settings', label: t.navSettings, icon: <Settings className="h-4 w-4" /> },
   ];
 
   return (
@@ -457,10 +584,33 @@ export default function AdminDashboardPage() {
         {/* Top Bar */}
         <header className="flex flex-wrap items-center justify-between gap-4 border-b border-white/[0.08] pb-4">
           <div>
-            <h1 className="text-xl font-bold tracking-tight text-white">{appName} Control Desk</h1>
-            <p className="text-xs text-[#969eb5]">Live safety desk, user accounts, coin store, and finance ledger</p>
+            <h1 className="text-xl font-bold tracking-tight text-white">
+              {appName} {t.controlDesk}
+            </h1>
+            <p className="text-xs text-[#969eb5]">{t.headerSub}</p>
           </div>
           <div className="flex flex-wrap items-center gap-2">
+            <div className="inline-flex items-center gap-1 rounded-xl bg-[#11141d] p-1 text-xs font-semibold ring-1 ring-white/10">
+              <Languages className="ml-1.5 h-3.5 w-3.5 text-[#969eb5]" />
+              <button
+                type="button"
+                onClick={() => changeAdminLang('en')}
+                className={`rounded-lg px-2.5 py-1 transition ${
+                  adminLang === 'en' ? 'bg-[#6845d7] text-white' : 'text-[#969eb5] hover:text-white'
+                }`}
+              >
+                English
+              </button>
+              <button
+                type="button"
+                onClick={() => changeAdminLang('ml')}
+                className={`rounded-lg px-2.5 py-1 transition ${
+                  adminLang === 'ml' ? 'bg-[#6845d7] text-white' : 'text-[#969eb5] hover:text-white'
+                }`}
+              >
+                മലയാളം
+              </button>
+            </div>
             <button
               type="button"
               onClick={() => setAutoRefresh((v) => !v)}
@@ -470,7 +620,7 @@ export default function AdminDashboardPage() {
                   : 'bg-[#11141d] text-[#969eb5] ring-white/10'
               }`}
             >
-              {autoRefresh ? 'Live poll: On' : 'Live poll: Paused'}
+              {autoRefresh ? t.livePollOn : t.livePollOff}
             </button>
             <button
               type="button"
@@ -478,7 +628,7 @@ export default function AdminDashboardPage() {
               className="flex items-center gap-1.5 rounded-xl bg-[#11141d] px-3 py-2 text-xs font-medium ring-1 ring-white/10 hover:bg-white/5"
             >
               <RefreshCw className={`h-3.5 w-3.5 ${refreshing ? 'animate-spin' : ''}`} />
-              Refresh
+              {t.refresh}
             </button>
             <button
               type="button"
@@ -486,7 +636,7 @@ export default function AdminDashboardPage() {
               className="flex items-center gap-1.5 rounded-xl bg-[#6845d7]/20 px-3 py-2 text-xs font-semibold text-[#c4b5fd] ring-1 ring-[#6845d7]/40 hover:bg-[#6845d7]/30"
             >
               <Download className="h-3.5 w-3.5" />
-              Finance CSV
+              {t.financeCsv}
             </button>
             <button
               type="button"
@@ -494,19 +644,20 @@ export default function AdminDashboardPage() {
               className="flex items-center gap-1.5 rounded-xl bg-[#11141d] px-3 py-2 text-xs font-medium text-[#d4cfe6] ring-1 ring-white/10 hover:bg-white/5"
             >
               <Download className="h-3.5 w-3.5" />
-              Calls CSV
+              {t.callsCsv}
             </button>
             <Link
               href="/"
               className="rounded-xl bg-[#11141d] px-3 py-2 text-xs text-[#969eb5] ring-1 ring-white/10 hover:text-white"
             >
-              Open app
+              {t.openApp}
             </Link>
             <button
               type="button"
               onClick={adminLogout}
               className="rounded-xl bg-[#11141d] p-2 text-[#969eb5] ring-1 ring-white/10 hover:text-white"
-              title="Sign out"
+              title={t.signOut}
+              aria-label={t.signOut}
             >
               <LogOut className="h-4 w-4" />
             </button>
@@ -523,7 +674,7 @@ export default function AdminDashboardPage() {
           >
             <span>{statusMsg.text}</span>
             <button type="button" onClick={() => setStatusMsg(null)} className="text-[11px] opacity-75 hover:opacity-100">
-              Dismiss
+              {t.dismiss}
             </button>
           </div>
         )}
@@ -532,34 +683,34 @@ export default function AdminDashboardPage() {
         <section className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
           {[
             {
-              label: "Today's Revenue",
+              label: t.todayRevenue,
               value: formatInr(data.kpis.todayRevenuePaise),
-              sub: `Total ${formatInr(data.kpis.totalRevenuePaise)}`,
+              sub: `${t.totalLabel} ${formatInr(data.kpis.totalRevenuePaise)}`,
             },
             {
-              label: 'GST Collected',
+              label: t.gstCollected,
               value: formatInr(data.kpis.totalGstPaise),
-              sub: `${data.settings.gstPercent}% tax share`,
+              sub: `${data.settings.gstPercent}% ${t.taxShare}`,
             },
             {
-              label: 'Online Now',
+              label: t.onlineNow,
               value: `${data.kpis.onlineBoys} / ${data.kpis.onlineHosts}`,
-              sub: 'Callers / Hosts',
+              sub: t.callersHosts,
             },
             {
-              label: 'Calls Volume',
+              label: t.callsVolume,
               value: String(data.kpis.totalCallsCount),
-              sub: `${data.kpis.totalBillableMinutes} billable mins`,
+              sub: `${data.kpis.totalBillableMinutes} ${t.billableMins}`,
             },
             {
-              label: 'Active Calls',
+              label: t.activeCalls,
               value: String(data.kpis.activeCallsCount),
-              sub: `${data.kpis.verifiedHosts} verified hosts`,
+              sub: `${data.kpis.verifiedHosts} ${t.verifiedHostsSub}`,
             },
             {
-              label: 'Pending Queue',
+              label: t.pendingQueue,
               value: String(pendingKycCount + openReportsCount + openAppealsCount + pendingPayoutsCount),
-              sub: `${pendingKycCount} KYC · ${pendingPayoutsCount} payout`,
+              sub: `${pendingKycCount} ${t.kycWord} · ${pendingPayoutsCount} ${t.payoutWord}`,
             },
           ].map((k) => (
             <div key={k.label} className="rounded-2xl border border-white/[0.08] bg-[#11141d] p-4">
@@ -616,10 +767,10 @@ export default function AdminDashboardPage() {
                 <section className="rounded-2xl border border-white/[0.08] bg-[#11141d] p-5">
                   <h2 className="mb-4 flex items-center gap-2 text-sm font-semibold text-white">
                     <Activity className="h-4 w-4 text-[#e5484d]" />
-                    Active Calls & Emergency Kill-Switch
+                    {t.activeCallsHeading}
                   </h2>
                   {data.activeCalls.length === 0 ? (
-                    <p className="text-xs text-[#969eb5]">No live calls active right now.</p>
+                    <p className="text-xs text-[#969eb5]">{t.noLiveCalls}</p>
                   ) : (
                     <div className="space-y-2.5">
                       {data.activeCalls.map((c) => (
@@ -651,7 +802,7 @@ export default function AdminDashboardPage() {
                             className="flex items-center gap-1.5 rounded-lg bg-[#e5484d] px-3.5 py-2 font-semibold text-white hover:brightness-110"
                           >
                             <AlertOctagon className="h-3.5 w-3.5" />
-                            Force kill
+                            {t.forceKill}
                           </button>
                         </div>
                       ))}
@@ -659,24 +810,78 @@ export default function AdminDashboardPage() {
                   )}
                 </section>
 
+                {/* 7-Day Revenue & Call Minutes Chart */}
+                {(data.dailyMetrics || []).length > 0 && (
+                  <section className="rounded-2xl border border-white/[0.08] bg-[#11141d] p-5">
+                    <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
+                      <h2 className="text-sm font-semibold text-white">{t.weeklyTrendHeading}</h2>
+                      <div className="flex items-center gap-4 text-[11px] text-[#969eb5]">
+                        <span className="inline-flex items-center gap-1.5">
+                          <span className="h-2.5 w-2.5 rounded-sm bg-[#6845d7]" />
+                          {t.revenueLabel}
+                        </span>
+                        <span className="inline-flex items-center gap-1.5">
+                          <span className="h-2.5 w-2.5 rounded-sm bg-[#2ee6b8]" />
+                          {t.minutesLabel}
+                        </span>
+                      </div>
+                    </div>
+                    {(() => {
+                      const maxRev = Math.max(100, ...data.dailyMetrics.map((d) => d.revenuePaise));
+                      const maxMin = Math.max(10, ...data.dailyMetrics.map((d) => d.callMinutes));
+                      return (
+                        <div className="grid grid-cols-7 gap-2 pt-2">
+                          {data.dailyMetrics.map((d) => {
+                            const revPct = Math.max(4, Math.round((d.revenuePaise / maxRev) * 100));
+                            const minPct = Math.max(4, Math.round((d.callMinutes / maxMin) * 100));
+                            return (
+                              <div key={d.date} className="flex flex-col items-center gap-1.5">
+                                <div className="flex h-28 w-full items-end justify-center gap-1 rounded-xl bg-[#090b10] px-1.5 pb-1.5">
+                                  <div
+                                    title={`${d.date}: ${formatInr(d.revenuePaise)}`}
+                                    style={{ height: `${revPct}%` }}
+                                    className="w-2.5 rounded-t bg-[#6845d7] transition-all sm:w-3.5"
+                                  />
+                                  <div
+                                    title={`${d.date}: ${d.callMinutes}m (${d.callsCount} calls)`}
+                                    style={{ height: `${minPct}%` }}
+                                    className="w-2.5 rounded-t bg-[#2ee6b8] transition-all sm:w-3.5"
+                                  />
+                                </div>
+                                <span className="text-[10px] font-medium text-[#969eb5] tabular-nums">{d.label}</span>
+                                <span className="text-[10px] font-semibold text-white tabular-nums">
+                                  {formatInr(d.revenuePaise)}
+                                </span>
+                                <span className="text-[9px] text-[#2ee6b8] tabular-nums">{d.callMinutes}m</span>
+                              </div>
+                            );
+                          })}
+                        </div>
+                      );
+                    })()}
+                  </section>
+                )}
+
                 <section className="rounded-2xl border border-white/[0.08] bg-[#11141d] p-5">
                   <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
-                    <h2 className="text-sm font-semibold text-white">Recent Call History</h2>
-                    <span className="text-xs text-[#969eb5]">Latest {data.recentCalls.length} completed calls</span>
+                    <h2 className="text-sm font-semibold text-white">{t.recentCallHistory}</h2>
+                    <span className="text-xs text-[#969eb5]">
+                      {t.latestCompleted} ({data.recentCalls.length})
+                    </span>
                   </div>
                   {data.recentCalls.length === 0 ? (
-                    <p className="text-xs text-[#969eb5]">No completed calls recorded yet.</p>
+                    <p className="text-xs text-[#969eb5]">{t.noCompletedCalls}</p>
                   ) : (
                     <div className="overflow-x-auto">
                       <table className="w-full text-left text-xs">
                         <thead>
                           <tr className="border-b border-white/[0.08] text-[#969eb5]">
-                            <th className="pb-2.5 pr-3 font-medium">Participants</th>
-                            <th className="pb-2.5 pr-3 font-medium">Type</th>
-                            <th className="pb-2.5 pr-3 font-medium">Duration</th>
-                            <th className="pb-2.5 pr-3 font-medium">Coins</th>
-                            <th className="pb-2.5 pr-3 font-medium">Host Earned</th>
-                            <th className="pb-2.5 font-medium">Outcome</th>
+                            <th className="pb-2.5 pr-3 font-medium">{t.colParticipants}</th>
+                            <th className="pb-2.5 pr-3 font-medium">{t.colType}</th>
+                            <th className="pb-2.5 pr-3 font-medium">{t.colDuration}</th>
+                            <th className="pb-2.5 pr-3 font-medium">{t.colCoins}</th>
+                            <th className="pb-2.5 pr-3 font-medium">{t.colHostEarned}</th>
+                            <th className="pb-2.5 font-medium">{t.colOutcome}</th>
                           </tr>
                         </thead>
                         <tbody className="divide-y divide-white/[0.05]">
@@ -731,16 +936,16 @@ export default function AdminDashboardPage() {
                 <div className="flex flex-wrap items-center justify-between gap-3">
                   <h2 className="flex items-center gap-2 text-sm font-semibold text-white">
                     <Users className="h-4 w-4 text-[#6845d7]" />
-                    Users Directory & Account Controls
+                    {t.usersHeading}
                   </h2>
                   <div className="flex flex-wrap gap-1.5">
                     {(
                       [
-                        { id: 'all', label: 'All' },
-                        { id: 'online', label: 'Online' },
-                        { id: 'hosts', label: 'Verified Hosts' },
-                        { id: 'callers', label: 'Callers' },
-                        { id: 'suspended', label: 'Suspended' },
+                        { id: 'all', label: t.filterAll },
+                        { id: 'online', label: t.filterOnline },
+                        { id: 'hosts', label: t.filterHosts },
+                        { id: 'callers', label: t.filterCallers },
+                        { id: 'suspended', label: t.filterSuspended },
                       ] as const
                     ).map((f) => (
                       <button
@@ -774,7 +979,7 @@ export default function AdminDashboardPage() {
                     <input
                       value={userQuery}
                       onChange={(e) => setUserQuery(e.target.value)}
-                      placeholder="Search by nickname, @handle, or +91 phone..."
+                      placeholder={t.searchPlaceholder}
                       className="w-full rounded-xl bg-[#090b10] py-2 pl-10 pr-4 text-xs text-white ring-1 ring-white/10 outline-none focus:ring-[#6845d7]"
                     />
                   </div>
@@ -782,13 +987,13 @@ export default function AdminDashboardPage() {
                     type="submit"
                     className="rounded-xl bg-[#6845d7] px-4 py-2 text-xs font-semibold text-white hover:brightness-110"
                   >
-                    Search
+                    {t.searchBtn}
                   </button>
                 </form>
 
                 <div className="space-y-2.5">
                   {directoryUsers.length === 0 && (
-                    <p className="text-xs text-[#969eb5]">No matching accounts found.</p>
+                    <p className="text-xs text-[#969eb5]">{t.noUsersFound}</p>
                   )}
                   {directoryUsers.map((u) => {
                     const coinVal = coinInputs[u.id] ?? '';
@@ -803,29 +1008,29 @@ export default function AdminDashboardPage() {
                               <span className="text-sm font-semibold text-white">{u.nickname}</span>
                               <span className="text-[#969eb5]">{u.public_handle}</span>
                               <span className="rounded bg-white/10 px-2 py-0.5 text-[10px] font-semibold">
-                                {u.gender === 'FEMALE' ? 'Host' : 'Caller'}
+                                {u.gender === 'FEMALE' ? t.roleHost : t.roleCaller}
                               </span>
                               {u.is_online === 1 && (
                                 <span className="rounded bg-[#2ee6b8]/15 px-2 py-0.5 text-[10px] font-semibold text-[#2ee6b8]">
-                                  {u.is_busy === 1 ? 'In call' : 'Online'}
+                                  {u.is_busy === 1 ? t.inCall : t.online}
                                 </span>
                               )}
                               {u.is_verified_host === 1 && (
                                 <span className="rounded bg-[#6845d7]/25 px-2 py-0.5 text-[10px] font-semibold text-[#c4b5fd]">
-                                  Verified
+                                  {t.verified}
                                 </span>
                               )}
                               {u.is_banned === 1 && (
                                 <span className="rounded bg-red-500/20 px-2 py-0.5 text-[10px] font-semibold text-red-300">
-                                  Suspended
+                                  {t.suspended}
                                 </span>
                               )}
                             </div>
                             <p className="text-[#969eb5] tabular-nums">
-                              Phone: {u.phone} · Coins: <strong className="text-[#f2b84b]">{u.coin_balance}c</strong> ·
-                              Host Earnings:{' '}
-                              <strong className="text-[#2ee6b8]">{formatInr(u.host_earnings_paise)}</strong> · Trust:{' '}
-                              <strong className="text-white">{u.trust_score}/100</strong>
+                              {t.phoneLabel}: {u.phone} · {t.coinsLabel}:{' '}
+                              <strong className="text-[#f2b84b]">{u.coin_balance}c</strong> · {t.hostEarningsLabel}:{' '}
+                              <strong className="text-[#2ee6b8]">{formatInr(u.host_earnings_paise)}</strong> ·{' '}
+                              {t.trustLabel}: <strong className="text-white">{u.trust_score}/100</strong>
                             </p>
                           </div>
 
@@ -859,7 +1064,7 @@ export default function AdminDashboardPage() {
                                 }}
                                 className="rounded bg-[#f2b84b] px-2 py-1 text-[11px] font-semibold text-[#090b10]"
                               >
-                                Apply
+                                {t.applyBtn}
                               </button>
                             </div>
 
@@ -879,7 +1084,7 @@ export default function AdminDashboardPage() {
                                 }
                                 className="rounded-lg bg-white/10 px-2.5 py-1.5 font-medium text-white hover:bg-white/15"
                               >
-                                Force offline
+                                {t.forceOffline}
                               </button>
                             )}
 
@@ -904,7 +1109,7 @@ export default function AdminDashboardPage() {
                                 }
                                 className="rounded-lg bg-[#6845d7]/25 px-2.5 py-1.5 font-medium text-[#c4b5fd] hover:bg-[#6845d7]/40"
                               >
-                                {u.is_verified_host === 1 ? 'Revoke host' : 'Verify host'}
+                                {u.is_verified_host === 1 ? t.revokeHost : t.verifyHost}
                               </button>
                             )}
 
@@ -924,9 +1129,17 @@ export default function AdminDashboardPage() {
                                 }
                                 className="rounded-lg bg-white/10 px-2.5 py-1.5 font-medium text-[#2ee6b8]"
                               >
-                                Reset trust
+                                {t.resetTrust}
                               </button>
                             )}
+
+                            <button
+                              type="button"
+                              onClick={() => openUserDetails(u.id)}
+                              className="rounded-lg bg-white/10 px-2.5 py-1.5 font-medium text-white hover:bg-white/15"
+                            >
+                              {t.inspectUser}
+                            </button>
 
                             <button
                               type="button"
@@ -950,7 +1163,7 @@ export default function AdminDashboardPage() {
                                   : 'bg-red-500/20 text-red-300 hover:bg-red-500/30'
                               }`}
                             >
-                              {u.is_banned === 1 ? 'Unban' : 'Suspend'}
+                              {u.is_banned === 1 ? t.unban : t.suspend}
                             </button>
                           </div>
                         </div>
@@ -966,10 +1179,10 @@ export default function AdminDashboardPage() {
               <section className="rounded-2xl border border-white/[0.08] bg-[#11141d] p-5">
                 <h2 className="mb-4 flex items-center gap-2 text-sm font-semibold text-white">
                   <BadgeCheck className="h-4 w-4 text-[#2ee6b8]" />
-                  Female Host Verification Queue
+                  {t.kycHeading}
                 </h2>
                 {data.kycQueue.length === 0 ? (
-                  <p className="text-xs text-[#969eb5]">No KYC verification submissions yet.</p>
+                  <p className="text-xs text-[#969eb5]">{t.noKyc}</p>
                 ) : (
                   <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
                     {data.kycQueue.map((k) => (
@@ -1011,7 +1224,7 @@ export default function AdminDashboardPage() {
                             </div>
                           )}
                           <div className="min-w-0 flex-1 space-y-1.5">
-                            <p className="text-[11px] font-medium text-[#d4cfe6]">Voice verification clip</p>
+                            <p className="text-[11px] font-medium text-[#d4cfe6]">{t.voiceClip}</p>
                             {k.voice_sample_url &&
                             (k.voice_sample_url.startsWith('data:audio/') ||
                               (k.voice_sample_url.startsWith('https://') &&
@@ -1019,7 +1232,7 @@ export default function AdminDashboardPage() {
                               <audio controls preload="none" src={k.voice_sample_url} className="h-8 w-full max-w-[260px]" />
                             ) : (
                               <p className="truncate text-[10px] text-[#969eb5]">
-                                {k.voice_sample_url || 'No audio clip'}
+                                {k.voice_sample_url || t.noAudioClip}
                               </p>
                             )}
                           </div>
@@ -1034,7 +1247,7 @@ export default function AdminDashboardPage() {
                             <input
                               value={kycNotes[k.id] ?? ''}
                               onChange={(e) => setKycNotes((prev) => ({ ...prev, [k.id]: e.target.value }))}
-                              placeholder="Optional reviewer note (shown in logs)"
+                              placeholder={t.reviewerPlaceholder}
                               className="w-full rounded-lg bg-[#090b10] px-3 py-1.5 text-xs text-white ring-1 ring-white/10 outline-none"
                             />
                             <div className="flex gap-2">
@@ -1059,7 +1272,7 @@ export default function AdminDashboardPage() {
                                 }
                                 className="rounded-lg bg-[#2ee6b8] px-3 py-1.5 font-semibold text-[#090b10]"
                               >
-                                Approve host
+                                {t.approveHost}
                               </button>
                               <button
                                 type="button"
@@ -1082,7 +1295,7 @@ export default function AdminDashboardPage() {
                                 }
                                 className="rounded-lg bg-red-500/20 px-3 py-1.5 font-semibold text-red-300"
                               >
-                                Reject
+                                {t.reject}
                               </button>
                             </div>
                           </div>
@@ -1100,9 +1313,9 @@ export default function AdminDashboardPage() {
                 <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">
                   {/* Reports */}
                   <section className="rounded-2xl border border-white/[0.08] bg-[#11141d] p-5">
-                    <h2 className="mb-4 text-sm font-semibold text-white">Safety Reports (24h SLA)</h2>
+                    <h2 className="mb-4 text-sm font-semibold text-white">{t.reportsHeading}</h2>
                     <div className="space-y-3 text-xs">
-                      {data.reports.length === 0 && <p className="text-[#969eb5]">No safety reports logged.</p>}
+                      {data.reports.length === 0 && <p className="text-[#969eb5]">{t.noReports}</p>}
                       {data.reports.map((r) => (
                         <div key={r.id} className="rounded-xl bg-[#171b26] p-4 ring-1 ring-white/[0.06]">
                           <div className="flex items-center justify-between gap-2">
@@ -1134,7 +1347,7 @@ export default function AdminDashboardPage() {
                                 }
                                 className="rounded-lg bg-white/10 px-3 py-1.5 font-semibold text-[#d4cfe6]"
                               >
-                                Dismiss
+                                {t.dismiss}
                               </button>
                               <button
                                 type="button"
@@ -1151,7 +1364,7 @@ export default function AdminDashboardPage() {
                                 }
                                 className="rounded-lg bg-amber-500/20 px-3 py-1.5 font-semibold text-amber-300"
                               >
-                                Strike (-25)
+                                {t.strike25}
                               </button>
                               <button
                                 type="button"
@@ -1168,7 +1381,7 @@ export default function AdminDashboardPage() {
                                 }
                                 className="rounded-lg bg-[#e5484d] px-3 py-1.5 font-semibold text-white"
                               >
-                                Suspend user
+                                {t.suspendUser}
                               </button>
                             </div>
                           )}
@@ -1179,9 +1392,11 @@ export default function AdminDashboardPage() {
 
                   {/* Banned-User Appeals */}
                   <section className="rounded-2xl border border-white/[0.08] bg-[#11141d] p-5">
-                    <h2 className="mb-4 text-sm font-semibold text-white">Suspension Appeals ({openAppealsCount} open)</h2>
+                    <h2 className="mb-4 text-sm font-semibold text-white">
+                      {t.appealsHeading} ({openAppealsCount})
+                    </h2>
                     <div className="space-y-3 text-xs">
-                      {data.appeals.length === 0 && <p className="text-[#969eb5]">No user appeals submitted.</p>}
+                      {data.appeals.length === 0 && <p className="text-[#969eb5]">{t.noAppeals}</p>}
                       {data.appeals.map((a) => (
                         <div key={a.id} className="rounded-xl bg-[#171b26] p-4 ring-1 ring-white/[0.06]">
                           <div className="flex items-center justify-between gap-2">
@@ -1212,7 +1427,7 @@ export default function AdminDashboardPage() {
                                 onChange={(e) =>
                                   setAppealResponses((prev) => ({ ...prev, [a.id]: e.target.value }))
                                 }
-                                placeholder="Decision response note..."
+                                placeholder={t.appealPlaceholder}
                                 className="w-full rounded-lg bg-[#090b10] px-3 py-1.5 text-xs text-white ring-1 ring-white/10 outline-none"
                               />
                               <div className="flex gap-2">
@@ -1237,7 +1452,7 @@ export default function AdminDashboardPage() {
                                   }
                                   className="rounded-lg bg-[#2ee6b8] px-3 py-1.5 font-semibold text-[#090b10]"
                                 >
-                                  Approve & Unban
+                                  {t.approveUnban}
                                 </button>
                                 <button
                                   type="button"
@@ -1260,7 +1475,7 @@ export default function AdminDashboardPage() {
                                   }
                                   className="rounded-lg bg-red-500/20 px-3 py-1.5 font-semibold text-red-300"
                                 >
-                                  Reject appeal
+                                  {t.rejectAppeal}
                                 </button>
                               </div>
                             </div>
@@ -1273,9 +1488,9 @@ export default function AdminDashboardPage() {
 
                 {/* Play Store Account Deletion Queue */}
                 <section className="rounded-2xl border border-white/[0.08] bg-[#11141d] p-5">
-                  <h2 className="mb-3 text-sm font-semibold text-white">Account Deletion Requests</h2>
+                  <h2 className="mb-3 text-sm font-semibold text-white">{t.deletionsHeading}</h2>
                   {data.deletionRequests.length === 0 ? (
-                    <p className="text-xs text-[#969eb5]">No pending deletion requests.</p>
+                    <p className="text-xs text-[#969eb5]">{t.noDeletions}</p>
                   ) : (
                     <div className="space-y-2 text-xs">
                       {data.deletionRequests.map((d) => (
@@ -1305,7 +1520,7 @@ export default function AdminDashboardPage() {
                                 }
                                 className="rounded-lg bg-[#2ee6b8] px-3 py-1.5 font-semibold text-[#090b10]"
                               >
-                                Mark processed
+                                {t.markProcessed}
                               </button>
                               <button
                                 type="button"
@@ -1322,7 +1537,75 @@ export default function AdminDashboardPage() {
                                 }
                                 className="rounded-lg bg-white/10 px-3 py-1.5 font-semibold text-[#d4cfe6]"
                               >
-                                Dismiss
+                                {t.dismiss}
+                              </button>
+                            </div>
+                          )}
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </section>
+
+                {/* Support Tickets Queue */}
+                <section className="rounded-2xl border border-white/[0.08] bg-[#11141d] p-5">
+                  <h2 className="mb-3 text-sm font-semibold text-white">
+                    {t.supportHeading} ({openSupportCount})
+                  </h2>
+                  {(data.supportTickets || []).length === 0 ? (
+                    <p className="text-xs text-[#969eb5]">{t.noSupport}</p>
+                  ) : (
+                    <div className="space-y-3 text-xs">
+                      {data.supportTickets.map((ticket) => (
+                        <div key={ticket.id} className="rounded-xl bg-[#171b26] p-4 ring-1 ring-white/[0.06]">
+                          <div className="flex flex-wrap items-center justify-between gap-2">
+                            <span className="font-semibold text-white">
+                              {ticket.nickname} ({ticket.public_handle}) · {ticket.category}
+                            </span>
+                            <span
+                              className={`rounded-full px-2.5 py-0.5 text-[10px] font-semibold ${
+                                ticket.status === 'OPEN'
+                                  ? 'bg-amber-500/20 text-amber-300'
+                                  : 'bg-[#2ee6b8]/20 text-[#2ee6b8]'
+                              }`}
+                            >
+                              {ticket.status}
+                            </span>
+                          </div>
+                          {ticket.phone && <p className="mt-0.5 text-[11px] text-[#7a8299]">{ticket.phone}</p>}
+                          <p className="mt-2 font-semibold text-white">{ticket.subject}</p>
+                          <p className="mt-1 rounded-lg bg-[#090b10] p-2.5 text-[#d4cfe6]">{ticket.message}</p>
+                          {ticket.admin_reply && (
+                            <p className="mt-1.5 text-[11px] text-[#2ee6b8]">Replied: {ticket.admin_reply}</p>
+                          )}
+                          {ticket.status === 'OPEN' && (
+                            <div className="mt-3 flex gap-2">
+                              <input
+                                value={supportReplies[ticket.id] ?? ''}
+                                onChange={(e) =>
+                                  setSupportReplies((prev) => ({ ...prev, [ticket.id]: e.target.value }))
+                                }
+                                placeholder={t.replyPlaceholder}
+                                className="min-w-0 flex-1 rounded-lg bg-[#090b10] px-3 py-1.5 text-xs text-white ring-1 ring-white/10 outline-none"
+                              />
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  const reply = (supportReplies[ticket.id] || '').trim();
+                                  if (reply.length < 2) return;
+                                  runAction(
+                                    () =>
+                                      apiFetch(
+                                        `/api/admin/support/${ticket.id}/reply`,
+                                        { method: 'POST', body: JSON.stringify({ reply }) },
+                                        adminToken
+                                      ),
+                                    `Replied to ${ticket.nickname}`
+                                  );
+                                }}
+                                className="rounded-lg bg-[#6845d7] px-3 py-1.5 font-semibold text-white"
+                              >
+                                {t.sendReply}
                               </button>
                             </div>
                           )}
@@ -1341,14 +1624,14 @@ export default function AdminDashboardPage() {
                   <div className="mb-4 flex items-center justify-between">
                     <h2 className="flex items-center gap-2 text-sm font-semibold text-white">
                       <Wallet className="h-4 w-4 text-[#f2b84b]" />
-                      Host Payout Requests (UPI / RazorpayX)
+                      {t.payoutsHeading}
                     </h2>
                     <span className="text-xs text-[#2ee6b8] tabular-nums">
-                      Paid: {formatInr(data.kpis.totalPayoutsPaidPaise)}
+                      {t.paidLabel}: {formatInr(data.kpis.totalPayoutsPaidPaise)}
                     </span>
                   </div>
                   <div className="space-y-3 text-xs">
-                    {data.payouts.length === 0 && <p className="text-[#969eb5]">No payout requests yet.</p>}
+                    {data.payouts.length === 0 && <p className="text-[#969eb5]">{t.noPayouts}</p>}
                     {data.payouts.map((p) => (
                       <div key={p.id} className="rounded-xl bg-[#171b26] p-4 ring-1 ring-white/[0.06]">
                         <div className="flex items-center justify-between gap-2">
@@ -1379,7 +1662,7 @@ export default function AdminDashboardPage() {
                             <input
                               value={payoutRefs[p.id] ?? ''}
                               onChange={(e) => setPayoutRefs((prev) => ({ ...prev, [p.id]: e.target.value }))}
-                              placeholder="Optional UPI UTR / RazorpayX payout ID"
+                              placeholder={t.utrPlaceholder}
                               className="w-full rounded-lg bg-[#090b10] px-3 py-1.5 text-xs text-white ring-1 ring-white/10 outline-none"
                             />
                             <div className="flex gap-2">
@@ -1404,7 +1687,7 @@ export default function AdminDashboardPage() {
                                 }
                                 className="rounded-lg bg-[#f2b84b] px-3 py-1.5 font-semibold text-[#090b10]"
                               >
-                                Mark paid
+                                {t.markPaid}
                               </button>
                               <button
                                 type="button"
@@ -1421,7 +1704,7 @@ export default function AdminDashboardPage() {
                                 }
                                 className="rounded-lg bg-red-500/20 px-3 py-1.5 font-semibold text-red-300"
                               >
-                                Reject & refund
+                                {t.rejectRefund}
                               </button>
                             </div>
                           </div>
@@ -1433,11 +1716,13 @@ export default function AdminDashboardPage() {
 
                 <section className="rounded-2xl border border-white/[0.08] bg-[#11141d] p-5">
                   <div className="mb-4 flex items-center justify-between">
-                    <h2 className="text-sm font-semibold text-white">Recent Coin Recharges</h2>
-                    <span className="text-xs text-[#969eb5]">Latest {data.recentOrders.length} orders</span>
+                    <h2 className="text-sm font-semibold text-white">{t.recentOrdersHeading}</h2>
+                    <span className="text-xs text-[#969eb5]">
+                      {t.latestOrders} ({data.recentOrders.length})
+                    </span>
                   </div>
                   <div className="space-y-2.5 text-xs">
-                    {data.recentOrders.length === 0 && <p className="text-[#969eb5]">No payment orders yet.</p>}
+                    {data.recentOrders.length === 0 && <p className="text-[#969eb5]">{t.noOrders}</p>}
                     {data.recentOrders.map((o) => (
                       <div key={o.id} className="rounded-xl bg-[#171b26] px-4 py-3 ring-1 ring-white/[0.06]">
                         <div className="flex items-center justify-between gap-2">
@@ -1474,7 +1759,7 @@ export default function AdminDashboardPage() {
                 <section className="rounded-2xl border border-white/[0.08] bg-[#11141d] p-5">
                   <h2 className="mb-4 flex items-center gap-2 text-sm font-semibold text-white">
                     <Package className="h-4 w-4 text-[#f2b84b]" />
-                    Active & Seasonal Coin Packs
+                    {t.packsHeading}
                   </h2>
                   <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
                     {data.coinPacks.map((p) => {
@@ -1522,14 +1807,14 @@ export default function AdminDashboardPage() {
                                 }
                               />
                               <span className={edit.isActive ? 'text-[#2ee6b8]' : 'text-[#969eb5]'}>
-                                {edit.isActive ? 'Active' : 'Hidden'}
+                                {edit.isActive ? t.active : t.hidden}
                               </span>
                             </label>
                           </div>
 
                           <div className="grid grid-cols-2 gap-2.5">
                             <div className="col-span-2">
-                              <label className="text-[#969eb5]">Title</label>
+                              <label className="text-[#969eb5]">{t.packTitleLabel}</label>
                               <input
                                 value={edit.title}
                                 onChange={(e) =>
@@ -1605,7 +1890,7 @@ export default function AdminDashboardPage() {
                             type="submit"
                             className="w-full rounded-lg bg-[#6845d7] py-2 font-semibold text-white hover:brightness-110"
                           >
-                            Save pack
+                            {t.savePack}
                           </button>
                         </form>
                       );
@@ -1614,7 +1899,7 @@ export default function AdminDashboardPage() {
                 </section>
 
                 <section className="max-w-xl rounded-2xl border border-white/[0.08] bg-[#11141d] p-5">
-                  <h2 className="mb-3 text-sm font-semibold text-white">Add New Coin Pack</h2>
+                  <h2 className="mb-3 text-sm font-semibold text-white">{t.addPackHeading}</h2>
                   <form
                     onSubmit={(e) => {
                       e.preventDefault();
@@ -1697,9 +1982,112 @@ export default function AdminDashboardPage() {
                       type="submit"
                       className="col-span-2 mt-1 rounded-xl bg-[#2ee6b8] py-2.5 font-semibold text-[#090b10]"
                     >
-                      Create coin pack
+                      {t.createPack}
                     </button>
                   </form>
+                </section>
+
+                {/* Promo & Coupon Codes */}
+                <section className="rounded-2xl border border-white/[0.08] bg-[#11141d] p-5">
+                  <h2 className="mb-4 text-sm font-semibold text-white">{t.promosHeading}</h2>
+                  <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+                    <div className="space-y-2.5 text-xs">
+                      {(data.promoCodes || []).length === 0 && (
+                        <p className="text-[#969eb5]">{t.noPromos}</p>
+                      )}
+                      {(data.promoCodes || []).map((pr) => (
+                        <div
+                          key={pr.id}
+                          className="flex items-center justify-between gap-3 rounded-xl bg-[#171b26] px-4 py-3 ring-1 ring-white/[0.06]"
+                        >
+                          <div>
+                            <p className="font-mono text-sm font-bold text-white">{pr.code}</p>
+                            <p className="mt-0.5 text-[#969eb5] tabular-nums">
+                              +{pr.bonus_coins}c · {pr.used_count}/{pr.max_uses}
+                            </p>
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() =>
+                              runAction(
+                                () => apiFetch(`/api/admin/promos/${pr.id}/toggle`, { method: 'POST' }, adminToken),
+                                `${pr.code} ${pr.is_active ? 'paused' : 'activated'}`
+                              )
+                            }
+                            className={`rounded-lg px-3 py-1.5 font-semibold ${
+                              pr.is_active
+                                ? 'bg-[#2ee6b8]/15 text-[#2ee6b8]'
+                                : 'bg-white/10 text-[#969eb5]'
+                            }`}
+                          >
+                            {pr.is_active ? t.active : t.paused}
+                          </button>
+                        </div>
+                      ))}
+                    </div>
+
+                    <form
+                      onSubmit={(e) => {
+                        e.preventDefault();
+                        runAction(
+                          () =>
+                            apiFetch(
+                              '/api/admin/promos',
+                              {
+                                method: 'POST',
+                                body: JSON.stringify({
+                                  code: newPromoCode,
+                                  bonusCoins: Number(newPromoCoins),
+                                  maxUses: Number(newPromoMaxUses),
+                                }),
+                              },
+                              adminToken
+                            ),
+                          `Promo code "${newPromoCode.toUpperCase()}" created`
+                        ).then(() => setNewPromoCode(''));
+                      }}
+                      className="grid grid-cols-2 gap-3 rounded-xl bg-[#171b26] p-4 text-xs"
+                    >
+                      <div className="col-span-2">
+                        <label className="text-[#969eb5]">{t.promoCodeLabel}</label>
+                        <input
+                          required
+                          placeholder="e.g. ONAM50"
+                          value={newPromoCode}
+                          onChange={(e) => setNewPromoCode(e.target.value.toUpperCase())}
+                          className="mt-1 w-full rounded-lg bg-[#090b10] px-3 py-2 font-mono uppercase ring-1 ring-white/10"
+                        />
+                      </div>
+                      <div>
+                        <label className="text-[#969eb5]">{t.bonusCoinsLabel}</label>
+                        <input
+                          type="number"
+                          required
+                          min={5}
+                          value={newPromoCoins}
+                          onChange={(e) => setNewPromoCoins(e.target.value)}
+                          className="mt-1 w-full rounded-lg bg-[#090b10] px-3 py-2 ring-1 ring-white/10"
+                        />
+                      </div>
+                      <div>
+                        <label className="text-[#969eb5]">{t.maxUsesLabel}</label>
+                        <input
+                          type="number"
+                          required
+                          min={1}
+                          value={newPromoMaxUses}
+                          onChange={(e) => setNewPromoMaxUses(e.target.value)}
+                          className="mt-1 w-full rounded-lg bg-[#090b10] px-3 py-2 ring-1 ring-white/10"
+                        />
+                      </div>
+                      <button
+                        type="submit"
+                        className="col-span-2 rounded-xl bg-[#6845d7] py-2 font-semibold text-white"
+                      >
+                        {t.createPromo}
+                      </button>
+                    </form>
+                  </div>
                 </section>
               </div>
             )}
@@ -1709,11 +2097,9 @@ export default function AdminDashboardPage() {
               <section className="max-w-2xl rounded-2xl border border-white/[0.08] bg-[#11141d] p-6">
                 <h2 className="mb-1 flex items-center gap-2 text-sm font-semibold text-white">
                   <Settings className="h-4 w-4 text-[#969eb5]" />
-                  Platform Rates, Bonuses & Tax Rules
+                  {t.settingsHeading}
                 </h2>
-                <p className="mb-5 text-xs text-[#969eb5]">
-                  Changes apply immediately to new calls, payouts, and GST calculations.
-                </p>
+                <p className="mb-5 text-xs text-[#969eb5]">{t.settingsSub}</p>
                 <form
                   onSubmit={(e) => {
                     e.preventDefault();
@@ -1733,6 +2119,8 @@ export default function AdminDashboardPage() {
                               coin_to_paise_rate: coinToPaiseRate,
                               min_payout_paise: String(Math.round(Number(minPayoutInr) * 100)),
                               gst_percent: gstPercent,
+                              announcement_text: announcementText.trim(),
+                              announcement_active: announcementActive ? '1' : '0',
                             }),
                           },
                           adminToken
@@ -1744,7 +2132,7 @@ export default function AdminDashboardPage() {
                   className="grid grid-cols-1 gap-4 text-xs sm:grid-cols-3"
                 >
                   <div>
-                    <label className="text-[#969eb5]">Audio coins / min</label>
+                    <label className="text-[#969eb5]">{t.audioRateLabel}</label>
                     <input
                       type="number"
                       value={audioRate}
@@ -1753,7 +2141,7 @@ export default function AdminDashboardPage() {
                     />
                   </div>
                   <div>
-                    <label className="text-[#969eb5]">Video coins / min</label>
+                    <label className="text-[#969eb5]">{t.videoRateLabel}</label>
                     <input
                       type="number"
                       value={videoRate}
@@ -1762,7 +2150,7 @@ export default function AdminDashboardPage() {
                     />
                   </div>
                   <div>
-                    <label className="text-[#969eb5]">Gender filter fee (coins)</label>
+                    <label className="text-[#969eb5]">{t.genderFeeLabel}</label>
                     <input
                       type="number"
                       value={genderFilterCoins}
@@ -1771,7 +2159,7 @@ export default function AdminDashboardPage() {
                     />
                   </div>
                   <div>
-                    <label className="text-[#969eb5]">Free vibe check (sec)</label>
+                    <label className="text-[#969eb5]">{t.vibeSecLabel}</label>
                     <input
                       type="number"
                       value={vibeSec}
@@ -1780,7 +2168,7 @@ export default function AdminDashboardPage() {
                     />
                   </div>
                   <div>
-                    <label className="text-[#969eb5]">Signup welcome coins</label>
+                    <label className="text-[#969eb5]">{t.welcomeCoinsLabel}</label>
                     <input
                       type="number"
                       value={trialBonusCoins}
@@ -1789,7 +2177,7 @@ export default function AdminDashboardPage() {
                     />
                   </div>
                   <div>
-                    <label className="text-[#969eb5]">Host share (%)</label>
+                    <label className="text-[#969eb5]">{t.hostShareLabel}</label>
                     <input
                       type="number"
                       value={hostShare}
@@ -1798,7 +2186,7 @@ export default function AdminDashboardPage() {
                     />
                   </div>
                   <div>
-                    <label className="text-[#969eb5]">Paise per coin</label>
+                    <label className="text-[#969eb5]">{t.paisePerCoinLabel}</label>
                     <input
                       type="number"
                       value={coinToPaiseRate}
@@ -1807,7 +2195,7 @@ export default function AdminDashboardPage() {
                     />
                   </div>
                   <div>
-                    <label className="text-[#969eb5]">Min host payout (₹)</label>
+                    <label className="text-[#969eb5]">{t.minPayoutLabel}</label>
                     <input
                       type="number"
                       value={minPayoutInr}
@@ -1816,7 +2204,7 @@ export default function AdminDashboardPage() {
                     />
                   </div>
                   <div>
-                    <label className="text-[#969eb5]">GST (%)</label>
+                    <label className="text-[#969eb5]">{t.gstLabel}</label>
                     <input
                       type="number"
                       value={gstPercent}
@@ -1824,11 +2212,32 @@ export default function AdminDashboardPage() {
                       className="mt-1.5 w-full rounded-xl bg-[#090b10] px-3 py-2.5 tabular-nums ring-1 ring-white/15"
                     />
                   </div>
+                  <div className="sm:col-span-3 rounded-xl bg-[#090b10] p-4 ring-1 ring-white/10">
+                    <div className="flex items-center justify-between gap-2">
+                      <label className="font-semibold text-white">{t.announcementLabel}</label>
+                      <label className="flex cursor-pointer items-center gap-1.5 text-[11px] font-semibold">
+                        <input
+                          type="checkbox"
+                          checked={announcementActive}
+                          onChange={(e) => setAnnouncementActive(e.target.checked)}
+                        />
+                        <span className={announcementActive ? 'text-[#2ee6b8]' : 'text-[#969eb5]'}>
+                          {announcementActive ? t.visibleToUsers : t.hidden}
+                        </span>
+                      </label>
+                    </div>
+                    <input
+                      value={announcementText}
+                      onChange={(e) => setAnnouncementText(e.target.value)}
+                      placeholder={t.announcementPlaceholder}
+                      className="mt-2 w-full rounded-xl bg-[#171b26] px-3 py-2 text-xs text-white ring-1 ring-white/10 outline-none"
+                    />
+                  </div>
                   <button
                     type="submit"
                     className="sm:col-span-3 mt-2 rounded-xl bg-[#6845d7] py-2.5 font-semibold text-white transition hover:brightness-110"
                   >
-                    Save platform settings
+                    {t.saveSettings}
                   </button>
                 </form>
               </section>
@@ -1836,6 +2245,95 @@ export default function AdminDashboardPage() {
           </div>
         </div>
       </div>
+
+      {/* User Call & Ledger Detail Drawer Modal */}
+      {(loadingUserDetail || userDetail) && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4 backdrop-blur-sm">
+          <div className="max-h-[88vh] w-full max-w-2xl overflow-y-auto overscroll-contain rounded-2xl border border-white/10 bg-[#11141d] p-6 text-xs text-[#f5f7fb] shadow-2xl">
+            <div className="flex items-center justify-between gap-3 border-b border-white/10 pb-3">
+              <h3 className="text-sm font-bold text-white">{t.userDetailsHeading}</h3>
+              <button
+                type="button"
+                onClick={() => setUserDetail(null)}
+                className="rounded-lg bg-white/10 px-3 py-1 font-semibold text-white hover:bg-white/20"
+              >
+                {t.closeModal}
+              </button>
+            </div>
+
+            {loadingUserDetail && !userDetail ? (
+              <p className="py-8 text-center text-[#969eb5]">{t.loadingDetails}</p>
+            ) : userDetail ? (
+              <div className="mt-4 space-y-5">
+                <div className="grid grid-cols-2 gap-3 rounded-xl bg-[#171b26] p-4 sm:grid-cols-4">
+                  <div>
+                    <p className="text-[#969eb5]">{userDetail.user.nickname}</p>
+                    <p className="font-mono font-bold text-white">{userDetail.user.public_handle}</p>
+                    <p className="text-[11px] text-[#7a8299]">{userDetail.user.phone}</p>
+                  </div>
+                  <div>
+                    <p className="text-[#969eb5]">{t.coinsLabel}</p>
+                    <p className="text-base font-bold text-[#f2b84b] tabular-nums">{userDetail.user.coin_balance}c</p>
+                  </div>
+                  <div>
+                    <p className="text-[#969eb5]">{t.hostEarningsLabel}</p>
+                    <p className="text-base font-bold text-[#2ee6b8] tabular-nums">
+                      {formatInr(userDetail.user.host_earnings_paise)}
+                    </p>
+                  </div>
+                  <div>
+                    <p className="text-[#969eb5]">{t.invitedFriendsLabel}</p>
+                    <p className="text-base font-bold text-white tabular-nums">{userDetail.invitedCount}</p>
+                  </div>
+                </div>
+
+                <div>
+                  <h4 className="mb-2 font-semibold text-white">{t.recentCallHistory} ({userDetail.recentCalls.length})</h4>
+                  {userDetail.recentCalls.length === 0 ? (
+                    <p className="text-[#969eb5]">{t.noCompletedCalls}</p>
+                  ) : (
+                    <div className="space-y-1.5">
+                      {userDetail.recentCalls.slice(0, 8).map((c) => (
+                        <div key={c.id} className="flex items-center justify-between rounded-lg bg-[#171b26] px-3 py-2">
+                          <span>
+                            {c.caller_nickname} → {c.callee_nickname} ({c.call_type})
+                          </span>
+                          <span className="tabular-nums text-[#969eb5]">
+                            {formatDuration(c.duration_seconds)} · {c.coins_charged}c · {c.status}
+                          </span>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+
+                <div>
+                  <h4 className="mb-2 font-semibold text-white">{t.recentTransactionsLabel} ({userDetail.transactions.length})</h4>
+                  {userDetail.transactions.length === 0 ? (
+                    <p className="text-[#969eb5]">{t.noOrders}</p>
+                  ) : (
+                    <div className="space-y-1.5">
+                      {userDetail.transactions.slice(0, 10).map((tx) => (
+                        <div key={tx.id} className="flex items-center justify-between rounded-lg bg-[#171b26] px-3 py-2">
+                          <span className="truncate pr-2">{tx.description}</span>
+                          <span
+                            className={`shrink-0 font-bold tabular-nums ${
+                              tx.amount >= 0 ? 'text-[#2ee6b8]' : 'text-red-300'
+                            }`}
+                          >
+                            {tx.amount >= 0 ? `+${tx.amount}` : tx.amount}{' '}
+                            {tx.ledger_type === 'HOST_EARNING' ? 'paise' : 'c'}
+                          </span>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              </div>
+            ) : null}
+          </div>
+        </div>
+      )}
     </div>
   );
 }

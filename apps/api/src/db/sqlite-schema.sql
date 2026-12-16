@@ -11,6 +11,7 @@ CREATE TABLE IF NOT EXISTS users (
   moods TEXT NOT NULL DEFAULT '["Chill Talk"]',
   avatar_id TEXT NOT NULL DEFAULT 'avatar-1',
   bio TEXT NOT NULL DEFAULT '',
+  availability_hours TEXT NOT NULL DEFAULT '',
   voice_intro_url TEXT,
   is_verified_host INTEGER NOT NULL DEFAULT 0,
   kyc_status TEXT NOT NULL DEFAULT 'NONE' CHECK (kyc_status IN ('NONE', 'PENDING', 'APPROVED', 'REJECTED')),
@@ -230,4 +231,42 @@ CREATE TABLE IF NOT EXISTS referral_redemptions (
   invite_code TEXT NOT NULL,
   reward_coins INTEGER NOT NULL,
   created_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS host_free_alerts (
+  watcher_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  host_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  created_at TEXT NOT NULL,
+  PRIMARY KEY (watcher_id, host_id)
+);
+
+CREATE TABLE IF NOT EXISTS promo_codes (
+  id TEXT PRIMARY KEY,
+  code TEXT UNIQUE NOT NULL,
+  bonus_coins INTEGER NOT NULL,
+  max_uses INTEGER NOT NULL DEFAULT 100,
+  used_count INTEGER NOT NULL DEFAULT 0,
+  is_active INTEGER NOT NULL DEFAULT 1,
+  created_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS promo_redemptions (
+  id TEXT PRIMARY KEY,
+  promo_id TEXT NOT NULL REFERENCES promo_codes(id) ON DELETE CASCADE,
+  user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  coins_awarded INTEGER NOT NULL,
+  created_at TEXT NOT NULL,
+  UNIQUE(promo_id, user_id)
+);
+
+CREATE TABLE IF NOT EXISTS support_tickets (
+  id TEXT PRIMARY KEY,
+  user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  category TEXT NOT NULL,
+  subject TEXT NOT NULL,
+  message TEXT NOT NULL,
+  status TEXT NOT NULL DEFAULT 'OPEN' CHECK (status IN ('OPEN', 'RESOLVED')),
+  admin_reply TEXT,
+  created_at TEXT NOT NULL,
+  resolved_at TEXT
 );

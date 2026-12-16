@@ -91,6 +91,7 @@ export class AppDatabase implements DbRunner {
       this.pgPool = new Pool({ connectionString: config.databaseUrl });
       const schemaSql = this.readSchemaFile('schema.sql');
       await this.pgPool.query(schemaSql);
+      await this.pgPool.query("ALTER TABLE users ADD COLUMN IF NOT EXISTS availability_hours TEXT NOT NULL DEFAULT ''");
       this.runner = new PostgresRunner(this.pgPool);
       return;
     }
@@ -102,6 +103,10 @@ export class AppDatabase implements DbRunner {
     this.sqliteDb = new DatabaseSync(dbPath);
     const schemaSql = this.readSchemaFile('sqlite-schema.sql');
     this.sqliteDb.exec(schemaSql);
+    const cols = this.sqliteDb.prepare('PRAGMA table_info(users)').all() as Array<{ name: string }>;
+    if (!cols.some((c) => c.name === 'availability_hours')) {
+      this.sqliteDb.exec("ALTER TABLE users ADD COLUMN availability_hours TEXT NOT NULL DEFAULT ''");
+    }
     this.runner = new SqliteRunner(this.sqliteDb);
   }
 

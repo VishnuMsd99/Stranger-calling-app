@@ -190,6 +190,7 @@ authRouter.patch('/me', requireUser, async (req: AuthenticatedRequest, res) => {
         languages: z.array(z.string().min(2).max(8)).min(1).optional(),
         moods: z.array(z.string().min(2).max(32)).min(1).optional(),
         bio: z.string().max(240).optional(),
+        availabilityHours: z.string().max(60).optional(),
         avatarId: z
           .string()
           .max(350000)
@@ -217,14 +218,16 @@ authRouter.patch('/me', requireUser, async (req: AuthenticatedRequest, res) => {
         languages = COALESCE($2, languages),
         moods = COALESCE($3, moods),
         bio = COALESCE($4, bio),
-        avatar_id = COALESCE($5, avatar_id),
-        voice_intro_url = COALESCE($6, voice_intro_url)
-       WHERE id = $7`,
+        availability_hours = COALESCE($5, availability_hours),
+        avatar_id = COALESCE($6, avatar_id),
+        voice_intro_url = COALESCE($7, voice_intro_url)
+       WHERE id = $8`,
       [
         body.nickname ?? null,
         body.languages ? JSON.stringify(body.languages) : null,
         body.moods ? JSON.stringify(body.moods) : null,
         body.bio ?? null,
+        body.availabilityHours === undefined ? null : body.availabilityHours.trim(),
         body.avatarId ?? null,
         body.voiceIntroUrl === undefined ? null : body.voiceIntroUrl,
         user.id,
@@ -413,5 +416,41 @@ authRouter.post('/appeal', async (req, res) => {
     res.json({ appealId: id, status: 'OPEN', message: 'Appeal received. Moderation will review within 24 hours.' });
   } catch (err) {
     res.status(400).json({ error: err instanceof Error ? err.message : 'Failed to submit appeal' });
+  }
+});
+
+// In-App Help & Payment Support Tickets
+authRouter.get('/support', requireUser, async (req: AuthenticatedRequest, res) => {
+  const tickets = await db.query(
+    `SELECT id, category, subject, message, status, admin_reply, created_at, resolved_at
+     FROM support_tickets
+     WHERE user_id = $1
+     ORDER BY created_at DESC
+     LIMIT 20`,
+    [req.user!.id]
+  );
+  res.json({ tickets });
+});
+
+authRouter.post('/support', requireUser, async (req: AuthenticatedRequest, res) => {
+  try {
+    const body = z
+      .object({
+        category: z.enum(['Payment / Coins', 'Host KYC / Payout', 'Call Quality', 'Account / Other']),
+        subject: z.string().min(3).max(100),
+        message: z.string().min(8).max(600),
+      })
+      .parse(req.body);
+
+    const id = crypto.randomUUID();
+    const now = new Date().toISOString();
+    await db.execute(
+      `INSERT INTO support_tickets (id, user_id, category, subject, message, status, created_at)
+       VALUES ($1, $2, $3, $4, $5, 'OPEN', $6)`,
+      [id, req.user!.id, body.category, body.subject.trim(), body.message.trim(), now]
+    );
+    res.json({ ticketId: id, status: 'OPEN' });
+  } catch (err) {
+    res.status(400).json({ error: err instanceof Error ? err.message : 'Failed to submit support ticket' });
   }
 });

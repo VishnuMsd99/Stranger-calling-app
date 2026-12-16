@@ -55,9 +55,46 @@ export function emitToUser(userId: string, event: string, payload: unknown): voi
   }
 }
 
+export async function flushHostFreeAlerts(): Promise<void> {
+  if (!ioInstance) return;
+  try {
+    const due = await db.query<UserRow & { watcher_id: string }>(
+      `SELECT h.*, a.watcher_id
+       FROM host_free_alerts a
+       JOIN users h ON h.id = a.host_id
+       WHERE h.is_online = 1
+         AND h.is_busy = 0
+         AND h.is_banned = 0
+         AND h.deleted_at IS NULL
+         AND NOT EXISTS (
+           SELECT 1 FROM user_blocks b
+           WHERE (b.blocker_id = a.watcher_id AND b.blocked_id = h.id)
+              OR (b.blocker_id = h.id AND b.blocked_id = a.watcher_id)
+         )`
+    );
+    if (due.length === 0) return;
+
+    for (const row of due) {
+      await db.execute('DELETE FROM host_free_alerts WHERE watcher_id = $1 AND host_id = $2', [
+        row.watcher_id,
+        row.id,
+      ]);
+      emitToUser(row.watcher_id, 'host:now-free', { host: toPublicProfile(row) });
+    }
+  } catch {
+    // Non-fatal alert dispatch failure
+  }
+}
+
+export function broadcastAnnouncement(announcement: { text: string; active: boolean }): void {
+  if (!ioInstance) return;
+  ioInstance.emit('announcement:updated', announcement);
+}
+
 export function broadcastHostsChanged(): void {
   if (!ioInstance) return;
   ioInstance.emit('hosts:changed');
+  flushHostFreeAlerts().catch(() => undefined);
 }
 
 export async function notifyFavoritesUserOnline(userId: string): Promise<void> {

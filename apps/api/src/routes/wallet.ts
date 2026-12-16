@@ -285,3 +285,68 @@ walletRouter.post('/payouts/request', requireUser, async (req: AuthenticatedRequ
     res.status(400).json({ error: err instanceof Error ? err.message : 'Payout request failed' });
   }
 });
+
+// Promo / Coupon Code Redemption (Server-owned atomic bonus coin credit)
+walletRouter.post('/promo/claim', requireUser, async (req: AuthenticatedRequest, res) => {
+  try {
+    const body = z.object({ code: z.string().min(3).max(24) }).parse(req.body);
+    const user = req.user!;
+    if (user.gender !== 'MALE') {
+      res.status(400).json({ error: 'Promo bonus coins apply to paid caller accounts' });
+      return;
+    }
+
+    const cleanCode = body.code.trim().toUpperCase();
+    const promo = await db.queryOne<{
+      id: string;
+      code: string;
+      bonus_coins: number;
+      max_uses: number;
+      used_count: number;
+      is_active: number;
+    }>('SELECT * FROM promo_codes WHERE UPPER(code) = $1', [cleanCode]);
+
+    if (!promo || !promo.is_active) {
+      res.status(404).json({ error: 'Promo code is invalid or expired' });
+      return;
+    }
+    if (Number(promo.used_count) >= Number(promo.max_uses)) {
+      res.status(409).json({ error: 'This promo code has reached its redemption limit' });
+      return;
+    }
+
+    const already = await db.queryOne<{ id: string }>(
+      'SELECT id FROM promo_redemptions WHERE promo_id = $1 AND user_id = $2',
+      [promo.id, user.id]
+    );
+    if (already) {
+      res.status(409).json({ error: 'You have already redeemed this promo code' });
+      return;
+    }
+
+    const now = new Date().toISOString();
+    const coinsAwarded = Number(promo.bonus_coins);
+    const newBalance = await db.withTransaction(async (tx) => {
+      await tx.execute(
+        `INSERT INTO promo_redemptions (id, promo_id, user_id, coins_awarded, created_at)
+         VALUES ($1, $2, $3, $4, $5)`,
+        [crypto.randomUUID(), promo.id, user.id, coinsAwarded, now]
+      );
+      await tx.execute('UPDATE promo_codes SET used_count = used_count + 1 WHERE id = $1', [promo.id]);
+      await tx.execute('UPDATE users SET coin_balance = coin_balance + $1 WHERE id = $2', [coinsAwarded, user.id]);
+      await tx.execute(
+        `INSERT INTO wallet_transactions (id, user_id, ledger_type, tx_type, amount, reference_id, description, created_at)
+         VALUES ($1, $2, 'COIN', 'PROMO_CODE', $3, $4, $5, $6)`,
+        [crypto.randomUUID(), user.id, coinsAwarded, promo.id, `Promo code ${promo.code}`, now]
+      );
+      const updated = await tx.queryOne<{ coin_balance: number }>('SELECT coin_balance FROM users WHERE id = $1', [
+        user.id,
+      ]);
+      return Number(updated?.coin_balance ?? 0);
+    });
+
+    res.json({ code: promo.code, coinsAwarded, coinBalance: newBalance });
+  } catch (err) {
+    res.status(400).json({ error: err instanceof Error ? err.message : 'Promo redemption failed' });
+  }
+});

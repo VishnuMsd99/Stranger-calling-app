@@ -154,6 +154,31 @@ interface SafetyOverview {
   }>;
 }
 
+interface LeaderboardHost {
+  id: string;
+  publicHandle: string;
+  nickname: string;
+  avatarId: string;
+  languages: string[];
+  isOnline: boolean;
+  isBusy: boolean;
+  weeklyMinutes: number;
+  ratingAvg: number | null;
+  ratingCount: number;
+  rank: number;
+  badge: string;
+}
+
+interface SupportTicketItem {
+  id: string;
+  category: string;
+  subject: string;
+  message: string;
+  status: string;
+  admin_reply: string | null;
+  created_at: string;
+}
+
 type TabKey = 'meet' | 'again' | 'favorites' | 'wallet' | 'me';
 
 interface SavedAccount {
@@ -295,6 +320,19 @@ export default function HomePage() {
   const [appealMessage, setAppealMessage] = useState('');
   const [submittingAppeal, setSubmittingAppeal] = useState(false);
   const [appealSuccess, setAppealSuccess] = useState<string | null>(null);
+  const [watchingFreeIds, setWatchingFreeIds] = useState<string[]>([]);
+  const [leaderboard, setLeaderboard] = useState<LeaderboardHost[]>([]);
+  const [announcement, setAnnouncement] = useState<{ text: string; active: boolean }>({ text: '', active: false });
+  const [announcementDismissed, setAnnouncementDismissed] = useState(false);
+  const [promoCodeInput, setPromoCodeInput] = useState('');
+  const [claimingPromo, setClaimingPromo] = useState(false);
+  const [supportTickets, setSupportTickets] = useState<SupportTicketItem[]>([]);
+  const [supportCategory, setSupportCategory] = useState<
+    'Payment / Coins' | 'Host KYC / Payout' | 'Call Quality' | 'Account / Other'
+  >('Payment / Coins');
+  const [supportSubject, setSupportSubject] = useState('');
+  const [supportMessage, setSupportMessage] = useState('');
+  const [submittingSupport, setSubmittingSupport] = useState(false);
   const [kycSelfieUrl, setKycSelfieUrl] = useState('');
   const [kycVoiceUrl, setKycVoiceUrl] = useState('');
   const [uploadingKycSelfie, setUploadingKycSelfie] = useState(false);
@@ -309,6 +347,7 @@ export default function HomePage() {
   const [notifBannerDismissed, setNotifBannerDismissed] = useState(false);
   const [editNickname, setEditNickname] = useState('');
   const [editBio, setEditBio] = useState('');
+  const [editAvailabilityHours, setEditAvailabilityHours] = useState('');
   const [editAvatar, setEditAvatar] = useState('avatar-1');
   const [savingProfile, setSavingProfile] = useState(false);
   const [uploadingPhoto, setUploadingPhoto] = useState(false);
@@ -374,33 +413,52 @@ export default function HomePage() {
   }, []);
 
   const refreshProfileAndData = useCallback(async (authToken: string) => {
-    const [meRes, metaRes, hostsRes, packsRes, walletRes, refRes, reconnectRes, recentRes, favRes, safetyRes] =
-      await Promise.all([
-        apiFetch<{ user: SelfProfile }>('/api/auth/me', {}, authToken),
-        apiFetch<{
-          appName?: string;
-          truecallerPartnerKey?: string;
-          languages: LanguageMeta[];
-          moods: string[];
-          rates: typeof rates;
-        }>('/api/discovery/meta'),
-        apiFetch<{ hosts: PublicProfile[] }>('/api/discovery/hosts', {}, authToken),
-        apiFetch<{ packs: CoinPack[] }>('/api/wallet/packs'),
-        apiFetch<WalletSummary>('/api/wallet/summary', {}, authToken),
-        apiFetch<ReferralSummary>('/api/auth/referral/summary', {}, authToken).catch(() => null),
-        apiFetch<{ invites: ReconnectInvite[] }>('/api/calls/reconnects', {}, authToken).catch(() => ({ invites: [] })),
-        apiFetch<{ calls: RecentCallItem[] }>('/api/calls/recent', {}, authToken).catch(() => ({ calls: [] })),
-        apiFetch<{ favorites: FavoriteProfile[] }>('/api/calls/favorites', {}, authToken).catch(() => ({
-          favorites: [],
-        })),
-        apiFetch<SafetyOverview>('/api/calls/safety/overview', {}, authToken).catch(() => ({ reports: [], blocks: [] })),
-      ]);
+    const [
+      meRes,
+      metaRes,
+      hostsRes,
+      packsRes,
+      walletRes,
+      refRes,
+      reconnectRes,
+      recentRes,
+      favRes,
+      safetyRes,
+      lbRes,
+      supportRes,
+    ] = await Promise.all([
+      apiFetch<{ user: SelfProfile }>('/api/auth/me', {}, authToken),
+      apiFetch<{
+        appName?: string;
+        truecallerPartnerKey?: string;
+        languages: LanguageMeta[];
+        moods: string[];
+        rates: typeof rates;
+        announcement?: { text: string; active: boolean };
+      }>('/api/discovery/meta'),
+      apiFetch<{ hosts: PublicProfile[]; watchingFreeIds?: string[] }>('/api/discovery/hosts', {}, authToken),
+      apiFetch<{ packs: CoinPack[] }>('/api/wallet/packs'),
+      apiFetch<WalletSummary>('/api/wallet/summary', {}, authToken),
+      apiFetch<ReferralSummary>('/api/auth/referral/summary', {}, authToken).catch(() => null),
+      apiFetch<{ invites: ReconnectInvite[] }>('/api/calls/reconnects', {}, authToken).catch(() => ({ invites: [] })),
+      apiFetch<{ calls: RecentCallItem[] }>('/api/calls/recent', {}, authToken).catch(() => ({ calls: [] })),
+      apiFetch<{ favorites: FavoriteProfile[] }>('/api/calls/favorites', {}, authToken).catch(() => ({
+        favorites: [],
+      })),
+      apiFetch<SafetyOverview>('/api/calls/safety/overview', {}, authToken).catch(() => ({ reports: [], blocks: [] })),
+      apiFetch<{ leaderboard: LeaderboardHost[] }>('/api/discovery/leaderboard', {}, authToken).catch(() => ({
+        leaderboard: [],
+      })),
+      apiFetch<{ tickets: SupportTicketItem[] }>('/api/auth/support', {}, authToken).catch(() => ({ tickets: [] })),
+    ]);
     setMe(meRes.user);
     setEditNickname(meRes.user.nickname);
     setEditBio(meRes.user.bio || '');
+    setEditAvailabilityHours(meRes.user.availabilityHours || '');
     setEditAvatar(meRes.user.avatarId || 'avatar-1');
     if (metaRes.appName) setAppName(metaRes.appName);
     if (metaRes.truecallerPartnerKey) setTruecallerPartnerKey(metaRes.truecallerPartnerKey);
+    if (metaRes.announcement) setAnnouncement(metaRes.announcement);
     rememberAccount(authToken, meRes.user);
     setLanguages(metaRes.languages);
     const chosen = typeof window !== 'undefined' ? localStorage.getItem(`app_lang_chosen_${meRes.user.id}`) : null;
@@ -418,6 +476,7 @@ export default function HomePage() {
     setMoods(metaRes.moods);
     setRates(metaRes.rates);
     setHosts(hostsRes.hosts);
+    setWatchingFreeIds(hostsRes.watchingFreeIds || []);
     setPacks(packsRes.packs);
     setWalletSummary(walletRes);
     if (refRes) setReferralSummary(refRes);
@@ -425,6 +484,8 @@ export default function HomePage() {
     setRecentCalls(recentRes.calls);
     setFavorites(favRes.favorites);
     setSafetyOverview(safetyRes);
+    setLeaderboard(lbRes.leaderboard);
+    setSupportTickets(supportRes.tickets);
   }, [rememberAccount]);
 
   useEffect(() => {
@@ -500,12 +561,46 @@ export default function HomePage() {
     });
 
     s.on('hosts:changed', () => {
-      apiFetch<{ hosts: PublicProfile[] }>('/api/discovery/hosts', {}, token)
-        .then((res) => setHosts(res.hosts))
+      apiFetch<{ hosts: PublicProfile[]; watchingFreeIds?: string[] }>('/api/discovery/hosts', {}, token)
+        .then((res) => {
+          setHosts(res.hosts);
+          if (res.watchingFreeIds) setWatchingFreeIds(res.watchingFreeIds);
+        })
         .catch(() => undefined);
       apiFetch<{ favorites: FavoriteProfile[] }>('/api/calls/favorites', {}, token)
         .then((res) => setFavorites(res.favorites))
         .catch(() => undefined);
+    });
+
+    s.on('host:now-free', (payload: { host: PublicProfile }) => {
+      if (!payload?.host) return;
+      setWatchingFreeIds((prev) => prev.filter((id) => id !== payload.host.id));
+      const msg = `${payload.host.nickname} finished their call and is free now!`;
+      notify(msg);
+      if (typeof window !== 'undefined' && 'Notification' in window && Notification.permission === 'granted') {
+        try {
+          new Notification(msg, {
+            body: `Open ${appName} Host Live to call ${payload.host.nickname}.`,
+            tag: `host-free-${payload.host.id}`,
+          });
+        } catch {
+          // Ignore browser Notification API error
+        }
+      }
+      apiFetch<{ hosts: PublicProfile[]; watchingFreeIds?: string[] }>('/api/discovery/hosts', {}, token)
+        .then((res) => {
+          setHosts(res.hosts);
+          if (res.watchingFreeIds) setWatchingFreeIds(res.watchingFreeIds);
+        })
+        .catch(() => undefined);
+    });
+
+    s.on('announcement:updated', (next: { text: string; active: boolean }) => {
+      if (!next) return;
+      setAnnouncement(next);
+      if (next.active && next.text) {
+        setAnnouncementDismissed(false);
+      }
     });
 
     s.on('favorite:online', (payload: { user: PublicProfile }) => {
@@ -1318,6 +1413,67 @@ export default function HomePage() {
     }
   }
 
+  async function toggleWatchFree(hostId: string, nicknameLabel: string) {
+    if (!token) return;
+    try {
+      const res = await apiFetch<{ watching: boolean }>(`/api/discovery/watch-free/${hostId}`, { method: 'POST' }, token);
+      setWatchingFreeIds((prev) =>
+        res.watching ? Array.from(new Set([...prev, hostId])) : prev.filter((id) => id !== hostId)
+      );
+      notify(res.watching ? `Alert set! We'll notify you when ${nicknameLabel} is free.` : `Alert removed for ${nicknameLabel}`);
+    } catch (err) {
+      notify(err instanceof Error ? err.message : 'Could not update availability alert');
+    }
+  }
+
+  async function handleClaimPromo(e: React.FormEvent) {
+    e.preventDefault();
+    if (!token || !promoCodeInput.trim() || claimingPromo) return;
+    setClaimingPromo(true);
+    try {
+      const res = await apiFetch<{ code: string; coinsAwarded: number }>(
+        '/api/wallet/promo/claim',
+        { method: 'POST', body: JSON.stringify({ code: promoCodeInput.trim() }) },
+        token
+      );
+      setPromoCodeInput('');
+      notify(`Promo ${res.code} applied! +${res.coinsAwarded} coins added`);
+      await refreshProfileAndData(token);
+    } catch (err) {
+      notify(err instanceof Error ? err.message : 'Invalid promo code');
+    } finally {
+      setClaimingPromo(false);
+    }
+  }
+
+  async function handleSubmitSupport(e: React.FormEvent) {
+    e.preventDefault();
+    if (!token || submittingSupport) return;
+    setSubmittingSupport(true);
+    try {
+      const res = await apiFetch<{ ticketId: string }>(
+        '/api/auth/support',
+        {
+          method: 'POST',
+          body: JSON.stringify({
+            category: supportCategory,
+            subject: supportSubject.trim(),
+            message: supportMessage.trim(),
+          }),
+        },
+        token
+      );
+      setSupportSubject('');
+      setSupportMessage('');
+      notify(`Support ticket #${res.ticketId.slice(0, 6)} submitted`);
+      await refreshProfileAndData(token);
+    } catch (err) {
+      notify(err instanceof Error ? err.message : 'Could not send support ticket');
+    } finally {
+      setSubmittingSupport(false);
+    }
+  }
+
   async function handleWithdraw(e: React.FormEvent) {
     e.preventDefault();
     if (!token) return;
@@ -1345,7 +1501,12 @@ export default function HomePage() {
         '/api/auth/me',
         {
           method: 'PATCH',
-          body: JSON.stringify({ nickname: editNickname, bio: editBio, avatarId: editAvatar }),
+          body: JSON.stringify({
+            nickname: editNickname,
+            bio: editBio,
+            availabilityHours: isFemaleUser ? editAvailabilityHours : undefined,
+            avatarId: editAvatar,
+          }),
         },
         token
       );
@@ -2198,6 +2359,26 @@ export default function HomePage() {
         </div>
       </header>
 
+      {/* Admin Live Announcement Banner */}
+      {announcement.active && announcement.text && !announcementDismissed && !incomingCall && (
+        <div className="mx-auto mt-3 max-w-5xl px-3.5 sm:px-6">
+          <div className="flex items-center justify-between gap-3 rounded-2xl border border-[#ffc359] bg-[#fffaf0] px-3.5 py-2.5 text-xs text-[#242035]">
+            <div className="flex min-w-0 items-center gap-2">
+              <Sparkles className="h-4 w-4 shrink-0 text-[#fc6149]" />
+              <p className="truncate font-bold sm:whitespace-normal">{announcement.text}</p>
+            </div>
+            <button
+              type="button"
+              onClick={() => setAnnouncementDismissed(true)}
+              aria-label="Dismiss announcement"
+              className="shrink-0 p-1 text-[#6e6782] hover:text-[#242035]"
+            >
+              <X className="h-3.5 w-3.5" />
+            </button>
+          </div>
+        </div>
+      )}
+
       {/* Push Alert Permission Prompt */}
       {!notifBannerDismissed && notifPerm === 'default' && !incomingCall && (
         <div className="mx-auto mt-3 max-w-5xl px-3.5 sm:px-6">
@@ -2706,6 +2887,7 @@ export default function HomePage() {
                           <p className="truncate text-[11px] text-[#6e6782]">
                             {languages.find((l) => l.code === host.languages[0])?.label || host.languages[0]}
                             {host.moods[0] ? ` · ${host.moods[0]}` : ''}
+                            {!host.isOnline && host.availabilityHours ? ` · Usual: ${host.availabilityHours}` : ''}
                           </p>
                         </div>
                       </div>
@@ -2725,13 +2907,28 @@ export default function HomePage() {
                             <Heart className={`h-3.5 w-3.5 ${favoriteIdSet.has(host.id) ? 'fill-current' : ''}`} />
                           </button>
                         )}
-                        <button
-                          disabled={host.isBusy}
-                          onClick={() => startDirectCall(host.id, 'AUDIO', host.moods[0])}
-                          className="btn-press rounded-xl bg-[#f0edff] px-3 py-2 text-xs font-bold text-[#5833c6] disabled:opacity-45"
-                        >
-                          {host.isBusy ? 'Busy' : 'Ring'}
-                        </button>
+                        {host.isBusy ? (
+                          <button
+                            type="button"
+                            onClick={() => toggleWatchFree(host.id, host.nickname)}
+                            className={`btn-press inline-flex items-center gap-1 rounded-xl px-3 py-2 text-xs font-bold ${
+                              watchingFreeIds.includes(host.id)
+                                ? 'bg-[#ecf8f1] text-[#107758] ring-1 ring-[#107758]/25'
+                                : 'bg-[#fff9eb] text-[#b45309] ring-1 ring-[#ffc359]/40'
+                            }`}
+                          >
+                            <Bell className="h-3 w-3" />
+                            {watchingFreeIds.includes(host.id) ? 'Alert set' : 'Notify me'}
+                          </button>
+                        ) : (
+                          <button
+                            type="button"
+                            onClick={() => startDirectCall(host.id, 'AUDIO', host.moods[0])}
+                            className="btn-press rounded-xl bg-[#f0edff] px-3 py-2 text-xs font-bold text-[#5833c6]"
+                          >
+                            Ring
+                          </button>
+                        )}
                       </div>
                     </div>
                   ))}
@@ -2771,6 +2968,72 @@ export default function HomePage() {
                       Show all hosts
                     </button>
                   )}
+                </div>
+              </div>
+            )}
+
+            {/* Weekly Top Voices & Badges Leaderboard */}
+            {leaderboard.length > 0 && (
+              <div className="space-y-2.5 pt-2">
+                <div className="flex items-center justify-between px-1">
+                  <div className="flex items-center gap-1.5">
+                    <Star className="h-3.5 w-3.5 fill-[#f59e0b] text-[#f59e0b]" />
+                    <h2 className="text-xs font-bold text-[#242035]">Top Voices This Week</h2>
+                  </div>
+                  <span className="text-[11px] text-[#6e6782]">Verified & Alias-Only</span>
+                </div>
+                <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                  {leaderboard.slice(0, 4).map((entry) => (
+                    <div
+                      key={entry.id}
+                      className="flex items-center justify-between gap-2.5 rounded-[18px] border border-[#e7e4ed] bg-white px-3.5 py-2.5"
+                    >
+                      <div className="flex min-w-0 flex-1 items-center gap-2.5">
+                        <span
+                          className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-[11px] font-extrabold ${
+                            entry.rank === 1
+                              ? 'bg-[#fff9eb] text-[#b45309] ring-1 ring-[#ffc359]'
+                              : 'bg-[#f0edff] text-[#5833c6]'
+                          }`}
+                        >
+                          #{entry.rank}
+                        </span>
+                        <AvatarArt avatarId={entry.avatarId} nickname={entry.nickname} size={36} />
+                        <div className="min-w-0">
+                          <div className="flex items-center gap-1.5">
+                            <span className="truncate text-xs font-bold text-[#242035]">{entry.nickname}</span>
+                            <span className="shrink-0 rounded-full bg-[#f0edff] px-2 py-0.5 text-[9px] font-bold text-[#5833c6]">
+                              {entry.badge}
+                            </span>
+                          </div>
+                          <p className="truncate text-[10px] text-[#6e6782] tabular-nums">
+                            {entry.weeklyMinutes}m this week
+                            {typeof entry.ratingAvg === 'number' ? ` · ★ ${entry.ratingAvg.toFixed(1)}` : ''}
+                          </p>
+                        </div>
+                      </div>
+
+                      {entry.isBusy ? (
+                        <button
+                          type="button"
+                          onClick={() => toggleWatchFree(entry.id, entry.nickname)}
+                          className="btn-press shrink-0 rounded-xl bg-[#fff9eb] px-2.5 py-1.5 text-[11px] font-bold text-[#b45309]"
+                        >
+                          {watchingFreeIds.includes(entry.id) ? 'Alert set' : 'Notify'}
+                        </button>
+                      ) : entry.isOnline ? (
+                        <button
+                          type="button"
+                          onClick={() => startDirectCall(entry.id, 'AUDIO')}
+                          className="btn-press shrink-0 rounded-xl bg-[#6845d7] px-2.5 py-1.5 text-[11px] font-bold text-white"
+                        >
+                          Call
+                        </button>
+                      ) : (
+                        <span className="shrink-0 text-[10px] font-semibold text-[#6e6782]">Offline</span>
+                      )}
+                    </div>
+                  ))}
                 </div>
               </div>
             )}
@@ -3264,6 +3527,36 @@ export default function HomePage() {
                 </button>
               </section>
 
+              {/* Promo / Coupon Code Redemption */}
+              <section className="rounded-[22px] border border-[#e7e4ed] bg-white p-4">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <h2 className="text-sm font-bold text-[#242035]">Have a Promo Code?</h2>
+                    <p className="text-[11px] text-[#6e6782]">Redeem offer codes for instant bonus coins</p>
+                  </div>
+                  <span className="rounded-full bg-[#f0edff] px-2.5 py-0.5 text-[10px] font-bold text-[#5833c6]">
+                    Try WEBTOOLINER50
+                  </span>
+                </div>
+                <form onSubmit={handleClaimPromo} className="mt-3 flex gap-2">
+                  <input
+                    aria-label="Promo code"
+                    spellCheck={false}
+                    value={promoCodeInput}
+                    onChange={(e) => setPromoCodeInput(e.target.value.toUpperCase())}
+                    placeholder="Enter promo code…"
+                    className="min-w-0 flex-1 rounded-2xl border border-[#e7e4ed] bg-[#fbfaf8] px-3.5 py-2 text-sm font-bold uppercase outline-none focus:border-[#6845d7]"
+                  />
+                  <button
+                    type="submit"
+                    disabled={claimingPromo || !promoCodeInput.trim()}
+                    className="btn-press shrink-0 rounded-2xl bg-[#6845d7] px-4 py-2 text-xs font-bold text-white disabled:opacity-50"
+                  >
+                    {claimingPromo ? 'Applying…' : 'Apply'}
+                  </button>
+                </form>
+              </section>
+
               <section>
                 <div className="mb-3 flex items-center justify-between">
                   <h2 className="text-base font-bold text-[#242035]">Coin Recharge Store</h2>
@@ -3717,6 +4010,35 @@ export default function HomePage() {
                 />
               </div>
 
+              {isFemaleUser && (
+                <div>
+                  <label className="block text-xs font-bold text-[#242035]">Usual Online Hours (shown when offline)</label>
+                  <input
+                    value={editAvailabilityHours}
+                    maxLength={60}
+                    onChange={(e) => setEditAvailabilityHours(e.target.value)}
+                    placeholder="e.g. 8 PM – 11 PM IST"
+                    className="mt-1.5 w-full rounded-2xl border border-[#e7e4ed] bg-[#fbfaf8] px-3.5 py-2 text-sm outline-none focus:border-[#6845d7]"
+                  />
+                  <div className="mt-1.5 flex flex-wrap gap-1.5">
+                    {['Morning 9–12', 'Evening 6–9', 'Night 8–11', 'Late Night 10–1'].map((slot) => (
+                      <button
+                        key={slot}
+                        type="button"
+                        onClick={() => setEditAvailabilityHours(slot)}
+                        className={`rounded-full px-2.5 py-1 text-[10px] font-bold transition ${
+                          editAvailabilityHours === slot
+                            ? 'bg-[#6845d7] text-white'
+                            : 'bg-[#f0edff] text-[#5833c6] hover:brightness-95'
+                        }`}
+                      >
+                        {slot}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
+
               <button
                 type="submit"
                 disabled={savingProfile}
@@ -3851,6 +4173,81 @@ export default function HomePage() {
                         >
                           Unblock
                         </button>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+
+              {/* In-App Help & Payment Support */}
+              <div className="border-t border-[#e7e4ed] pt-4">
+                <h3 className="text-xs font-bold text-[#242035]">Help & Payment Support</h3>
+                <p className="mt-0.5 text-[11px] text-[#6e6782]">
+                  Report payment delays, KYC queries, or call issues directly to our team.
+                </p>
+                <form onSubmit={handleSubmitSupport} className="mt-3 space-y-2.5">
+                  <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                    <select
+                      aria-label="Support category"
+                      value={supportCategory}
+                      onChange={(e) =>
+                        setSupportCategory(
+                          e.target.value as 'Payment / Coins' | 'Host KYC / Payout' | 'Call Quality' | 'Account / Other'
+                        )
+                      }
+                      className="rounded-2xl border border-[#e7e4ed] bg-[#fbfaf8] px-3 py-2 text-xs font-semibold text-[#242035] outline-none focus:border-[#6845d7]"
+                    >
+                      <option>Payment / Coins</option>
+                      <option>Host KYC / Payout</option>
+                      <option>Call Quality</option>
+                      <option>Account / Other</option>
+                    </select>
+                    <input
+                      required
+                      aria-label="Support subject"
+                      value={supportSubject}
+                      onChange={(e) => setSupportSubject(e.target.value)}
+                      placeholder="Short subject…"
+                      className="rounded-2xl border border-[#e7e4ed] bg-[#fbfaf8] px-3 py-2 text-xs text-[#242035] outline-none focus:border-[#6845d7]"
+                    />
+                  </div>
+                  <textarea
+                    required
+                    rows={2}
+                    minLength={8}
+                    aria-label="Support message"
+                    value={supportMessage}
+                    onChange={(e) => setSupportMessage(e.target.value)}
+                    placeholder="Describe your order, handle, or issue…"
+                    className="w-full rounded-2xl border border-[#e7e4ed] bg-[#fbfaf8] px-3 py-2 text-xs text-[#242035] outline-none focus:border-[#6845d7]"
+                  />
+                  <button
+                    type="submit"
+                    disabled={submittingSupport}
+                    className="btn-press rounded-2xl bg-[#242035] px-4 py-2 text-xs font-bold text-white disabled:opacity-50"
+                  >
+                    {submittingSupport ? 'Sending…' : 'Send support ticket'}
+                  </button>
+                </form>
+
+                {supportTickets.length > 0 && (
+                  <div className="mt-3 space-y-2">
+                    {supportTickets.slice(0, 4).map((t) => (
+                      <div key={t.id} className="rounded-2xl bg-[#fbfaf8] px-3.5 py-2.5 text-xs ring-1 ring-[#e7e4ed]">
+                        <div className="flex items-center justify-between font-bold text-[#242035]">
+                          <span className="truncate">
+                            {t.category} · {t.subject}
+                          </span>
+                          <span className={t.status === 'RESOLVED' ? 'text-[#107758]' : 'text-[#6845d7]'}>
+                            {t.status}
+                          </span>
+                        </div>
+                        <p className="mt-0.5 text-[11px] text-[#6e6782]">{t.message}</p>
+                        {t.admin_reply && (
+                          <p className="mt-1 rounded-xl bg-[#ecf8f1] px-2.5 py-1.5 text-[11px] font-medium text-[#107758]">
+                            Support Reply: {t.admin_reply}
+                          </p>
+                        )}
                       </div>
                     ))}
                   </div>
