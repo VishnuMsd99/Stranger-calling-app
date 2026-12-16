@@ -251,8 +251,8 @@ callsRouter.get('/recent', requireUser, async (req: AuthenticatedRequest, res) =
 callsRouter.get('/favorites', requireUser, async (req: AuthenticatedRequest, res) => {
   const me = req.user!;
   const blocked = await getBlockedUserIds(me.id);
-  const rows = await db.query<UserRow & { favorited_at: string }>(
-    `SELECT u.*, f.created_at AS favorited_at
+  const rows = await db.query<UserRow & { favorited_at: string; fav_note?: string }>(
+    `SELECT u.*, f.created_at AS favorited_at, COALESCE(f.note, '') AS fav_note
      FROM user_favorites f
      JOIN users u ON u.id = f.favorite_user_id
      WHERE f.user_id = $1 AND u.is_banned = 0 AND u.deleted_at IS NULL
@@ -266,6 +266,7 @@ callsRouter.get('/favorites', requireUser, async (req: AuthenticatedRequest, res
       .map((u) => ({
         ...toPublicProfile(u),
         favoritedAt: u.favorited_at,
+        note: u.fav_note ?? '',
       })),
   });
 });
@@ -282,13 +283,47 @@ callsRouter.post('/favorites/:targetUserId', requireUser, async (req: Authentica
     res.status(403).json({ error: 'Cannot favorite a blocked user' });
     return;
   }
+  const note = typeof req.body?.note === 'string' ? req.body.note.trim().slice(0, 240) : undefined;
+  const now = new Date().toISOString();
+  if (typeof note === 'string') {
+    await db.execute(
+      `INSERT INTO user_favorites (user_id, favorite_user_id, note, created_at)
+       VALUES ($1, $2, $3, $4)
+       ON CONFLICT (user_id, favorite_user_id) DO UPDATE SET note = EXCLUDED.note`,
+      [me.id, targetId, note, now]
+    );
+  } else {
+    await db.execute(
+      `INSERT INTO user_favorites (user_id, favorite_user_id, created_at)
+       VALUES ($1, $2, $3)
+       ON CONFLICT (user_id, favorite_user_id) DO NOTHING`,
+      [me.id, targetId, now]
+    );
+  }
+  res.json({ favorited: true, targetUserId: targetId, note });
+});
+
+callsRouter.put('/favorites/:targetUserId/note', requireUser, async (req: AuthenticatedRequest, res) => {
+  const me = req.user!;
+  const targetId = String(req.params.targetUserId);
+  if (targetId === me.id) {
+    res.status(400).json({ error: 'Cannot note yourself' });
+    return;
+  }
+  const blocked = await getBlockedUserIds(me.id);
+  if (blocked.has(targetId)) {
+    res.status(403).json({ error: 'Cannot pin a blocked user' });
+    return;
+  }
+  const note = typeof req.body?.note === 'string' ? req.body.note.trim().slice(0, 240) : '';
+  const now = new Date().toISOString();
   await db.execute(
-    `INSERT INTO user_favorites (user_id, favorite_user_id, created_at)
-     VALUES ($1, $2, $3)
-     ON CONFLICT (user_id, favorite_user_id) DO NOTHING`,
-    [me.id, targetId, new Date().toISOString()]
+    `INSERT INTO user_favorites (user_id, favorite_user_id, note, created_at)
+     VALUES ($1, $2, $3, $4)
+     ON CONFLICT (user_id, favorite_user_id) DO UPDATE SET note = EXCLUDED.note`,
+    [me.id, targetId, note, now]
   );
-  res.json({ favorited: true, targetUserId: targetId });
+  res.json({ favorited: true, targetUserId: targetId, note });
 });
 
 callsRouter.delete('/favorites/:targetUserId', requireUser, async (req: AuthenticatedRequest, res) => {

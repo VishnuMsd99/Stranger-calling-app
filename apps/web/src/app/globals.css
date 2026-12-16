@@ -292,3 +292,15 @@ textarea {
     transition: none !important;
   }
 }
+
+.no-capture-surface {
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+}
+
+@media print {
+  body {
+    display: none !important;
+  }
+}

@@ -11,16 +11,13 @@ import {
   Gift,
   Heart,
   Languages,
-  MessageCircle,
   Mic,
   MicOff,
   PhoneOff,
   Pin,
   RefreshCw,
-  Send,
   Shield,
   Sparkles,
-  Trash2,
   Video,
   VideoOff,
   X,
@@ -28,16 +25,7 @@ import {
 import { Socket } from 'socket.io-client';
 import { AvatarArt } from '@/components/AvatarArt';
 import { ActiveCallSession, apiFetch, CallEndSummary, getApiUrl, SelfProfile } from '@/lib/api';
-import { containsRestrictedContactInfo, getTopicDeck } from '@/lib/prompts';
-
-interface ChatItem {
-  id: string;
-  senderNickname: string;
-  messageType: 'TEXT' | 'GIFT' | 'ICEBREAKER';
-  content: string;
-  giftCoins?: number;
-  isMine?: boolean;
-}
+import { getTopicDeck } from '@/lib/prompts';
 
 interface IcebreakerCard {
   id: string;
@@ -190,14 +178,7 @@ export default function ActiveCallStage({
   const [mediaStatus, setMediaStatus] = useState('Connecting audio booth...');
   const [needsPlayTap, setNeedsPlayTap] = useState(false);
 
-  const [chatOpen, setChatOpen] = useState(false);
-  const chatOpenRef = useRef(false);
-  const [unreadChat, setUnreadChat] = useState(0);
   const [videoCover, setVideoCover] = useState(false);
-  const [chatInput, setChatInput] = useState('');
-  const [chatWarning, setChatWarning] = useState('Please keep contact and payment details private.');
-  const [chatError, setChatError] = useState(false);
-  const [messages, setMessages] = useState<ChatItem[]>([]);
 
   const topicDeck = getTopicDeck(session.topic || session.peer.moods?.[0] || 'Chill Talk');
   const [icebreakers, setIcebreakers] = useState<IcebreakerCard[]>([]);
@@ -233,6 +214,8 @@ export default function ActiveCallStage({
   const remoteAudioRef = useRef<HTMLAudioElement | null>(null);
   const localStreamRef = useRef<MediaStream | null>(null);
   const remoteStreamRef = useRef<MediaStream | null>(null);
+  const remoteAudioOnlyStreamRef = useRef<MediaStream | null>(null);
+  const keepAliveCtxRef = useRef<AudioContext | null>(null);
   const pcRef = useRef<RTCPeerConnection | null>(null);
   const lkRoomRef = useRef<Room | null>(null);
   const darkPausedRef = useRef(false);
@@ -264,24 +247,25 @@ export default function ActiveCallStage({
   const [videoSwitchNotice, setVideoSwitchNotice] = useState<string | null>(null);
   const [videoSwitchBusy, setVideoSwitchBusy] = useState(false);
 
-  // Chat scroll & focus refs
-  const chatPanelRef = useRef<HTMLDivElement | null>(null);
-  const chatMessagesEndRef = useRef<HTMLDivElement | null>(null);
-  const chatInputRef = useRef<HTMLInputElement | null>(null);
+  // Back button guard & Screenshot / Screen-Record privacy shield
+  const [backGuardToast, setBackGuardToast] = useState(false);
+  const [securityShieldActive, setSecurityShieldActive] = useState(false);
+  const [windowBlurred, setWindowBlurred] = useState(false);
 
-  // Rich Gifting state & user preferences
+  // Pin + Private Note state (replaces in-call chat!)
+  const [noteOpen, setNoteOpen] = useState(false);
+  const [pinNote, setPinNote] = useState('');
+  const [pinNoteSaving, setPinNoteSaving] = useState(false);
+  const [pinNoteSavedMsg, setPinNoteSavedMsg] = useState<string | null>(null);
+
+  // Simplified Boys-only Gift Sheet state + Gift Received Thank-You Reactions
   const [giftSheetOpen, setGiftSheetOpen] = useState(false);
-  const [giftCategory, setGiftCategory] = useState<'All' | GiftCategory | 'Favorites'>('All');
   const [selectedGiftName, setSelectedGiftName] = useState<string>('Rose');
   const [giftQuantity, setGiftQuantity] = useState<1 | 5 | 10 | 20>(1);
   const [giftConfirmPending, setGiftConfirmPending] = useState(false);
   const [giftSending, setGiftSending] = useState(false);
   const [giftSheetError, setGiftSheetError] = useState<string | null>(null);
-  const [giftPreviewKey, setGiftPreviewKey] = useState(0);
-  const [recentGifts, setRecentGifts] = useState<string[]>([]);
-  const [favoriteGifts, setFavoriteGifts] = useState<string[]>([]);
   const [myCoinBalance, setMyCoinBalance] = useState<number>(me.coinBalance);
-  const [reducedMotionPref, setReducedMotionPref] = useState<boolean>(false);
   const [disableGiftAnimations, setDisableGiftAnimations] = useState<boolean>(false);
   const disableGiftAnimationsRef = useRef(false);
   disableGiftAnimationsRef.current = disableGiftAnimations;
@@ -297,33 +281,24 @@ export default function ActiveCallStage({
   } | null>(null);
   const [senderReactionToast, setSenderReactionToast] = useState<{ text: string } | null>(null);
 
-  // Load Gift favorites, recently sent, and animation preferences
+  // Load saved animation toggle + existing pin note for this peer
   useEffect(() => {
     try {
-      const savedFavs = localStorage.getItem(`wt_fav_gifts_${me.id}`);
-      if (savedFavs) {
-        const parsed = JSON.parse(savedFavs);
-        if (Array.isArray(parsed)) setFavoriteGifts(parsed.filter((v): v is string => typeof v === 'string'));
-      }
-      const savedRecent = localStorage.getItem(`wt_recent_gifts_${me.id}`);
-      if (savedRecent) {
-        const parsed = JSON.parse(savedRecent);
-        if (Array.isArray(parsed)) setRecentGifts(parsed.filter((v): v is string => typeof v === 'string'));
-      }
-      const savedReduced = localStorage.getItem('wt_gift_reduced_motion');
-      if (savedReduced !== null) {
-        setReducedMotionPref(savedReduced === '1');
-      } else if (typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) {
-        setReducedMotionPref(true);
-      }
       const savedDisabled = localStorage.getItem('wt_gift_animations_disabled');
-      if (savedDisabled === '1') {
-        setDisableGiftAnimations(true);
-      }
+      if (savedDisabled === '1') setDisableGiftAnimations(true);
     } catch {
       // Ignore storage access errors
     }
-  }, [me.id]);
+    apiFetch<{ favorites: Array<{ id: string; note?: string }> }>('/api/calls/favorites', {}, token)
+      .then((res) => {
+        const match = res.favorites?.find((f) => f.id === session.peer.id);
+        if (match) {
+          setFavorited(true);
+          if (match.note) setPinNote(match.note);
+        }
+      })
+      .catch(() => undefined);
+  }, [session.peer.id, token]);
 
   useEffect(() => {
     if (me.gender === 'MALE') {
@@ -331,21 +306,78 @@ export default function ActiveCallStage({
     }
   }, [me.gender, remainingCoins]);
 
-  // Smooth auto-scroll whenever Chat opens or new messages arrive
+  // Prevent browser / Android hardware Back button from disconnecting active call
   useEffect(() => {
-    if (!chatOpen) return;
-    const t = setTimeout(() => {
-      chatPanelRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
-      chatMessagesEndRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
-      chatInputRef.current?.focus({ preventScroll: true });
-    }, 65);
-    return () => clearTimeout(t);
-  }, [chatOpen]);
+    if (typeof window === 'undefined') return;
+    try {
+      window.history.pushState({ webtoolinerCallGuard: session.callId }, '');
+    } catch {
+      // Ignore history restrictions
+    }
+    const handlePopState = () => {
+      if (endedRef.current) return;
+      try {
+        window.history.pushState({ webtoolinerCallGuard: session.callId }, '');
+      } catch {
+        // Ignore
+      }
+      setBackGuardToast(true);
+      setTimeout(() => setBackGuardToast(false), 3000);
+    };
+    window.addEventListener('popstate', handlePopState);
+    return () => {
+      window.removeEventListener('popstate', handlePopState);
+    };
+  }, [session.callId]);
 
+  // Web Anti-Screenshot & Anti-Screen-Record deterrence (keyboard shortcuts, blur shield, reveal guard)
   useEffect(() => {
-    if (!chatOpen || messages.length === 0) return;
-    chatMessagesEndRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
-  }, [chatOpen, messages.length]);
+    if (typeof window === 'undefined') return;
+    const triggerShield = () => {
+      setSecurityShieldActive(true);
+      if (callTypeRef.current === 'VIDEO' && myRevealRef.current) {
+        myRevealRef.current = false;
+        setMyRevealConsent(false);
+        setMutuallyRevealed(false);
+        lkRoomRef.current?.localParticipant.setCameraEnabled(false).catch(() => undefined);
+        apiFetch(`/api/calls/${session.callId}/reveal`, { method: 'POST', body: JSON.stringify({ consent: false }) }, token).catch(
+          () => undefined
+        );
+      }
+      setTimeout(() => setSecurityShieldActive(false), 3500);
+    };
+
+    const onKey = (e: KeyboardEvent) => {
+      const k = e.key?.toLowerCase();
+      const isCaptureKey =
+        e.key === 'PrintScreen' ||
+        e.key === 'F12' ||
+        ((e.ctrlKey || e.metaKey) && e.shiftKey && (k === 's' || k === '3' || k === '4' || k === '5' || k === 'i' || k === 'j' || k === 'c')) ||
+        ((e.ctrlKey || e.metaKey) && (k === 'p' || k === 's' || k === 'u'));
+      if (isCaptureKey) {
+        e.preventDefault();
+        triggerShield();
+      }
+    };
+
+    const onBlur = () => {
+      setWindowBlurred(true);
+    };
+    const onFocus = () => {
+      setWindowBlurred(false);
+    };
+
+    window.addEventListener('keydown', onKey, true);
+    window.addEventListener('keyup', onKey, true);
+    window.addEventListener('blur', onBlur);
+    window.addEventListener('focus', onFocus);
+    return () => {
+      window.removeEventListener('keydown', onKey, true);
+      window.removeEventListener('keyup', onKey, true);
+      window.removeEventListener('blur', onBlur);
+      window.removeEventListener('focus', onFocus);
+    };
+  }, [session.callId, token]);
 
   const finishCall = useCallback(
     (reason?: string) => {
@@ -424,14 +456,11 @@ export default function ActiveCallStage({
     myRevealRef.current = myRevealConsent;
   }, [myRevealConsent]);
 
-  useEffect(() => {
-    chatOpenRef.current = chatOpen;
-  }, [chatOpen]);
-
   // Keep screen awake + MediaSession + keep AUDIO alive when screen turns off,
   // while immediately withdrawing video reveal on backgrounding (PDF page 9)
   useEffect(() => {
     let active = true;
+    remoteAudioOnlyStreamRef.current = new MediaStream();
 
     async function requestWakeLock() {
       try {
@@ -446,7 +475,36 @@ export default function ActiveCallStage({
       }
     }
 
+    function ensureBackgroundAudioKeepAlive() {
+      try {
+        const AudioCtx =
+          window.AudioContext || (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+        if (AudioCtx && !keepAliveCtxRef.current) {
+          const ctx = new AudioCtx();
+          const osc = ctx.createOscillator();
+          const gain = ctx.createGain();
+          osc.frequency.value = 180;
+          gain.gain.value = 0.0001;
+          osc.connect(gain);
+          gain.connect(ctx.destination);
+          osc.start();
+          keepAliveCtxRef.current = ctx;
+        }
+        keepAliveCtxRef.current?.resume().catch(() => undefined);
+      } catch {
+        // Ignore blocked AudioContext
+      }
+      lkRoomRef.current?.startAudio().catch(() => undefined);
+      lkRoomRef.current?.localParticipant.setMicrophoneEnabled(!mutedRef.current).catch(() => undefined);
+      if (remoteAudioRef.current) {
+        remoteAudioRef.current.muted = false;
+        remoteAudioRef.current.volume = 1;
+        remoteAudioRef.current.play().catch(() => undefined);
+      }
+    }
+
     requestWakeLock();
+    ensureBackgroundAudioKeepAlive();
 
     if (typeof navigator !== 'undefined' && 'mediaSession' in navigator) {
       try {
@@ -455,6 +513,8 @@ export default function ActiveCallStage({
           artist: 'Webtooliner Private Booth',
         });
         navigator.mediaSession.playbackState = 'playing';
+        navigator.mediaSession.setActionHandler('play', () => ensureBackgroundAudioKeepAlive());
+        navigator.mediaSession.setActionHandler('pause', () => ensureBackgroundAudioKeepAlive());
       } catch {
         // Ignore
       }
@@ -462,22 +522,28 @@ export default function ActiveCallStage({
 
     const handleVisibility = () => {
       if (!active) return;
-      if (document.hidden && callTypeRef.current === 'VIDEO' && myRevealRef.current) {
-        myRevealRef.current = false;
-        setMyRevealConsent(false);
-        setMutuallyRevealed(false);
-        lkRoomRef.current?.localParticipant.setCameraEnabled(false).catch(() => undefined);
-        localStreamRef.current?.getVideoTracks().forEach((t) => {
-          t.enabled = false;
+      if (document.hidden) {
+        // Keep voice alive immediately when phone screen locks or browser backgrounds!
+        ensureBackgroundAudioKeepAlive();
+        localStreamRef.current?.getAudioTracks().forEach((t) => {
+          t.enabled = !mutedRef.current;
         });
-        apiFetch(`/api/calls/${session.callId}/reveal`, { method: 'POST', body: JSON.stringify({ consent: false }) }, token).catch(
-          () => undefined
-        );
+        if (callTypeRef.current === 'VIDEO' && myRevealRef.current) {
+          myRevealRef.current = false;
+          setMyRevealConsent(false);
+          setMutuallyRevealed(false);
+          lkRoomRef.current?.localParticipant.setCameraEnabled(false).catch(() => undefined);
+          localStreamRef.current?.getVideoTracks().forEach((t) => {
+            t.enabled = false;
+          });
+          apiFetch(`/api/calls/${session.callId}/reveal`, { method: 'POST', body: JSON.stringify({ consent: false }) }, token).catch(
+            () => undefined
+          );
+        }
       } else if (document.visibilityState === 'visible') {
         requestWakeLock();
-        lkRoomRef.current?.localParticipant.setMicrophoneEnabled(!mutedRef.current).catch(() => undefined);
+        ensureBackgroundAudioKeepAlive();
         remoteVideoRef.current?.play().catch(() => undefined);
-        remoteAudioRef.current?.play().catch(() => undefined);
       }
     };
 
@@ -487,15 +553,23 @@ export default function ActiveCallStage({
       document.removeEventListener('visibilitychange', handleVisibility);
       wakeLockRef.current?.release().catch(() => undefined);
       wakeLockRef.current = null;
+      try {
+        keepAliveCtxRef.current?.close().catch(() => undefined);
+      } catch {
+        // Ignore
+      }
+      keepAliveCtxRef.current = null;
       if (typeof navigator !== 'undefined' && 'mediaSession' in navigator) {
         try {
           navigator.mediaSession.playbackState = 'none';
+          navigator.mediaSession.setActionHandler('play', null);
+          navigator.mediaSession.setActionHandler('pause', null);
         } catch {
           // Ignore
         }
       }
     };
-  }, [session.peer.nickname, session.callType, session.callId, token]);
+  }, [session.peer.nickname, session.callId, token]);
 
   // Fetch Icebreakers & seed topic card
   useEffect(() => {
@@ -631,7 +705,11 @@ export default function ActiveCallStage({
     async function startMedia() {
       try {
         if (session.media.mode === 'livekit' && session.media.livekitUrl && session.media.token) {
-          const room = new Room();
+          const room = new Room({
+            adaptiveStream: false,
+            dynacast: false,
+            stopLocalTrackOnUnpublish: false,
+          });
           lkRoomRef.current = room;
 
           room.on(RoomEvent.TrackSubscribed, (track) => {
@@ -645,6 +723,9 @@ export default function ActiveCallStage({
             }
             if (track.kind === Track.Kind.Audio && remoteAudioRef.current) {
               track.attach(remoteAudioRef.current);
+              remoteAudioRef.current.muted = false;
+              remoteAudioRef.current.volume = 1;
+              remoteAudioRef.current.play().catch(() => setNeedsPlayTap(true));
               setMediaStatus('Voice Connected');
             }
           });
@@ -673,11 +754,12 @@ export default function ActiveCallStage({
           });
 
           await room.connect(session.media.livekitUrl, session.media.token);
+          await room.startAudio().catch(() => undefined);
           await room.localParticipant.setMicrophoneEnabled(true);
           // Do not publish camera until mutual reveal consent!
           await room.localParticipant.setCameraEnabled(false).catch(() => undefined);
           if (!cancelled) {
-            setMediaStatus(session.callType === 'VIDEO' ? 'Voice active · Camera hidden' : 'Voice connected (encrypted)');
+            setMediaStatus(callTypeRef.current === 'VIDEO' ? 'Voice active · Camera hidden' : 'Voice connected (encrypted)');
           }
           return;
         }
@@ -698,20 +780,27 @@ export default function ActiveCallStage({
             rStream.addTrack(event.track);
           }
 
-          if (callTypeRef.current === 'VIDEO' && remoteVideoRef.current) {
-            if (remoteVideoRef.current.srcObject !== rStream) {
-              remoteVideoRef.current.srcObject = rStream;
+          // Always route remote audio through <audio> element so screen-off video pause never mutes sound
+          if (event.track.kind === 'audio' && remoteAudioRef.current) {
+            const aStream = remoteAudioOnlyStreamRef.current ?? new MediaStream();
+            remoteAudioOnlyStreamRef.current = aStream;
+            if (!aStream.getTracks().some((t) => t.id === event.track.id)) {
+              aStream.addTrack(event.track);
             }
-            remoteVideoRef.current.muted = false;
-            remoteVideoRef.current.volume = 1;
-            remoteVideoRef.current.play().catch(() => setNeedsPlayTap(true));
-          } else if (remoteAudioRef.current) {
-            if (remoteAudioRef.current.srcObject !== rStream) {
-              remoteAudioRef.current.srcObject = rStream;
+            if (remoteAudioRef.current.srcObject !== aStream) {
+              remoteAudioRef.current.srcObject = aStream;
             }
             remoteAudioRef.current.muted = false;
             remoteAudioRef.current.volume = 1;
             remoteAudioRef.current.play().catch(() => setNeedsPlayTap(true));
+          }
+
+          if (callTypeRef.current === 'VIDEO' && remoteVideoRef.current) {
+            if (remoteVideoRef.current.srcObject !== rStream) {
+              remoteVideoRef.current.srcObject = rStream;
+            }
+            remoteVideoRef.current.muted = true;
+            remoteVideoRef.current.play().catch(() => setNeedsPlayTap(true));
           }
           setMediaStatus(callTypeRef.current === 'VIDEO' ? 'Voice active · Camera hidden' : 'Voice connected');
         };
@@ -886,13 +975,6 @@ export default function ActiveCallStage({
       }
     };
 
-    const onChat = (msg: ChatItem & { callId: string }) => {
-      if (msg.callId === session.callId) {
-        setMessages((prev) => [...prev, msg]);
-        if (!chatOpenRef.current) setUnreadChat((c) => c + 1);
-      }
-    };
-
     const onGift = (gift: {
       callId: string;
       giftId?: string;
@@ -904,15 +986,6 @@ export default function ActiveCallStage({
       if (gift.callId === session.callId) {
         const qty = gift.quantity && gift.quantity > 1 ? gift.quantity : 1;
         const label = qty > 1 ? `${gift.giftName} ×${qty}` : gift.giftName;
-        setMessages((prev) => [
-          ...prev,
-          {
-            id: gift.giftId || `${Date.now()}`,
-            senderNickname: gift.senderNickname,
-            messageType: 'GIFT',
-            content: `Sent ${label} (${gift.giftCoins} coins)`,
-          },
-        ]);
         if (!disableGiftAnimationsRef.current) {
           triggerGiftBurst(label, gift.senderNickname);
         }
@@ -924,7 +997,6 @@ export default function ActiveCallStage({
           giftCoins: gift.giftCoins,
           senderNickname: gift.senderNickname,
         });
-        if (!chatOpenRef.current) setUnreadChat((c) => c + 1);
       }
     };
 
@@ -933,15 +1005,6 @@ export default function ActiveCallStage({
       setSenderReactionToast({
         text: `${session.peer.nickname} reacted ${data.reaction} to your ${data.giftName}`,
       });
-      setMessages((prev) => [
-        ...prev,
-        {
-          id: `react-${Date.now()}`,
-          senderNickname: session.peer.nickname,
-          messageType: 'GIFT',
-          content: `Reacted ${data.reaction} to ${data.giftName}`,
-        },
-      ]);
       setTimeout(() => setSenderReactionToast(null), 5000);
     };
 
@@ -1045,7 +1108,6 @@ export default function ActiveCallStage({
     socket.on('call:accepted', onAccepted);
     socket.on('call:tick', onTick);
     socket.on('call:reveal-updated', onReveal);
-    socket.on('call:chat-message', onChat);
     socket.on('call:gift-received', onGift);
     socket.on('call:gift-reaction', onGiftReaction);
     socket.on('call:video-switch-request', onVideoSwitchRequest);
@@ -1062,7 +1124,6 @@ export default function ActiveCallStage({
       socket.off('call:accepted', onAccepted);
       socket.off('call:tick', onTick);
       socket.off('call:reveal-updated', onReveal);
-      socket.off('call:chat-message', onChat);
       socket.off('call:gift-received', onGift);
       socket.off('call:gift-reaction', onGiftReaction);
       socket.off('call:video-switch-request', onVideoSwitchRequest);
@@ -1331,28 +1392,28 @@ export default function ActiveCallStage({
     if (res) setMutuallyRevealed(res.mutuallyRevealed);
   }
 
-  async function sendChat(e: React.FormEvent) {
+  async function savePinNote(e: React.FormEvent) {
     e.preventDefault();
-    const text = chatInput.trim();
-    if (!text) return;
-    if (containsRestrictedContactInfo(text)) {
-      setChatWarning('Message held: phone numbers, @handles, links, and UPI IDs stay hidden.');
-      setChatError(true);
-      return;
-    }
-    setChatError(false);
-    setChatWarning('Please keep contact and payment details private.');
-    setChatInput('');
+    if (pinNoteSaving) return;
+    setPinNoteSaving(true);
+    setPinNoteSavedMsg(null);
     try {
-      const res = await apiFetch<{ message: ChatItem }>(
-        `/api/calls/${session.callId}/chat`,
-        { method: 'POST', body: JSON.stringify({ content: text }) },
+      await apiFetch(
+        `/api/calls/favorites/${session.peer.id}/note`,
+        { method: 'PUT', body: JSON.stringify({ note: pinNote.trim() }) },
         token
       );
-      setMessages((prev) => [...prev, { ...res.message, isMine: true }]);
-    } catch (err) {
-      setChatWarning(err instanceof Error ? err.message : 'Message could not be sent');
-      setChatError(true);
+      setFavorited(true);
+      onFavoriteChange?.(session.peer.id, true);
+      setPinNoteSavedMsg(me.gender === 'FEMALE' ? 'Pinned with note!' : 'Saved to Favorites with note!');
+      setTimeout(() => {
+        setPinNoteSavedMsg(null);
+        setNoteOpen(false);
+      }, 900);
+    } catch {
+      setPinNoteSavedMsg('Could not save note');
+    } finally {
+      setPinNoteSaving(false);
     }
   }
 
@@ -1413,30 +1474,6 @@ export default function ActiveCallStage({
     }
   }
 
-  function toggleFavoriteGift(giftName: string) {
-    setFavoriteGifts((prev) => {
-      const next = prev.includes(giftName) ? prev.filter((g) => g !== giftName) : [giftName, ...prev];
-      try {
-        localStorage.setItem(`wt_fav_gifts_${me.id}`, JSON.stringify(next));
-      } catch {
-        // Ignore
-      }
-      return next;
-    });
-  }
-
-  function toggleReducedMotionSetting() {
-    setReducedMotionPref((prev) => {
-      const next = !prev;
-      try {
-        localStorage.setItem('wt_gift_reduced_motion', next ? '1' : '0');
-      } catch {
-        // Ignore
-      }
-      return next;
-    });
-  }
-
   function toggleDisableAnimationsSetting() {
     setDisableGiftAnimations((prev) => {
       const next = !prev;
@@ -1453,12 +1490,11 @@ export default function ActiveCallStage({
     setGiftSending(true);
     setGiftSheetError(null);
     try {
-      const res = await apiFetch<{ senderBalance: number; totalCoins: number; giftId?: string }>(
+      const res = await apiFetch<{ senderBalance: number }>(
         `/api/calls/${session.callId}/gift`,
         { method: 'POST', body: JSON.stringify({ giftName, giftCoins: unitCoins, quantity }) },
         token
       );
-      const totalCoins = res.totalCoins ?? unitCoins * quantity;
       const label = quantity > 1 ? `${giftName} ×${quantity}` : giftName;
       onBalanceChangeRef.current(res.senderBalance);
       setMyCoinBalance(res.senderBalance);
@@ -1468,32 +1504,11 @@ export default function ActiveCallStage({
       if (!disableGiftAnimations) {
         triggerGiftBurst(label, me.nickname);
       }
-      setRecentGifts((prev) => {
-        const next = [giftName, ...prev.filter((g) => g !== giftName)].slice(0, 6);
-        try {
-          localStorage.setItem(`wt_recent_gifts_${me.id}`, JSON.stringify(next));
-        } catch {
-          // Ignore
-        }
-        return next;
-      });
-      setMessages((prev) => [
-        ...prev,
-        {
-          id: res.giftId || `${Date.now()}`,
-          senderNickname: me.nickname,
-          messageType: 'GIFT',
-          content: `Sent ${label} (${totalCoins}c)`,
-          isMine: true,
-        },
-      ]);
       setGiftConfirmPending(false);
       setGiftSheetOpen(false);
     } catch (err) {
       const msg = err instanceof Error ? err.message : 'Gift failed';
       setGiftSheetError(msg);
-      setChatWarning(msg);
-      setChatError(true);
     } finally {
       setGiftSending(false);
     }
@@ -1507,16 +1522,6 @@ export default function ActiveCallStage({
       reaction,
     });
     setIncomingGiftToast((prev) => (prev ? { ...prev, reacted: reaction } : null));
-    setMessages((prev) => [
-      ...prev,
-      {
-        id: `my-react-${Date.now()}`,
-        senderNickname: me.nickname,
-        messageType: 'GIFT',
-        content: `You reacted ${reaction} to ${giftName}`,
-        isMine: true,
-      },
-    ]);
     setTimeout(() => setIncomingGiftToast(null), 1600);
   }
 
@@ -1669,18 +1674,18 @@ export default function ActiveCallStage({
   const vibeRemaining = Math.max(0, session.freeVibeCheckSeconds - elapsedSeconds);
   const ratePerMin = activeRatePerMin;
   const selectedGiftObj = RICH_GIFTS.find((g) => g.name === selectedGiftName) ?? RICH_GIFTS[0];
-  const filteredRichGifts = RICH_GIFTS.filter((g) => {
-    if (giftCategory === 'All') return true;
-    if (giftCategory === 'Favorites') return favoriteGifts.includes(g.name);
-    return g.categories.includes(giftCategory);
-  });
   const totalGiftCoins = selectedGiftObj.coins * giftQuantity;
   const insufficientGiftCoins = myCoinBalance < totalGiftCoins;
-  const motionRootClass = `${reducedMotionPref ? 'gift-reduced-motion' : ''} ${disableGiftAnimations ? 'gift-animations-off' : ''}`.trim();
+  const isMaleCaller = me.gender === 'MALE';
+  const motionRootClass = disableGiftAnimations ? 'gift-animations-off' : '';
 
   return (
-    <div className={`animate-page-enter fixed inset-0 z-50 flex flex-col bg-[#fbfaf8] text-[#242035] ${motionRootClass}`}>
-      <audio ref={remoteAudioRef} autoPlay />
+    <div
+      onContextMenu={(e) => e.preventDefault()}
+      onDragStart={(e) => e.preventDefault()}
+      className={`no-capture-surface animate-page-enter fixed inset-0 z-50 flex flex-col bg-[#fbfaf8] text-[#242035] ${motionRootClass}`}
+    >
+      <audio ref={remoteAudioRef} autoPlay playsInline />
 
       {/* Top Booth Bar */}
       <header className="border-b border-[#e7e4ed] bg-[#fbfaf8]/95 px-4 py-3 backdrop-blur">
@@ -1804,9 +1809,7 @@ export default function ActiveCallStage({
           {/* Deep Plum Central Call Booth (Matching Prototype Screen) */}
           <div className="relative overflow-hidden rounded-[27px] bg-[#242035] px-4 py-6 text-center text-white">
             {giftBurst && !disableGiftAnimations && (
-              <div
-                className={`${reducedMotionPref ? '' : 'animate-gift-burst '}pointer-events-none absolute inset-x-4 top-4 z-30 flex flex-col items-center`}
-              >
+              <div className="animate-gift-burst pointer-events-none absolute inset-x-4 top-4 z-30 flex flex-col items-center">
                 <div className="inline-flex items-center gap-2.5 rounded-full border border-[#fff4b5]/40 bg-[#2d1e4d]/95 px-4 py-2 shadow-xl backdrop-blur">
                   <span className="gift-3d-icon gift-3d-float text-3xl leading-none">
                     {getRichGiftEmoji(giftBurst.name)}
@@ -1868,6 +1871,28 @@ export default function ActiveCallStage({
                     playsInline
                     className="absolute right-2 top-2 z-20 h-28 w-20 rounded-2xl border border-white/25 bg-black object-cover sm:h-36 sm:w-28"
                   />
+                )}
+
+                {/* Translucent Privacy Watermark & Anti-Capture Curtain */}
+                <div
+                  aria-hidden="true"
+                  className="pointer-events-none absolute inset-0 z-20 flex items-end justify-center p-2 opacity-40"
+                >
+                  <span className="rounded-full bg-black/35 px-2.5 py-0.5 text-[10px] font-bold tracking-wider text-white/80">
+                    🔒 {me.publicHandle} · Protected · Screen capture blocked
+                  </span>
+                </div>
+
+                {(securityShieldActive || windowBlurred) && mutuallyRevealed && (
+                  <div className="absolute inset-0 z-30 flex flex-col items-center justify-center rounded-[20px] bg-[#161124]/95 px-4 text-center backdrop-blur-xl">
+                    <Shield className="h-8 w-8 text-[#85e6d3]" />
+                    <p className="mt-2 text-sm font-bold text-white">Video protected</p>
+                    <p className="mt-1 text-xs text-[#e0d9ee]">
+                      {securityShieldActive
+                        ? 'Screenshots and screen recording are restricted for privacy.'
+                        : 'Tap back inside the call window to resume video.'}
+                    </p>
+                  </div>
                 )}
               </div>
             ) : (
@@ -2031,6 +2056,19 @@ export default function ActiveCallStage({
             </div>
           )}
 
+          {/* Back-button guard & Screen-capture block notice */}
+          {(backGuardToast || securityShieldActive) && (
+            <div
+              role="status"
+              aria-live="polite"
+              className="animate-modal-pop rounded-2xl border border-[#6845d7]/30 bg-[#f0edff] px-3.5 py-2.5 text-center text-xs font-bold text-[#5833c6]"
+            >
+              {securityShieldActive
+                ? 'Screen capture & screenshots are blocked during private calls.'
+                : 'Call stays active — use the End button to hang up.'}
+            </div>
+          )}
+
           {/* Primary Call Upgrade / Mutual Video Reveal CTA */}
           {activeCallType === 'VIDEO' ? (
             <button
@@ -2055,7 +2093,7 @@ export default function ActiveCallStage({
                 </>
               )}
             </button>
-          ) : (
+          ) : isMaleCaller ? (
             <div className="grid grid-cols-2 gap-2">
               <button
                 type="button"
@@ -2083,10 +2121,24 @@ export default function ActiveCallStage({
                 Send a Gift
               </button>
             </div>
+          ) : (
+            <button
+              type="button"
+              disabled={!callAccepted || videoSwitchBusy}
+              onClick={requestVideoSwitch}
+              className={`btn-press flex min-h-[46px] w-full items-center justify-center gap-2 rounded-2xl px-4 py-2.5 text-xs font-bold transition disabled:opacity-50 ${
+                videoSwitchStatus === 'REQUESTING'
+                  ? 'border border-[#6845d7]/30 bg-[#f0edff] text-[#5833c6]'
+                  : 'bg-[#6845d7] text-white'
+              }`}
+            >
+              <Video className="h-4 w-4 shrink-0" />
+              {videoSwitchStatus === 'REQUESTING' ? 'Waiting… Tap to Cancel' : 'Switch to Video Call'}
+            </button>
           )}
 
-          {/* Bottom Circular Action Dock */}
-          <div className="grid grid-cols-6 gap-1.5 py-1 text-center sm:gap-2">
+          {/* Bottom Circular Action Dock (Chat replaced with Pin + Note; Gift shown ONLY for Boys) */}
+          <div className={`grid gap-1.5 py-1 text-center sm:gap-2 ${isMaleCaller ? 'grid-cols-6' : 'grid-cols-5'}`}>
             <button onClick={toggleMute} className="flex flex-col items-center gap-1.5 text-[11px] font-bold text-[#242035] sm:text-xs">
               <span
                 className={`flex h-11 w-11 items-center justify-center rounded-full transition sm:h-[52px] sm:w-[52px] ${
@@ -2144,52 +2196,46 @@ export default function ActiveCallStage({
               </button>
             )}
 
+            {isMaleCaller && (
+              <button
+                type="button"
+                onClick={() => {
+                  setGiftConfirmPending(false);
+                  setGiftSheetError(null);
+                  setGiftSheetOpen(true);
+                }}
+                className="flex flex-col items-center gap-1.5 text-[11px] font-bold text-[#242035] sm:text-xs"
+              >
+                <span
+                  className={`flex h-11 w-11 items-center justify-center rounded-full transition sm:h-[52px] sm:w-[52px] ${
+                    giftSheetOpen ? 'bg-[#6845d7] text-white' : 'bg-[#fff2eb] text-[#d64e32]'
+                  }`}
+                >
+                  <Gift className="h-5 w-5" />
+                </span>
+                Gift
+              </button>
+            )}
+
             <button
               type="button"
-              onClick={() => {
-                setGiftConfirmPending(false);
-                setGiftSheetError(null);
-                setGiftSheetOpen(true);
-              }}
+              onClick={() => setNoteOpen(true)}
               className="flex flex-col items-center gap-1.5 text-[11px] font-bold text-[#242035] sm:text-xs"
             >
               <span
                 className={`flex h-11 w-11 items-center justify-center rounded-full transition sm:h-[52px] sm:w-[52px] ${
-                  giftSheetOpen ? 'bg-[#6845d7] text-white' : 'bg-[#fff2eb] text-[#d64e32]'
+                  noteOpen || pinNote.trim()
+                    ? 'bg-[#6845d7] text-white'
+                    : 'bg-[#f0edff] text-[#5833c6]'
                 }`}
               >
-                <Gift className="h-5 w-5" />
+                {me.gender === 'FEMALE' ? (
+                  <Pin className={`h-5 w-5 ${favorited ? 'rotate-45 fill-current' : ''}`} />
+                ) : (
+                  <Heart className={`h-5 w-5 ${favorited ? 'fill-current' : ''}`} />
+                )}
               </span>
-              Gift
-            </button>
-
-            <button
-              onClick={() => {
-                const opening = !chatOpen;
-                setChatOpen(opening);
-                setUnreadChat(0);
-                if (opening) {
-                  setTimeout(() => {
-                    chatPanelRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
-                    chatInputRef.current?.focus({ preventScroll: true });
-                  }, 70);
-                }
-              }}
-              className="relative flex flex-col items-center gap-1.5 text-[11px] font-bold text-[#242035] sm:text-xs"
-            >
-              <span
-                className={`flex h-11 w-11 items-center justify-center rounded-full transition sm:h-[52px] sm:w-[52px] ${
-                  chatOpen ? 'bg-[#6845d7] text-white' : 'bg-[#ebe8f2] text-[#242035]'
-                }`}
-              >
-                <MessageCircle className="h-5 w-5" />
-              </span>
-              {unreadChat > 0 && !chatOpen && (
-                <span className="absolute right-1 top-0 flex h-5 min-w-[20px] items-center justify-center rounded-full bg-[#fc6149] px-1 text-[10px] font-bold text-white">
-                  {unreadChat}
-                </span>
-              )}
-              Chat
+              {me.gender === 'FEMALE' ? 'Pin+Note' : 'Note'}
             </button>
 
             <button
@@ -2209,87 +2255,6 @@ export default function ActiveCallStage({
               End
             </button>
           </div>
-
-          {/* Inline Live Alias Chat Sheet (Positioned directly under controls & auto-scrolls on open) */}
-          {chatOpen && (
-            <div ref={chatPanelRef} className="animate-modal-pop rounded-[21px] border border-[#e7e4ed] bg-white p-4 shadow-sm">
-              <div className="flex items-center justify-between border-b border-[#e7e4ed] pb-2.5">
-                <span className="text-sm font-bold text-[#242035]">Live Alias Chat</span>
-                <div className="flex items-center gap-3">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setGiftConfirmPending(false);
-                      setGiftSheetError(null);
-                      setGiftSheetOpen(true);
-                    }}
-                    className="inline-flex items-center gap-1 rounded-full bg-[#f0edff] px-2.5 py-1 text-xs font-bold text-[#6845d7] hover:brightness-95"
-                  >
-                    <Gift className="h-3.5 w-3.5 text-[#fc6149]" />
-                    Send Gift
-                  </button>
-                  {messages.length > 0 && (
-                    <button
-                      onClick={() => setMessages([])}
-                      className="inline-flex items-center gap-1 text-xs font-bold text-[#6845d7] hover:underline"
-                    >
-                      <Trash2 className="h-3.5 w-3.5" />
-                      Clear
-                    </button>
-                  )}
-                  <button onClick={() => setChatOpen(false)} className="text-xs font-bold text-[#706b80]">
-                    Close
-                  </button>
-                </div>
-              </div>
-
-              <div className="my-3 flex max-h-48 flex-col gap-2 overflow-y-auto overscroll-contain text-xs">
-                {messages.length === 0 && (
-                  <p className="py-4 text-center text-[#706b80]">Say hello! Contact numbers & UPI links are filtered automatically.</p>
-                )}
-                {messages.map((m) => (
-                  <div
-                    key={m.id}
-                    className={`max-w-[85%] rounded-2xl px-3.5 py-2 leading-relaxed ${
-                      m.messageType === 'GIFT'
-                        ? 'self-center bg-[#f0edff] font-bold text-[#6845d7]'
-                        : m.isMine
-                          ? 'self-end rounded-br-sm bg-[#6845d7] text-white'
-                          : 'self-start rounded-bl-sm bg-[#efebf5] text-[#242035]'
-                    }`}
-                  >
-                    {!m.isMine && m.messageType !== 'GIFT' && (
-                      <span className="mr-1 font-bold">{m.senderNickname}:</span>
-                    )}
-                    {m.content}
-                  </div>
-                ))}
-                <div ref={chatMessagesEndRef} />
-              </div>
-
-              <p role="status" aria-live="polite" className={`mb-1.5 text-[11px] font-medium ${chatError ? 'text-[#b62f3d]' : 'text-[#706b80]'}`}>
-                {chatWarning}
-              </p>
-              <form onSubmit={sendChat} className="flex gap-2">
-                <input
-                  ref={chatInputRef}
-                  aria-label="Message input"
-                  value={chatInput}
-                  maxLength={240}
-                  onChange={(e) => setChatInput(e.target.value)}
-                  placeholder="Say something…"
-                  className="min-w-0 flex-1 rounded-2xl border border-[#e7e4ed] bg-[#fbfaf8] px-3.5 py-2.5 text-sm outline-none focus:border-[#6845d7]"
-                />
-                <button
-                  type="submit"
-                  className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-[#6845d7] text-white"
-                  aria-label="Send message"
-                >
-                  <Send className="h-4 w-4" />
-                </button>
-              </form>
-            </div>
-          )}
 
           {/* Warm Peach "Two Takes" Icebreaker Deck */}
           {activeCard && (
@@ -2499,259 +2464,147 @@ export default function ActiveCallStage({
         </div>
       )}
 
-      {/* Rich 3D Gifting Modal Sheet */}
-      {giftSheetOpen && (
-        <div className="fixed inset-0 z-50 flex items-end justify-center bg-[#201635]/60 p-0 backdrop-blur-sm sm:items-center sm:p-4">
-          <div className="animate-modal-pop flex max-h-[92vh] w-full max-w-md flex-col overflow-hidden rounded-t-[28px] bg-[#fbfaf8] shadow-2xl sm:rounded-[28px]">
-            {/* Modal Header + Wallet Balance */}
-            <div className="flex items-center justify-between border-b border-[#e7e4ed] bg-white px-5 py-3.5">
+      {/* Pin & Private Note Modal */}
+      {noteOpen && (
+        <div className="fixed inset-0 z-50 flex items-end justify-center bg-[#201635]/55 p-0 backdrop-blur-sm sm:items-center sm:p-4">
+          <form
+            onSubmit={savePinNote}
+            className="animate-modal-pop w-full max-w-md space-y-3 rounded-t-[26px] bg-[#fbfaf8] p-5 shadow-2xl sm:rounded-[26px]"
+          >
+            <div className="flex items-center justify-between">
               <div>
-                <h3 className="text-base font-bold text-[#242035]">🎁 Send a Gift</h3>
-                <div className="mt-0.5 flex items-center gap-2 text-xs">
-                  <span className="font-bold text-[#6845d7] tabular-nums">
-                    Wallet: 🪙 {myCoinBalance.toLocaleString()} coins
-                  </span>
-                  {me.gender === 'MALE' && (
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setGiftSheetOpen(false);
-                        setTopUpOpen(true);
-                      }}
-                      className="rounded-full bg-[#f0edff] px-2 py-0.5 text-[11px] font-bold text-[#5833c6] hover:brightness-95"
-                    >
-                      + Top up
-                    </button>
-                  )}
-                </div>
+                <h3 className="text-base font-bold text-[#242035]">
+                  {me.gender === 'FEMALE' ? `Pin & Note · ${session.peer.nickname}` : `Private Note · ${session.peer.nickname}`}
+                </h3>
+                <p className="text-xs text-[#706b80]">
+                  Only visible to you in your {me.gender === 'FEMALE' ? 'Pin' : 'Favorites'} tab.
+                </p>
               </div>
               <button
                 type="button"
-                aria-label="Close gift drawer"
-                onClick={() => {
-                  setGiftConfirmPending(false);
-                  setGiftSheetOpen(false);
-                }}
-                className="flex h-9 w-9 items-center justify-center rounded-full border border-[#e7e4ed] bg-[#fbfaf8]"
+                aria-label="Close note dialog"
+                onClick={() => setNoteOpen(false)}
+                className="flex h-9 w-9 items-center justify-center rounded-full border border-[#e7e4ed] bg-white"
               >
                 <X className="h-4 w-4" />
               </button>
             </div>
 
-            <div className="flex-1 space-y-3 overflow-y-auto overscroll-contain px-4 py-3.5">
-              {/* Reduced-Motion & Animation Disable Settings */}
-              <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-[#e7e4ed] bg-white px-3 py-2 text-[11px]">
-                <button
-                  type="button"
-                  onClick={toggleReducedMotionSetting}
-                  className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 font-bold transition ${
-                    reducedMotionPref ? 'bg-[#f0edff] text-[#5833c6]' : 'bg-[#f5f4f8] text-[#706b80]'
-                  }`}
-                >
-                  <span>{reducedMotionPref ? '✓ Reduced motion' : 'Reduced motion'}</span>
-                </button>
+            <textarea
+              value={pinNote}
+              onChange={(e) => setPinNote(e.target.value)}
+              rows={3}
+              maxLength={240}
+              placeholder="Write a personal note (e.g. Friendly, likes movie talks, prefers night calls)..."
+              className="w-full rounded-2xl border border-[#e7e4ed] bg-white px-3.5 py-2.5 text-sm outline-none focus:border-[#6845d7]"
+            />
+
+            {pinNoteSavedMsg && (
+              <p className="rounded-xl bg-[#ecf8f1] px-3 py-1.5 text-xs font-bold text-[#107758]">{pinNoteSavedMsg}</p>
+            )}
+
+            <div className="flex gap-2">
+              <button
+                type="button"
+                onClick={toggleFavoriteInCall}
+                className={`flex-1 rounded-2xl py-2.5 text-xs font-bold ${
+                  favorited ? 'bg-[#ffebed] text-[#b62f3d]' : 'border border-[#e7e4ed] bg-white text-[#242035]'
+                }`}
+              >
+                {favorited ? (me.gender === 'FEMALE' ? 'Unpin' : 'Unfavourite') : me.gender === 'FEMALE' ? 'Pin only' : 'Fav only'}
+              </button>
+              <button
+                type="submit"
+                disabled={pinNoteSaving}
+                className="btn-press flex-[1.5] rounded-2xl bg-[#6845d7] py-2.5 text-xs font-bold text-white disabled:opacity-60"
+              >
+                {pinNoteSaving ? 'Saving...' : me.gender === 'FEMALE' ? 'Pin & Save Note' : 'Save Note'}
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
+
+      {/* Simplified Boys-Only 3D Gifting Sheet */}
+      {isMaleCaller && giftSheetOpen && (
+        <div className="fixed inset-0 z-50 flex items-end justify-center bg-[#201635]/60 p-0 backdrop-blur-sm sm:items-center sm:p-4">
+          <div className="animate-modal-pop flex max-h-[88vh] w-full max-w-md flex-col overflow-hidden rounded-t-[28px] bg-[#fbfaf8] shadow-2xl sm:rounded-[28px]">
+            <div className="flex items-center justify-between border-b border-[#e7e4ed] bg-white px-5 py-3.5">
+              <div>
+                <h3 className="text-base font-bold text-[#242035]">🎁 Send a Gift</h3>
+                <div className="mt-0.5 flex items-center gap-2 text-xs">
+                  <span className="font-bold text-[#6845d7] tabular-nums">🪙 {myCoinBalance.toLocaleString()} coins</span>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setGiftSheetOpen(false);
+                      setTopUpOpen(true);
+                    }}
+                    className="rounded-full bg-[#f0edff] px-2 py-0.5 text-[11px] font-bold text-[#5833c6]"
+                  >
+                    + Top up
+                  </button>
+                </div>
+              </div>
+              <div className="flex items-center gap-2">
                 <button
                   type="button"
                   onClick={toggleDisableAnimationsSetting}
-                  className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 font-bold transition ${
+                  className={`rounded-full px-2.5 py-1 text-[11px] font-bold ${
                     disableGiftAnimations ? 'bg-[#ffebed] text-[#b62f3d]' : 'bg-[#ecf8f1] text-[#107758]'
                   }`}
                 >
-                  <span>{disableGiftAnimations ? 'Animations disabled' : '3D animations: On'}</span>
+                  {disableGiftAnimations ? 'Anim: Off' : 'Anim: On'}
+                </button>
+                <button
+                  type="button"
+                  aria-label="Close gift drawer"
+                  onClick={() => {
+                    setGiftConfirmPending(false);
+                    setGiftSheetOpen(false);
+                  }}
+                  className="flex h-9 w-9 items-center justify-center rounded-full border border-[#e7e4ed] bg-[#fbfaf8]"
+                >
+                  <X className="h-4 w-4" />
                 </button>
               </div>
+            </div>
 
-              {/* Live Gift Animation Preview Stage */}
-              <div
-                key={giftPreviewKey}
-                className={`relative overflow-hidden rounded-2xl border border-[#e2d9ff] bg-gradient-to-br ${selectedGiftObj.gradient} bg-[#242035] p-3 text-white`}
-              >
-                {!disableGiftAnimations && !reducedMotionPref && (
-                  <span
-                    aria-hidden="true"
-                    className="gift-shine-bar pointer-events-none absolute inset-y-0 left-0 w-16 bg-gradient-to-r from-transparent via-white/15 to-transparent"
-                  />
-                )}
-                <div className="relative z-10 flex items-center justify-between gap-3">
-                  <div className="flex items-center gap-3">
-                    <div
-                      className={`gift-3d-icon flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl bg-white/10 text-4xl shadow-inner ${
-                        !disableGiftAnimations ? (giftPreviewKey > 0 ? 'animate-gift-burst' : 'gift-3d-float') : ''
+            <div className="flex-1 space-y-3 overflow-y-auto overscroll-contain px-4 py-3.5">
+              <div className="grid grid-cols-4 gap-2">
+                {RICH_GIFTS.map((g) => {
+                  const isSelected = selectedGiftName === g.name;
+                  return (
+                    <button
+                      key={g.name}
+                      type="button"
+                      onClick={() => {
+                        setSelectedGiftName(g.name);
+                        setGiftConfirmPending(false);
+                        setGiftSheetError(null);
+                      }}
+                      className={`flex flex-col items-center rounded-2xl border p-2.5 text-center transition ${
+                        isSelected
+                          ? 'border-[#6845d7] bg-[#f4f0ff] ring-2 ring-[#6845d7]/20'
+                          : 'border-[#e7e4ed] bg-white hover:border-[#c8bcf6]'
                       }`}
                     >
-                      {selectedGiftObj.emoji}
-                    </div>
-                    <div>
-                      <div className="flex items-center gap-1.5">
-                        <span className="text-sm font-bold">{selectedGiftObj.name}</span>
-                        {giftQuantity > 1 && (
-                          <span className="rounded-full bg-white/20 px-2 py-0.5 text-[11px] font-bold">
-                            ×{giftQuantity}
-                          </span>
-                        )}
-                      </div>
-                      <p className="text-[11px] text-[#e0d9ee]">{selectedGiftObj.tagline}</p>
-                      <p className="mt-0.5 text-[11px] font-bold text-[#fff4b5] tabular-nums">
-                        🪙 {selectedGiftObj.coins.toLocaleString()} each · Total {totalGiftCoins.toLocaleString()} coins
-                      </p>
-                    </div>
-                  </div>
-                  <button
-                    type="button"
-                    disabled={disableGiftAnimations}
-                    onClick={() => setGiftPreviewKey((k) => k + 1)}
-                    className="shrink-0 rounded-xl bg-white/15 px-2.5 py-1.5 text-[11px] font-bold text-white hover:bg-white/25 disabled:opacity-45"
-                  >
-                    {disableGiftAnimations ? 'Paused' : 'Preview'}
-                  </button>
-                </div>
-              </div>
-
-              {/* Recently Sent & Favourite Gifts */}
-              {(recentGifts.length > 0 || favoriteGifts.length > 0) && (
-                <div className="space-y-1.5">
-                  {recentGifts.length > 0 && (
-                    <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5 text-[11px]">
-                      <span className="shrink-0 font-bold text-[#706b80]">Recent:</span>
-                      {recentGifts.map((name) => {
-                        const item = RICH_GIFTS.find((g) => g.name === name);
-                        if (!item) return null;
-                        return (
-                          <button
-                            key={`recent-${name}`}
-                            type="button"
-                            onClick={() => {
-                              setSelectedGiftName(item.name);
-                              setGiftConfirmPending(false);
-                              setGiftSheetError(null);
-                            }}
-                            className={`inline-flex shrink-0 items-center gap-1 rounded-full border px-2.5 py-1 font-bold transition ${
-                              selectedGiftName === item.name
-                                ? 'border-[#6845d7] bg-[#f0edff] text-[#5833c6]'
-                                : 'border-[#e7e4ed] bg-white text-[#242035]'
-                            }`}
-                          >
-                            <span>{item.emoji}</span>
-                            <span>{item.name}</span>
-                          </button>
-                        );
-                      })}
-                    </div>
-                  )}
-                  {favoriteGifts.length > 0 && (
-                    <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5 text-[11px]">
-                      <span className="shrink-0 font-bold text-[#706b80]">★ Favs:</span>
-                      {favoriteGifts.map((name) => {
-                        const item = RICH_GIFTS.find((g) => g.name === name);
-                        if (!item) return null;
-                        return (
-                          <button
-                            key={`fav-${name}`}
-                            type="button"
-                            onClick={() => {
-                              setSelectedGiftName(item.name);
-                              setGiftConfirmPending(false);
-                              setGiftSheetError(null);
-                            }}
-                            className={`inline-flex shrink-0 items-center gap-1 rounded-full border px-2.5 py-1 font-bold transition ${
-                              selectedGiftName === item.name
-                                ? 'border-[#6845d7] bg-[#f0edff] text-[#5833c6]'
-                                : 'border-[#ffe5b4] bg-[#fffaf0] text-[#7a4b00]'
-                            }`}
-                          >
-                            <span>{item.emoji}</span>
-                            <span>{item.name}</span>
-                          </button>
-                        );
-                      })}
-                    </div>
-                  )}
-                </div>
-              )}
-
-              {/* Category Filter Bar */}
-              <div className="flex items-center gap-1.5 overflow-x-auto pb-1 text-xs font-bold">
-                {(['Popular', 'Cute', 'Interactive', 'Premium', 'Luxury', 'Favorites', 'All'] as const).map((cat) => (
-                  <button
-                    key={cat}
-                    type="button"
-                    onClick={() => setGiftCategory((prev) => (prev === cat && cat !== 'All' ? 'All' : cat))}
-                    className={`shrink-0 rounded-full px-3 py-1 transition ${
-                      giftCategory === cat
-                        ? 'bg-[#242035] text-white'
-                        : 'border border-[#e7e4ed] bg-white text-[#706b80] hover:text-[#242035]'
-                    }`}
-                  >
-                    {cat === 'Favorites' ? '★ Favourites' : cat}
-                  </button>
-                ))}
-              </div>
-
-              {/* 4-Column Gift Grid (Animated 3D Icons + Coin Price + Favourite Toggle) */}
-              {filteredRichGifts.length === 0 ? (
-                <p className="rounded-2xl border border-dashed border-[#e7e4ed] bg-white py-6 text-center text-xs text-[#706b80]">
-                  No favourite gifts saved yet. Tap ☆ on any gift to bookmark it!
-                </p>
-              ) : (
-                <div className="grid grid-cols-4 gap-2">
-                  {filteredRichGifts.map((g) => {
-                    const isSelected = selectedGiftName === g.name;
-                    const isFav = favoriteGifts.includes(g.name);
-                    return (
-                      <div
-                        key={g.name}
-                        role="button"
-                        tabIndex={0}
-                        onClick={() => {
-                          setSelectedGiftName(g.name);
-                          setGiftConfirmPending(false);
-                          setGiftSheetError(null);
-                        }}
-                        onKeyDown={(e) => {
-                          if (e.key === 'Enter' || e.key === ' ') {
-                            e.preventDefault();
-                            setSelectedGiftName(g.name);
-                            setGiftConfirmPending(false);
-                            setGiftSheetError(null);
-                          }
-                        }}
-                        className={`relative flex cursor-pointer flex-col items-center rounded-2xl border p-2.5 text-center transition ${
-                          isSelected
-                            ? 'border-[#6845d7] bg-[#f4f0ff] ring-2 ring-[#6845d7]/20'
-                            : 'border-[#e7e4ed] bg-white hover:border-[#c8bcf6]'
+                      <span
+                        className={`gift-3d-icon text-3xl leading-none ${
+                          isSelected && !disableGiftAnimations ? 'gift-3d-float' : ''
                         }`}
                       >
-                        <button
-                          type="button"
-                          aria-label={isFav ? `Remove ${g.name} from favourites` : `Add ${g.name} to favourites`}
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            toggleFavoriteGift(g.name);
-                          }}
-                          className={`absolute right-1.5 top-1 text-xs leading-none ${
-                            isFav ? 'text-amber-500' : 'text-[#b5b0c4] hover:text-amber-500'
-                          }`}
-                        >
-                          {isFav ? '★' : '☆'}
-                        </button>
-                        <span
-                          className={`gift-3d-icon mt-1 text-3xl leading-none ${
-                            isSelected && !disableGiftAnimations ? 'gift-3d-float' : ''
-                          }`}
-                        >
-                          {g.emoji}
-                        </span>
-                        <span className="mt-1.5 text-[11px] font-bold text-[#242035]">{g.name}</span>
-                        <span className="mt-0.5 text-[11px] font-bold text-[#6845d7] tabular-nums">
-                          🪙 {g.coins.toLocaleString()}
-                        </span>
-                      </div>
-                    );
-                  })}
-                </div>
-              )}
+                        {g.emoji}
+                      </span>
+                      <span className="mt-1.5 text-[11px] font-bold text-[#242035]">{g.name}</span>
+                      <span className="mt-0.5 text-[11px] font-bold text-[#6845d7] tabular-nums">
+                        🪙 {g.coins.toLocaleString()}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
 
-              {/* Quantity Selector */}
               <div className="flex items-center justify-between gap-2 rounded-2xl border border-[#e7e4ed] bg-white px-3.5 py-2.5">
                 <span className="text-xs font-bold text-[#242035]">Quantity</span>
                 <div className="flex items-center gap-1.5">
@@ -2765,9 +2618,7 @@ export default function ActiveCallStage({
                         setGiftSheetError(null);
                       }}
                       className={`rounded-xl px-3 py-1.5 text-xs font-bold tabular-nums transition ${
-                        giftQuantity === qty
-                          ? 'bg-[#6845d7] text-white'
-                          : 'bg-[#f4f2f9] text-[#242035] hover:bg-[#e8e3f7]'
+                        giftQuantity === qty ? 'bg-[#6845d7] text-white' : 'bg-[#f4f2f9] text-[#242035]'
                       }`}
                     >
                       ×{qty}
@@ -2781,61 +2632,51 @@ export default function ActiveCallStage({
               )}
             </div>
 
-            {/* Footer: Clear Purchase Confirmation or Primary Send Gift CTA */}
             <div className="border-t border-[#e7e4ed] bg-white p-4">
               {insufficientGiftCoins ? (
                 <div className="flex items-center justify-between gap-2 rounded-2xl bg-amber-50 p-3 text-xs">
                   <span className="font-bold text-amber-900">
-                    Need {(totalGiftCoins - myCoinBalance).toLocaleString()} more coins ({myCoinBalance}c available)
+                    Need {(totalGiftCoins - myCoinBalance).toLocaleString()} more coins
                   </span>
-                  {me.gender === 'MALE' && (
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setGiftSheetOpen(false);
-                        setTopUpOpen(true);
-                      }}
-                      className="btn-press shrink-0 rounded-xl bg-[#6845d7] px-3 py-1.5 font-bold text-white"
-                    >
-                      Add Coins
-                    </button>
-                  )}
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setGiftSheetOpen(false);
+                      setTopUpOpen(true);
+                    }}
+                    className="btn-press shrink-0 rounded-xl bg-[#6845d7] px-3 py-1.5 font-bold text-white"
+                  >
+                    Add Coins
+                  </button>
                 </div>
               ) : giftConfirmPending ? (
-                <div className="rounded-2xl border border-[#d7ccff] bg-[#f7f4ff] p-3">
-                  <p className="text-xs font-bold text-[#242035]">
-                    Confirm purchase: {selectedGiftObj.emoji} {selectedGiftObj.name} ×{giftQuantity} to {session.peer.nickname}
-                  </p>
-                  <p className="mt-0.5 text-[11px] text-[#706b80] tabular-nums">
-                    Deducts 🪙 {totalGiftCoins.toLocaleString()} coins · New balance:{' '}
-                    {(myCoinBalance - totalGiftCoins).toLocaleString()} coins
-                  </p>
-                  <div className="mt-2.5 flex gap-2">
-                    <button
-                      type="button"
-                      disabled={giftSending}
-                      onClick={() => setGiftConfirmPending(false)}
-                      className="flex-1 rounded-xl border border-[#e7e4ed] bg-white py-2.5 text-xs font-bold text-[#242035]"
-                    >
-                      Cancel
-                    </button>
-                    <button
-                      type="button"
-                      disabled={giftSending}
-                      onClick={() => sendGift(selectedGiftObj.name, selectedGiftObj.coins, giftQuantity)}
-                      className="btn-press flex-[1.5] rounded-xl bg-[#6845d7] py-2.5 text-xs font-bold text-white disabled:opacity-60"
-                    >
-                      {giftSending ? 'Sending...' : `Confirm — ${totalGiftCoins.toLocaleString()} Coins`}
-                    </button>
-                  </div>
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    disabled={giftSending}
+                    onClick={() => setGiftConfirmPending(false)}
+                    className="flex-1 rounded-2xl border border-[#e7e4ed] bg-white py-3 text-xs font-bold text-[#242035]"
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    type="button"
+                    disabled={giftSending}
+                    onClick={() => sendGift(selectedGiftObj.name, selectedGiftObj.coins, giftQuantity)}
+                    className="btn-press flex-[2] rounded-2xl bg-[#6845d7] py-3 text-xs font-bold text-white disabled:opacity-60"
+                  >
+                    {giftSending
+                      ? 'Sending...'
+                      : `Confirm ${selectedGiftObj.emoji} ×${giftQuantity} (${totalGiftCoins.toLocaleString()}c)`}
+                  </button>
                 </div>
               ) : (
                 <button
                   type="button"
                   onClick={() => setGiftConfirmPending(true)}
-                  className="btn-press flex w-full items-center justify-center gap-2 rounded-2xl bg-[#6845d7] py-3.5 text-sm font-bold text-white shadow-sm"
+                  className="btn-press flex w-full items-center justify-center gap-2 rounded-2xl bg-[#6845d7] py-3.5 text-sm font-bold text-white"
                 >
-                  <span>🟣 Send Gift — {totalGiftCoins.toLocaleString()} Coins</span>
+                  🟣 Send Gift — {totalGiftCoins.toLocaleString()} Coins
                 </button>
               )}
             </div>

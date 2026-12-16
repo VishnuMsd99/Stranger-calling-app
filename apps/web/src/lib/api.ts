@@ -115,6 +115,7 @@ export interface RecentCallItem {
 
 export interface FavoriteProfile extends PublicProfile {
   favoritedAt: string;
+  note?: string;
 }
 
 export async function apiFetch<T>(path: string, options: RequestInit = {}, token?: string | null): Promise<T> {

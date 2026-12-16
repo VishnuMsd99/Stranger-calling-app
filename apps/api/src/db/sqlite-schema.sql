@@ -58,6 +58,7 @@ CREATE TABLE IF NOT EXISTS user_blocks (
 CREATE TABLE IF NOT EXISTS user_favorites (
   user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
   favorite_user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  note TEXT NOT NULL DEFAULT '',
   created_at TEXT NOT NULL,
   PRIMARY KEY (user_id, favorite_user_id)
 );

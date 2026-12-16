@@ -305,6 +305,9 @@ export default function HomePage() {
   const [reconnects, setReconnects] = useState<ReconnectInvite[]>([]);
   const [recentCalls, setRecentCalls] = useState<RecentCallItem[]>([]);
   const [favorites, setFavorites] = useState<FavoriteProfile[]>([]);
+  const [editingNoteUserId, setEditingNoteUserId] = useState<string | null>(null);
+  const [editingNoteText, setEditingNoteText] = useState('');
+  const [savingPinNote, setSavingPinNote] = useState(false);
   const [safetyOverview, setSafetyOverview] = useState<SafetyOverview>({ reports: [], blocks: [] });
 
   // Wallet / Studio / KYC / Rewards / Appeal state
@@ -1572,6 +1575,26 @@ export default function HomePage() {
     }
   }
 
+  async function savePinNoteInTab(targetUserId: string) {
+    if (!token || savingPinNote) return;
+    setSavingPinNote(true);
+    try {
+      await apiFetch(
+        `/api/calls/favorites/${targetUserId}/note`,
+        { method: 'PUT', body: JSON.stringify({ note: editingNoteText.trim() }) },
+        token
+      );
+      setEditingNoteUserId(null);
+      setEditingNoteText('');
+      notify('Note saved!');
+      await refreshProfileAndData(token);
+    } catch (err) {
+      notify(err instanceof Error ? err.message : 'Could not save note');
+    } finally {
+      setSavingPinNote(false);
+    }
+  }
+
   function playDemoVoiceIntro(host: Pick<PublicProfile, 'id' | 'nickname' | 'voiceIntroUrl'>) {
     if (introAudioRef.current) {
       introAudioRef.current.pause();
@@ -2439,18 +2462,20 @@ export default function HomePage() {
               </div>
             </div>
             <div className="flex gap-2">
-              <button
-                onClick={() => {
-                  socketRef.current?.emit('call:reject', {
-                    callId: incomingCall.callId,
-                    callerId: incomingCall.peer.id,
-                  });
-                  setIncomingCall(null);
-                }}
-                className="rounded-2xl bg-[#ffebed] px-4 py-2.5 text-xs font-bold text-[#b62f3d]"
-              >
-                Decline
-              </button>
+              {me.gender !== 'FEMALE' && (
+                <button
+                  onClick={() => {
+                    socketRef.current?.emit('call:reject', {
+                      callId: incomingCall.callId,
+                      callerId: incomingCall.peer.id,
+                    });
+                    setIncomingCall(null);
+                  }}
+                  className="rounded-2xl bg-[#ffebed] px-4 py-2.5 text-xs font-bold text-[#b62f3d]"
+                >
+                  Decline
+                </button>
+              )}
               <button
                 onClick={() => {
                   const acceptedCall = incomingCall;
@@ -3399,6 +3424,50 @@ export default function HomePage() {
                               Video
                             </button>
                           </div>
+
+                          {/* Private Pin Note */}
+                          {editingNoteUserId === fav.id ? (
+                            <div className="flex gap-1.5">
+                              <input
+                                value={editingNoteText}
+                                maxLength={240}
+                                onChange={(e) => setEditingNoteText(e.target.value)}
+                                placeholder="Add a personal note..."
+                                className="min-w-0 flex-1 rounded-xl border border-[#e7e4ed] bg-white px-2.5 py-1.5 text-xs outline-none focus:border-[#6845d7]"
+                              />
+                              <button
+                                type="button"
+                                disabled={savingPinNote}
+                                onClick={() => savePinNoteInTab(fav.id)}
+                                className="rounded-xl bg-[#6845d7] px-2.5 py-1.5 text-[11px] font-bold text-white"
+                              >
+                                {savingPinNote ? '...' : 'Save'}
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => setEditingNoteUserId(null)}
+                                className="rounded-xl border border-[#e7e4ed] bg-white px-2 py-1.5 text-[11px] font-bold text-[#6e6782]"
+                              >
+                                ✕
+                              </button>
+                            </div>
+                          ) : (
+                            <div className="flex items-center justify-between gap-2 rounded-xl bg-[#f7f4ff] px-3 py-1.5 text-xs">
+                              <span className="truncate text-[#4f4763]">
+                                {fav.note ? `📝 ${fav.note}` : 'No note yet'}
+                              </span>
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setEditingNoteUserId(fav.id);
+                                  setEditingNoteText(fav.note ?? '');
+                                }}
+                                className="shrink-0 text-[11px] font-bold text-[#5833c6] hover:underline"
+                              >
+                                {fav.note ? 'Edit' : '+ Note'}
+                              </button>
+                            </div>
+                          )}
                         </div>
                       ))}
                   </div>
@@ -3413,48 +3482,89 @@ export default function HomePage() {
                     {sortedFavorites
                       .filter((f) => !f.isOnline)
                       .map((fav) => (
-                        <div key={fav.id} className="flex items-center justify-between gap-3 px-4 py-3">
-                          <div className="flex min-w-0 flex-1 items-center gap-3">
-                            <div className="relative shrink-0 opacity-85">
-                              <AvatarArt avatarId={fav.avatarId} nickname={fav.nickname} size={42} />
-                              <span className="absolute -bottom-0.5 -right-0.5 h-3 w-3 rounded-full bg-zinc-400 ring-2 ring-white" />
-                            </div>
-                            <div className="min-w-0">
-                              <div className="flex items-center gap-1.5">
-                                <span className="truncate text-sm font-bold text-[#242035]">{fav.nickname}</span>
-                                {fav.isVerifiedHost && <BadgeCheck className="h-3.5 w-3.5 shrink-0 text-[#107758]" />}
+                        <div key={fav.id} className="space-y-2 px-4 py-3">
+                          <div className="flex items-center justify-between gap-3">
+                            <div className="flex min-w-0 flex-1 items-center gap-3">
+                              <div className="relative shrink-0 opacity-85">
+                                <AvatarArt avatarId={fav.avatarId} nickname={fav.nickname} size={42} />
+                                <span className="absolute -bottom-0.5 -right-0.5 h-3 w-3 rounded-full bg-zinc-400 ring-2 ring-white" />
                               </div>
-                              <p className="truncate text-[11px] text-[#6e6782]">
-                                {languages.find((l) => l.code === fav.languages[0])?.label || fav.languages[0]}
-                                {fav.moods?.[0] ? ` · ${fav.moods[0]}` : ''}
-                              </p>
+                              <div className="min-w-0">
+                                <div className="flex items-center gap-1.5">
+                                  <span className="truncate text-sm font-bold text-[#242035]">{fav.nickname}</span>
+                                  {fav.isVerifiedHost && <BadgeCheck className="h-3.5 w-3.5 shrink-0 text-[#107758]" />}
+                                </div>
+                                <p className="truncate text-[11px] text-[#6e6782]">
+                                  {languages.find((l) => l.code === fav.languages[0])?.label || fav.languages[0]}
+                                  {fav.moods?.[0] ? ` · ${fav.moods[0]}` : ''}
+                                </p>
+                              </div>
+                            </div>
+
+                            <div className="flex shrink-0 items-center gap-1.5">
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setEditingNoteUserId(fav.id);
+                                  setEditingNoteText(fav.note ?? '');
+                                }}
+                                className="rounded-xl border border-[#e7e4ed] bg-[#fbfaf8] px-2.5 py-2 text-[11px] font-bold text-[#5833c6]"
+                              >
+                                {fav.note ? 'Edit note' : '+ Note'}
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => toggleFavoriteUser(fav.id)}
+                                title={isFemaleUser ? 'Unpin caller' : 'Remove from Favorites'}
+                                className={`flex h-9 w-9 items-center justify-center rounded-xl border ${
+                                  isFemaleUser
+                                    ? 'border-[#6845d7]/30 bg-[#f0edff] text-[#5833c6]'
+                                    : 'border-[#fc6149]/30 bg-[#ffebed] text-[#d63647]'
+                                }`}
+                              >
+                                {isFemaleUser ? (
+                                  <Pin className="h-3.5 w-3.5 rotate-45 fill-current" />
+                                ) : (
+                                  <Heart className="h-3.5 w-3.5 fill-current" />
+                                )}
+                              </button>
+                              <button
+                                onClick={() => startDirectCall(fav.id, 'AUDIO', fav.moods?.[0])}
+                                className="btn-press rounded-xl bg-[#f0edff] px-3 py-2 text-xs font-bold text-[#5833c6]"
+                              >
+                                Ring
+                              </button>
                             </div>
                           </div>
 
-                          <div className="flex shrink-0 items-center gap-1.5">
-                            <button
-                              type="button"
-                              onClick={() => toggleFavoriteUser(fav.id)}
-                              title={isFemaleUser ? 'Unpin caller' : 'Remove from Favorites'}
-                              className={`flex h-9 w-9 items-center justify-center rounded-xl border ${
-                                isFemaleUser
-                                  ? 'border-[#6845d7]/30 bg-[#f0edff] text-[#5833c6]'
-                                  : 'border-[#fc6149]/30 bg-[#ffebed] text-[#d63647]'
-                              }`}
-                            >
-                              {isFemaleUser ? (
-                                <Pin className="h-3.5 w-3.5 rotate-45 fill-current" />
-                              ) : (
-                                <Heart className="h-3.5 w-3.5 fill-current" />
-                              )}
-                            </button>
-                            <button
-                              onClick={() => startDirectCall(fav.id, 'AUDIO', fav.moods?.[0])}
-                              className="btn-press rounded-xl bg-[#f0edff] px-3 py-2 text-xs font-bold text-[#5833c6]"
-                            >
-                              Ring
-                            </button>
-                          </div>
+                          {editingNoteUserId === fav.id ? (
+                            <div className="flex gap-1.5">
+                              <input
+                                value={editingNoteText}
+                                maxLength={240}
+                                onChange={(e) => setEditingNoteText(e.target.value)}
+                                placeholder="Add a personal note..."
+                                className="min-w-0 flex-1 rounded-xl border border-[#e7e4ed] bg-[#fbfaf8] px-2.5 py-1.5 text-xs outline-none focus:border-[#6845d7]"
+                              />
+                              <button
+                                type="button"
+                                disabled={savingPinNote}
+                                onClick={() => savePinNoteInTab(fav.id)}
+                                className="rounded-xl bg-[#6845d7] px-2.5 py-1.5 text-[11px] font-bold text-white"
+                              >
+                                {savingPinNote ? '...' : 'Save'}
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => setEditingNoteUserId(null)}
+                                className="rounded-xl border border-[#e7e4ed] bg-white px-2 py-1.5 text-[11px] font-bold text-[#6e6782]"
+                              >
+                                ✕
+                              </button>
+                            </div>
+                          ) : fav.note ? (
+                            <p className="rounded-xl bg-[#f7f4ff] px-3 py-1.5 text-xs text-[#4f4763]">📝 {fav.note}</p>
+                          ) : null}
                         </div>
                       ))}
                   </div>
