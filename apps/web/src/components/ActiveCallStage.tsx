@@ -56,19 +56,102 @@ interface Props {
   onCallEnded: (reason?: string, summary?: CallEndSummary) => void;
 }
 
-const GIFTS = [
-  { name: 'Rose', coins: 10 },
-  { name: 'Chaya', coins: 25 },
-  { name: 'Star', coins: 50 },
-  { name: 'Crown', coins: 100 },
-];
-
 const GIFT_EMOJI: Record<string, string> = {
   Rose: '🌹',
+  Teddy: '🧸',
+  Coffee: '☕',
+  Diamond: '💎',
+  Crown: '👑',
+  Butterfly: '🦋',
+  Rocket: '🚀',
+  Supercar: '🏎️',
   Chaya: '☕',
   Star: '⭐',
-  Crown: '👑',
 };
+
+type GiftCategory = 'Popular' | 'Cute' | 'Interactive' | 'Premium' | 'Luxury';
+interface RichGiftItem {
+  name: string;
+  emoji: string;
+  coins: number;
+  categories: GiftCategory[];
+  tagline: string;
+  gradient: string;
+}
+
+const RICH_GIFTS: RichGiftItem[] = [
+  {
+    name: 'Rose',
+    emoji: '🌹',
+    coins: 10,
+    categories: ['Popular', 'Cute'],
+    tagline: 'Velvet petal bloom',
+    gradient: 'from-rose-500/20 via-pink-400/15 to-amber-300/10',
+  },
+  {
+    name: 'Teddy',
+    emoji: '🧸',
+    coins: 75,
+    categories: ['Cute'],
+    tagline: 'Warm plushie hug',
+    gradient: 'from-amber-400/25 via-orange-300/15 to-rose-300/10',
+  },
+  {
+    name: 'Coffee',
+    emoji: '☕',
+    coins: 20,
+    categories: ['Popular', 'Interactive'],
+    tagline: 'Hot café cheer',
+    gradient: 'from-amber-700/20 via-amber-500/15 to-stone-400/10',
+  },
+  {
+    name: 'Diamond',
+    emoji: '💎',
+    coins: 500,
+    categories: ['Premium'],
+    tagline: 'Faceted prism sparkle',
+    gradient: 'from-cyan-400/25 via-sky-500/15 to-indigo-400/15',
+  },
+  {
+    name: 'Crown',
+    emoji: '👑',
+    coins: 120,
+    categories: ['Popular', 'Premium'],
+    tagline: 'Royal spotlight aura',
+    gradient: 'from-yellow-400/25 via-amber-400/15 to-purple-400/15',
+  },
+  {
+    name: 'Butterfly',
+    emoji: '🦋',
+    coins: 40,
+    categories: ['Cute', 'Interactive'],
+    tagline: 'Shimmery wing flutter',
+    gradient: 'from-violet-400/25 via-fuchsia-400/15 to-cyan-300/15',
+  },
+  {
+    name: 'Rocket',
+    emoji: '🚀',
+    coins: 1250,
+    categories: ['Interactive', 'Luxury'],
+    tagline: 'Turbo liftoff trail',
+    gradient: 'from-orange-500/25 via-purple-500/20 to-sky-400/15',
+  },
+  {
+    name: 'Supercar',
+    emoji: '🏎️',
+    coins: 2500,
+    categories: ['Luxury'],
+    tagline: 'Grand neon arrival',
+    gradient: 'from-red-500/25 via-amber-500/20 to-slate-700/15',
+  },
+];
+
+const GIFT_REACTIONS = ['🙏 Thank you!', '💖 Love it!', '🔥 Awesome!'] as const;
+
+function getRichGiftEmoji(giftName: string): string {
+  const clean = giftName.split(' ×')[0].trim();
+  return RICH_GIFTS.find((g) => g.name.toLowerCase() === clean.toLowerCase())?.emoji || '🎁';
+}
 
 interface QuickPack {
   id: string;
@@ -169,6 +252,101 @@ export default function ActiveCallStage({
   const onBalanceChangeRef = useRef(onBalanceChange);
   onBalanceChangeRef.current = onBalanceChange;
 
+  // Dynamic Audio -> Video upgrade & rate state (never tears down live LiveKit room!)
+  const [activeCallType, setActiveCallType] = useState<'AUDIO' | 'VIDEO'>(session.callType);
+  const [activeRatePerMin, setActiveRatePerMin] = useState<number>(session.ratePerMin ?? 120);
+  const callTypeRef = useRef<'AUDIO' | 'VIDEO'>(session.callType);
+  callTypeRef.current = activeCallType;
+  const remoteLkVideoTrackRef = useRef<{ attach: (el: HTMLMediaElement) => void } | null>(null);
+
+  const [videoSwitchStatus, setVideoSwitchStatus] = useState<'IDLE' | 'REQUESTING' | 'INCOMING' | 'DECLINED'>('IDLE');
+  const [videoSwitchFrom, setVideoSwitchFrom] = useState<{ fromNickname: string; videoRatePerMin: number } | null>(null);
+  const [videoSwitchNotice, setVideoSwitchNotice] = useState<string | null>(null);
+  const [videoSwitchBusy, setVideoSwitchBusy] = useState(false);
+
+  // Chat scroll & focus refs
+  const chatPanelRef = useRef<HTMLDivElement | null>(null);
+  const chatMessagesEndRef = useRef<HTMLDivElement | null>(null);
+  const chatInputRef = useRef<HTMLInputElement | null>(null);
+
+  // Rich Gifting state & user preferences
+  const [giftSheetOpen, setGiftSheetOpen] = useState(false);
+  const [giftCategory, setGiftCategory] = useState<'All' | GiftCategory | 'Favorites'>('All');
+  const [selectedGiftName, setSelectedGiftName] = useState<string>('Rose');
+  const [giftQuantity, setGiftQuantity] = useState<1 | 5 | 10 | 20>(1);
+  const [giftConfirmPending, setGiftConfirmPending] = useState(false);
+  const [giftSending, setGiftSending] = useState(false);
+  const [giftSheetError, setGiftSheetError] = useState<string | null>(null);
+  const [giftPreviewKey, setGiftPreviewKey] = useState(0);
+  const [recentGifts, setRecentGifts] = useState<string[]>([]);
+  const [favoriteGifts, setFavoriteGifts] = useState<string[]>([]);
+  const [myCoinBalance, setMyCoinBalance] = useState<number>(me.coinBalance);
+  const [reducedMotionPref, setReducedMotionPref] = useState<boolean>(false);
+  const [disableGiftAnimations, setDisableGiftAnimations] = useState<boolean>(false);
+  const disableGiftAnimationsRef = useRef(false);
+  disableGiftAnimationsRef.current = disableGiftAnimations;
+
+  const [incomingGiftToast, setIncomingGiftToast] = useState<{
+    id: string;
+    giftName: string;
+    emoji: string;
+    quantity: number;
+    giftCoins: number;
+    senderNickname: string;
+    reacted?: string;
+  } | null>(null);
+  const [senderReactionToast, setSenderReactionToast] = useState<{ text: string } | null>(null);
+
+  // Load Gift favorites, recently sent, and animation preferences
+  useEffect(() => {
+    try {
+      const savedFavs = localStorage.getItem(`wt_fav_gifts_${me.id}`);
+      if (savedFavs) {
+        const parsed = JSON.parse(savedFavs);
+        if (Array.isArray(parsed)) setFavoriteGifts(parsed.filter((v): v is string => typeof v === 'string'));
+      }
+      const savedRecent = localStorage.getItem(`wt_recent_gifts_${me.id}`);
+      if (savedRecent) {
+        const parsed = JSON.parse(savedRecent);
+        if (Array.isArray(parsed)) setRecentGifts(parsed.filter((v): v is string => typeof v === 'string'));
+      }
+      const savedReduced = localStorage.getItem('wt_gift_reduced_motion');
+      if (savedReduced !== null) {
+        setReducedMotionPref(savedReduced === '1');
+      } else if (typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) {
+        setReducedMotionPref(true);
+      }
+      const savedDisabled = localStorage.getItem('wt_gift_animations_disabled');
+      if (savedDisabled === '1') {
+        setDisableGiftAnimations(true);
+      }
+    } catch {
+      // Ignore storage access errors
+    }
+  }, [me.id]);
+
+  useEffect(() => {
+    if (me.gender === 'MALE') {
+      setMyCoinBalance(remainingCoins);
+    }
+  }, [me.gender, remainingCoins]);
+
+  // Smooth auto-scroll whenever Chat opens or new messages arrive
+  useEffect(() => {
+    if (!chatOpen) return;
+    const t = setTimeout(() => {
+      chatPanelRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      chatMessagesEndRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+      chatInputRef.current?.focus({ preventScroll: true });
+    }, 65);
+    return () => clearTimeout(t);
+  }, [chatOpen]);
+
+  useEffect(() => {
+    if (!chatOpen || messages.length === 0) return;
+    chatMessagesEndRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+  }, [chatOpen, messages.length]);
+
   const finishCall = useCallback(
     (reason?: string) => {
       if (endedRef.current) return;
@@ -189,7 +367,7 @@ export default function ActiveCallStage({
 
       onCallEndedRef.current(reason, {
         callId: session.callId,
-        callType: session.callType,
+        callType: callTypeRef.current,
         topic: session.topic || topicDeck.topic,
         language: session.language || 'ml',
         peer: session.peer,
@@ -200,7 +378,7 @@ export default function ActiveCallStage({
         reason,
       });
     },
-    [session.callId, session.callType, session.topic, session.language, session.peer, session.freeVibeCheckSeconds, topicDeck.topic]
+    [session.callId, session.topic, session.language, session.peer, session.freeVibeCheckSeconds, topicDeck.topic]
   );
 
   const endCallOnServer = useCallback(
@@ -284,7 +462,7 @@ export default function ActiveCallStage({
 
     const handleVisibility = () => {
       if (!active) return;
-      if (document.hidden && session.callType === 'VIDEO' && myRevealRef.current) {
+      if (document.hidden && callTypeRef.current === 'VIDEO' && myRevealRef.current) {
         myRevealRef.current = false;
         setMyRevealConsent(false);
         setMutuallyRevealed(false);
@@ -340,9 +518,18 @@ export default function ActiveCallStage({
 
   // Enforce consent-before-camera publishing (zero camera stream transmitted until mutual reveal!)
   useEffect(() => {
-    if (session.callType !== 'VIDEO') return;
+    if (activeCallType !== 'VIDEO') return;
     const enable = mutuallyRevealed;
     setCamOff(!enable);
+
+    if (remoteVideoRef.current) {
+      if (remoteLkVideoTrackRef.current) {
+        remoteLkVideoTrackRef.current.attach(remoteVideoRef.current);
+      } else if (remoteStreamRef.current && remoteStreamRef.current.getVideoTracks().length > 0) {
+        remoteVideoRef.current.srcObject = remoteStreamRef.current;
+        remoteVideoRef.current.play().catch(() => undefined);
+      }
+    }
 
     localStreamRef.current?.getVideoTracks().forEach((t) => {
       t.enabled = enable;
@@ -361,12 +548,46 @@ export default function ActiveCallStage({
           }
         })
         .catch(() => undefined);
+    } else if (enable && pcRef.current) {
+      // WebRTC fallback: if call started as AUDIO, add camera track and renegotiate on first reveal
+      const pc = pcRef.current;
+      const existingVideo = localStreamRef.current?.getVideoTracks() ?? [];
+      if (existingVideo.length === 0) {
+        navigator.mediaDevices
+          ?.getUserMedia({ video: { facingMode: 'user', width: { ideal: 1280 }, height: { ideal: 720 } } })
+          .then(async (camStream) => {
+            const vTrack = camStream.getVideoTracks()[0];
+            if (!vTrack || endedRef.current || !myRevealRef.current) {
+              camStream.getTracks().forEach((t) => t.stop());
+              return;
+            }
+            const stream = localStreamRef.current ?? new MediaStream();
+            localStreamRef.current = stream;
+            stream.addTrack(vTrack);
+            if (localVideoRef.current) {
+              localVideoRef.current.srcObject = stream;
+            }
+            pc.addTrack(vTrack, stream);
+            if (socket && pc.signalingState === 'stable') {
+              const offer = await pc.createOffer();
+              await pc.setLocalDescription(offer);
+              socket.emit('webrtc:signal', {
+                toUserId: session.peer.id,
+                callId: session.callId,
+                signal: { type: 'offer', sdp: offer },
+              });
+            }
+          })
+          .catch(() => undefined);
+      } else if (localVideoRef.current && localStreamRef.current) {
+        localVideoRef.current.srcObject = localStreamRef.current;
+      }
     }
 
     if (!enable) {
       setDarkScreenPaused(false);
     }
-  }, [mutuallyRevealed, session.callType]);
+  }, [mutuallyRevealed, activeCallType, session.callId, session.peer.id, socket]);
 
   // Connect media (LiveKit SFU OR WebRTC P2P relay)
   useEffect(() => {
@@ -415,8 +636,11 @@ export default function ActiveCallStage({
 
           room.on(RoomEvent.TrackSubscribed, (track) => {
             setCallAccepted(true);
-            if (track.kind === Track.Kind.Video && remoteVideoRef.current) {
-              track.attach(remoteVideoRef.current);
+            if (track.kind === Track.Kind.Video) {
+              remoteLkVideoTrackRef.current = track;
+              if (remoteVideoRef.current) {
+                track.attach(remoteVideoRef.current);
+              }
               setMediaStatus('LiveKit HD Video Ready');
             }
             if (track.kind === Track.Kind.Audio && remoteAudioRef.current) {
@@ -474,7 +698,7 @@ export default function ActiveCallStage({
             rStream.addTrack(event.track);
           }
 
-          if (session.callType === 'VIDEO' && remoteVideoRef.current) {
+          if (callTypeRef.current === 'VIDEO' && remoteVideoRef.current) {
             if (remoteVideoRef.current.srcObject !== rStream) {
               remoteVideoRef.current.srcObject = rStream;
             }
@@ -489,12 +713,12 @@ export default function ActiveCallStage({
             remoteAudioRef.current.volume = 1;
             remoteAudioRef.current.play().catch(() => setNeedsPlayTap(true));
           }
-          setMediaStatus(session.callType === 'VIDEO' ? 'Voice active · Camera hidden' : 'Voice connected');
+          setMediaStatus(callTypeRef.current === 'VIDEO' ? 'Voice active · Camera hidden' : 'Voice connected');
         };
 
         pc.oniceconnectionstatechange = () => {
           if (pc.iceConnectionState === 'connected' || pc.iceConnectionState === 'completed') {
-            setMediaStatus(session.callType === 'VIDEO' ? 'Voice active · Camera hidden' : 'Voice connected');
+            setMediaStatus(callTypeRef.current === 'VIDEO' ? 'Voice active · Camera hidden' : 'Voice connected');
           } else if (pc.iceConnectionState === 'checking') {
             setMediaStatus('Connecting audio...');
           } else if (pc.iceConnectionState === 'failed' || pc.iceConnectionState === 'disconnected') {
@@ -669,19 +893,94 @@ export default function ActiveCallStage({
       }
     };
 
-    const onGift = (gift: { callId: string; giftName: string; giftCoins: number; senderNickname: string }) => {
+    const onGift = (gift: {
+      callId: string;
+      giftId?: string;
+      giftName: string;
+      quantity?: number;
+      giftCoins: number;
+      senderNickname: string;
+    }) => {
       if (gift.callId === session.callId) {
+        const qty = gift.quantity && gift.quantity > 1 ? gift.quantity : 1;
+        const label = qty > 1 ? `${gift.giftName} ×${qty}` : gift.giftName;
         setMessages((prev) => [
           ...prev,
           {
-            id: `${Date.now()}`,
+            id: gift.giftId || `${Date.now()}`,
             senderNickname: gift.senderNickname,
             messageType: 'GIFT',
-            content: `Sent ${gift.giftName} (${gift.giftCoins} coins)`,
+            content: `Sent ${label} (${gift.giftCoins} coins)`,
           },
         ]);
-        triggerGiftBurst(gift.giftName, gift.senderNickname);
+        if (!disableGiftAnimationsRef.current) {
+          triggerGiftBurst(label, gift.senderNickname);
+        }
+        setIncomingGiftToast({
+          id: gift.giftId || `${Date.now()}`,
+          giftName: gift.giftName,
+          emoji: getRichGiftEmoji(gift.giftName),
+          quantity: qty,
+          giftCoins: gift.giftCoins,
+          senderNickname: gift.senderNickname,
+        });
         if (!chatOpenRef.current) setUnreadChat((c) => c + 1);
+      }
+    };
+
+    const onGiftReaction = (data: { callId: string; giftName: string; reaction: string }) => {
+      if (data.callId !== session.callId) return;
+      setSenderReactionToast({
+        text: `${session.peer.nickname} reacted ${data.reaction} to your ${data.giftName}`,
+      });
+      setMessages((prev) => [
+        ...prev,
+        {
+          id: `react-${Date.now()}`,
+          senderNickname: session.peer.nickname,
+          messageType: 'GIFT',
+          content: `Reacted ${data.reaction} to ${data.giftName}`,
+        },
+      ]);
+      setTimeout(() => setSenderReactionToast(null), 5000);
+    };
+
+    const onVideoSwitchRequest = (data: { callId: string; fromNickname: string; videoRatePerMin: number }) => {
+      if (data.callId !== session.callId) return;
+      setVideoSwitchStatus('INCOMING');
+      setVideoSwitchFrom({ fromNickname: data.fromNickname || session.peer.nickname, videoRatePerMin: data.videoRatePerMin });
+      setVideoSwitchNotice(null);
+    };
+
+    const onVideoSwitchResponse = (data: {
+      callId: string;
+      accepted: boolean;
+      cancelled?: boolean;
+      ratePerMin?: number;
+      responderNickname?: string;
+    }) => {
+      if (data.callId !== session.callId) return;
+      if (data.accepted) {
+        callTypeRef.current = 'VIDEO';
+        setActiveCallType('VIDEO');
+        if (typeof data.ratePerMin === 'number') {
+          setActiveRatePerMin(data.ratePerMin);
+        }
+        setMyRevealConsent(false);
+        setMutuallyRevealed(false);
+        setCamOff(true);
+        setVideoSwitchStatus('IDLE');
+        setVideoSwitchFrom(null);
+        setMediaStatus('Video ready · Camera hidden');
+        setVideoSwitchNotice('Switched to Video Call. Camera stays off until both tap Request mutual reveal.');
+      } else {
+        setVideoSwitchStatus(data.cancelled ? 'IDLE' : 'DECLINED');
+        setVideoSwitchFrom(null);
+        setVideoSwitchNotice(
+          data.cancelled
+            ? 'Video request cancelled.'
+            : `${data.responderNickname || session.peer.nickname} prefers to stay on voice call.`
+        );
       }
     };
 
@@ -748,6 +1047,9 @@ export default function ActiveCallStage({
     socket.on('call:reveal-updated', onReveal);
     socket.on('call:chat-message', onChat);
     socket.on('call:gift-received', onGift);
+    socket.on('call:gift-reaction', onGiftReaction);
+    socket.on('call:video-switch-request', onVideoSwitchRequest);
+    socket.on('call:video-switch-response', onVideoSwitchResponse);
     socket.on('call:icebreaker', onIcebreaker);
     socket.on('call:twotake', onTwoTake);
     socket.on('call:ended', onEnded);
@@ -762,17 +1064,20 @@ export default function ActiveCallStage({
       socket.off('call:reveal-updated', onReveal);
       socket.off('call:chat-message', onChat);
       socket.off('call:gift-received', onGift);
+      socket.off('call:gift-reaction', onGiftReaction);
+      socket.off('call:video-switch-request', onVideoSwitchRequest);
+      socket.off('call:video-switch-response', onVideoSwitchResponse);
       socket.off('call:icebreaker', onIcebreaker);
       socket.off('call:twotake', onTwoTake);
       socket.off('call:ended', onEnded);
       socket.off('call:force-ended', onEnded);
       socket.off('call:rejected', onRejected);
     };
-  }, [socket, session.callId, session.peer.id, session.isInitiator, me.gender, finishCall, triggerGiftBurst]);
+  }, [socket, session.callId, session.peer.id, session.peer.nickname, session.isInitiator, me.gender, finishCall, triggerGiftBurst]);
 
   // Soft 60-second low-balance warning chime for paid callers
   useEffect(() => {
-    const minRate = session.ratePerMin ?? 120;
+    const minRate = activeRatePerMin;
     if (me.gender !== 'MALE' || !callAccepted || inFreeVibeCheck) return;
     if (remainingCoins > minRate) {
       lowBalanceWarnedRef.current = false;
@@ -803,7 +1108,7 @@ export default function ActiveCallStage({
     } catch {
       // Ignore blocked audio context
     }
-  }, [me.gender, callAccepted, inFreeVibeCheck, remainingCoins, session.ratePerMin]);
+  }, [me.gender, callAccepted, inFreeVibeCheck, remainingCoins, activeRatePerMin]);
 
   useEffect(() => {
     if (me.gender !== 'MALE') return;
@@ -841,7 +1146,7 @@ export default function ActiveCallStage({
   // 1-second stopwatch + authoritative billing & status sync
   useEffect(() => {
     if (!callAccepted) return;
-    const coinsPerSec = Math.max(1, Math.round((session.ratePerMin ?? 120) / 60));
+    const coinsPerSec = Math.max(1, Math.round(activeRatePerMin / 60));
 
     const timer = setInterval(() => {
       if (endedRef.current) return;
@@ -900,6 +1205,8 @@ export default function ActiveCallStage({
         } else {
           const statusRes = await apiFetch<{
             status: string;
+            callType?: 'AUDIO' | 'VIDEO';
+            ratePerMin?: number;
             durationSeconds: number;
             inFreeVibeCheck: boolean;
             callerCoinBalance: number;
@@ -907,6 +1214,16 @@ export default function ActiveCallStage({
             endReason?: string;
           }>(`/api/calls/${session.callId}/status`, {}, token);
           if (endedRef.current) return;
+          if (statusRes.callType === 'VIDEO' && callTypeRef.current !== 'VIDEO') {
+            callTypeRef.current = 'VIDEO';
+            setActiveCallType('VIDEO');
+            setVideoSwitchStatus('IDLE');
+            setVideoSwitchFrom(null);
+            setMediaStatus('Video ready · Camera hidden');
+          }
+          if (typeof statusRes.ratePerMin === 'number') {
+            setActiveRatePerMin(statusRes.ratePerMin);
+          }
           elapsedRef.current = statusRes.durationSeconds;
           hostEarnedRef.current = statusRes.hostEarnedPaiseTotal;
           setElapsedSeconds(statusRes.durationSeconds);
@@ -942,7 +1259,7 @@ export default function ActiveCallStage({
     session.callId,
     session.isInitiator,
     session.freeVibeCheckSeconds,
-    session.ratePerMin,
+    activeRatePerMin,
     me.gender,
     token,
     finishCall,
@@ -950,7 +1267,7 @@ export default function ActiveCallStage({
 
   // Anti-Dark-Screen Guard (runs only when video is actually mutually revealed)
   useEffect(() => {
-    if (session.callType !== 'VIDEO' || !mutuallyRevealed) {
+    if (activeCallType !== 'VIDEO' || !mutuallyRevealed) {
       setDarkScreenPaused(false);
       return;
     }
@@ -972,7 +1289,7 @@ export default function ActiveCallStage({
     }, 3000);
 
     return () => clearInterval(checker);
-  }, [session.callType, mutuallyRevealed]);
+  }, [activeCallType, mutuallyRevealed]);
 
   function toggleMute() {
     const next = !muted;
@@ -1039,30 +1356,168 @@ export default function ActiveCallStage({
     }
   }
 
-  async function sendGift(giftName: string, giftCoins: number) {
+  async function requestVideoSwitch() {
+    if (activeCallType === 'VIDEO' || videoSwitchBusy) return;
+    setVideoSwitchBusy(true);
+    setVideoSwitchNotice(null);
     try {
-      const res = await apiFetch<{ senderBalance: number }>(
-        `/api/calls/${session.callId}/gift`,
-        { method: 'POST', body: JSON.stringify({ giftName, giftCoins }) },
+      const nextAction = videoSwitchStatus === 'REQUESTING' ? 'CANCEL' : 'REQUEST';
+      const res = await apiFetch<{ status: string; callType?: 'VIDEO'; ratePerMin?: number }>(
+        `/api/calls/${session.callId}/video-switch`,
+        { method: 'POST', body: JSON.stringify({ action: nextAction }) },
         token
       );
+      if (res.callType === 'VIDEO') {
+        callTypeRef.current = 'VIDEO';
+        setActiveCallType('VIDEO');
+        if (typeof res.ratePerMin === 'number') setActiveRatePerMin(res.ratePerMin);
+        setVideoSwitchStatus('IDLE');
+      } else {
+        setVideoSwitchStatus(nextAction === 'REQUEST' ? 'REQUESTING' : 'IDLE');
+        if (nextAction === 'CANCEL') setVideoSwitchNotice('Video switch request cancelled.');
+      }
+    } catch (err) {
+      setVideoSwitchNotice(err instanceof Error ? err.message : 'Unable to send video request');
+    } finally {
+      setVideoSwitchBusy(false);
+    }
+  }
+
+  async function respondVideoSwitch(accept: boolean) {
+    if (videoSwitchBusy) return;
+    setVideoSwitchBusy(true);
+    try {
+      const res = await apiFetch<{ callType?: 'VIDEO'; ratePerMin?: number }>(
+        `/api/calls/${session.callId}/video-switch`,
+        { method: 'POST', body: JSON.stringify({ action: accept ? 'ACCEPT' : 'DECLINE' }) },
+        token
+      );
+      if (accept) {
+        callTypeRef.current = 'VIDEO';
+        setActiveCallType('VIDEO');
+        if (typeof res.ratePerMin === 'number') setActiveRatePerMin(res.ratePerMin);
+        setMyRevealConsent(false);
+        setMutuallyRevealed(false);
+        setCamOff(true);
+        setMediaStatus('Video ready · Camera hidden');
+        setVideoSwitchNotice('Switched to Video Call. Camera stays off until both tap Request mutual reveal.');
+      } else {
+        setVideoSwitchNotice('Kept voice call active.');
+      }
+      setVideoSwitchStatus('IDLE');
+      setVideoSwitchFrom(null);
+    } catch (err) {
+      setVideoSwitchNotice(err instanceof Error ? err.message : 'Could not update video request');
+    } finally {
+      setVideoSwitchBusy(false);
+    }
+  }
+
+  function toggleFavoriteGift(giftName: string) {
+    setFavoriteGifts((prev) => {
+      const next = prev.includes(giftName) ? prev.filter((g) => g !== giftName) : [giftName, ...prev];
+      try {
+        localStorage.setItem(`wt_fav_gifts_${me.id}`, JSON.stringify(next));
+      } catch {
+        // Ignore
+      }
+      return next;
+    });
+  }
+
+  function toggleReducedMotionSetting() {
+    setReducedMotionPref((prev) => {
+      const next = !prev;
+      try {
+        localStorage.setItem('wt_gift_reduced_motion', next ? '1' : '0');
+      } catch {
+        // Ignore
+      }
+      return next;
+    });
+  }
+
+  function toggleDisableAnimationsSetting() {
+    setDisableGiftAnimations((prev) => {
+      const next = !prev;
+      try {
+        localStorage.setItem('wt_gift_animations_disabled', next ? '1' : '0');
+      } catch {
+        // Ignore
+      }
+      return next;
+    });
+  }
+
+  async function sendGift(giftName: string, unitCoins: number, quantity: 1 | 5 | 10 | 20 = 1) {
+    setGiftSending(true);
+    setGiftSheetError(null);
+    try {
+      const res = await apiFetch<{ senderBalance: number; totalCoins: number; giftId?: string }>(
+        `/api/calls/${session.callId}/gift`,
+        { method: 'POST', body: JSON.stringify({ giftName, giftCoins: unitCoins, quantity }) },
+        token
+      );
+      const totalCoins = res.totalCoins ?? unitCoins * quantity;
+      const label = quantity > 1 ? `${giftName} ×${quantity}` : giftName;
       onBalanceChangeRef.current(res.senderBalance);
-      setRemainingCoins(res.senderBalance);
-      triggerGiftBurst(giftName, me.nickname);
+      setMyCoinBalance(res.senderBalance);
+      if (me.gender === 'MALE') {
+        setRemainingCoins(res.senderBalance);
+      }
+      if (!disableGiftAnimations) {
+        triggerGiftBurst(label, me.nickname);
+      }
+      setRecentGifts((prev) => {
+        const next = [giftName, ...prev.filter((g) => g !== giftName)].slice(0, 6);
+        try {
+          localStorage.setItem(`wt_recent_gifts_${me.id}`, JSON.stringify(next));
+        } catch {
+          // Ignore
+        }
+        return next;
+      });
       setMessages((prev) => [
         ...prev,
         {
-          id: `${Date.now()}`,
+          id: res.giftId || `${Date.now()}`,
           senderNickname: me.nickname,
           messageType: 'GIFT',
-          content: `Sent ${giftName} (${giftCoins}c)`,
+          content: `Sent ${label} (${totalCoins}c)`,
           isMine: true,
         },
       ]);
+      setGiftConfirmPending(false);
+      setGiftSheetOpen(false);
     } catch (err) {
-      setChatWarning(err instanceof Error ? err.message : 'Gift failed');
+      const msg = err instanceof Error ? err.message : 'Gift failed';
+      setGiftSheetError(msg);
+      setChatWarning(msg);
       setChatError(true);
+    } finally {
+      setGiftSending(false);
     }
+  }
+
+  function sendGiftReaction(giftName: string, reaction: string) {
+    socket?.emit('call:gift-reaction', {
+      toUserId: session.peer.id,
+      callId: session.callId,
+      giftName,
+      reaction,
+    });
+    setIncomingGiftToast((prev) => (prev ? { ...prev, reacted: reaction } : null));
+    setMessages((prev) => [
+      ...prev,
+      {
+        id: `my-react-${Date.now()}`,
+        senderNickname: me.nickname,
+        messageType: 'GIFT',
+        content: `You reacted ${reaction} to ${giftName}`,
+        isMine: true,
+      },
+    ]);
+    setTimeout(() => setIncomingGiftToast(null), 1600);
   }
 
   async function quickBuyCoinsInCall(pack: QuickPack) {
@@ -1212,10 +1667,19 @@ export default function ActiveCallStage({
   const mm = String(Math.floor(elapsedSeconds / 60)).padStart(2, '0');
   const ss = String(elapsedSeconds % 60).padStart(2, '0');
   const vibeRemaining = Math.max(0, session.freeVibeCheckSeconds - elapsedSeconds);
-  const ratePerMin = session.ratePerMin ?? 120;
+  const ratePerMin = activeRatePerMin;
+  const selectedGiftObj = RICH_GIFTS.find((g) => g.name === selectedGiftName) ?? RICH_GIFTS[0];
+  const filteredRichGifts = RICH_GIFTS.filter((g) => {
+    if (giftCategory === 'All') return true;
+    if (giftCategory === 'Favorites') return favoriteGifts.includes(g.name);
+    return g.categories.includes(giftCategory);
+  });
+  const totalGiftCoins = selectedGiftObj.coins * giftQuantity;
+  const insufficientGiftCoins = myCoinBalance < totalGiftCoins;
+  const motionRootClass = `${reducedMotionPref ? 'gift-reduced-motion' : ''} ${disableGiftAnimations ? 'gift-animations-off' : ''}`.trim();
 
   return (
-    <div className="animate-page-enter fixed inset-0 z-50 flex flex-col bg-[#fbfaf8] text-[#242035]">
+    <div className={`animate-page-enter fixed inset-0 z-50 flex flex-col bg-[#fbfaf8] text-[#242035] ${motionRootClass}`}>
       <audio ref={remoteAudioRef} autoPlay />
 
       {/* Top Booth Bar */}
@@ -1339,17 +1803,21 @@ export default function ActiveCallStage({
 
           {/* Deep Plum Central Call Booth (Matching Prototype Screen) */}
           <div className="relative overflow-hidden rounded-[27px] bg-[#242035] px-4 py-6 text-center text-white">
-            {giftBurst && (
-              <div className="animate-modal-pop pointer-events-none absolute inset-x-4 top-4 z-30 flex flex-col items-center">
-                <div className="inline-flex items-center gap-2 rounded-full border border-[#fff4b5]/40 bg-[#2d1e4d]/95 px-4 py-2 shadow-xl backdrop-blur">
-                  <span className="text-2xl leading-none">{giftBurst.emoji}</span>
+            {giftBurst && !disableGiftAnimations && (
+              <div
+                className={`${reducedMotionPref ? '' : 'animate-gift-burst '}pointer-events-none absolute inset-x-4 top-4 z-30 flex flex-col items-center`}
+              >
+                <div className="inline-flex items-center gap-2.5 rounded-full border border-[#fff4b5]/40 bg-[#2d1e4d]/95 px-4 py-2 shadow-xl backdrop-blur">
+                  <span className="gift-3d-icon gift-3d-float text-3xl leading-none">
+                    {getRichGiftEmoji(giftBurst.name)}
+                  </span>
                   <span className="text-xs font-bold text-[#fff4b5]">
                     {giftBurst.name} from {giftBurst.from}!
                   </span>
                 </div>
               </div>
             )}
-            {session.callType === 'VIDEO' ? (
+            {activeCallType === 'VIDEO' ? (
               <div className="relative flex min-h-[280px] flex-col items-center justify-center sm:min-h-[340px]">
                 <video
                   ref={remoteVideoRef}
@@ -1437,8 +1905,134 @@ export default function ActiveCallStage({
             )}
           </div>
 
-          {/* Consent-Controlled Video Reveal CTA */}
-          {session.callType === 'VIDEO' && (
+          {/* Gift Received Notification & One-Tap Thank-You Reactions */}
+          {incomingGiftToast && (
+            <div
+              role="status"
+              aria-live="polite"
+              className="animate-modal-pop rounded-2xl border border-[#e2d9ff] bg-gradient-to-r from-[#f7f4ff] via-white to-[#fff5f0] p-3.5 shadow-sm"
+            >
+              <div className="flex items-start justify-between gap-2">
+                <div className="flex items-center gap-2.5">
+                  <span className="gift-3d-icon gift-3d-float flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-[#f0edff] text-2xl">
+                    {incomingGiftToast.emoji}
+                  </span>
+                  <div>
+                    <p className="text-xs font-bold text-[#242035]">
+                      {incomingGiftToast.senderNickname} sent you {incomingGiftToast.giftName}
+                      {incomingGiftToast.quantity > 1 ? ` ×${incomingGiftToast.quantity}` : ''}!
+                    </p>
+                    <p className="text-[11px] font-medium text-[#6845d7]">
+                      🪙 {incomingGiftToast.giftCoins.toLocaleString()} coins · Send a quick reaction
+                    </p>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  aria-label="Dismiss gift notification"
+                  onClick={() => setIncomingGiftToast(null)}
+                  className="flex h-7 w-7 items-center justify-center rounded-full text-[#706b80] hover:bg-white"
+                >
+                  <X className="h-3.5 w-3.5" />
+                </button>
+              </div>
+              {incomingGiftToast.reacted ? (
+                <p className="mt-2 text-xs font-bold text-[#107758]">Sent reaction: {incomingGiftToast.reacted}</p>
+              ) : (
+                <div className="mt-2.5 flex flex-wrap gap-1.5">
+                  {GIFT_REACTIONS.map((reaction) => (
+                    <button
+                      key={reaction}
+                      type="button"
+                      onClick={() => sendGiftReaction(incomingGiftToast.giftName, reaction)}
+                      className="btn-press rounded-full border border-[#d7ccff] bg-white px-3 py-1 text-xs font-bold text-[#5833c6] hover:bg-[#f0edff]"
+                    >
+                      {reaction}
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
+          )}
+
+          {/* Gift Thank-You Reaction Received Toast (for Gift Sender) */}
+          {senderReactionToast && (
+            <div
+              role="status"
+              aria-live="polite"
+              className="animate-modal-pop flex items-center justify-between gap-2 rounded-2xl border border-[#c3eedc] bg-[#ecf8f1] px-3.5 py-2.5 text-xs font-bold text-[#107758]"
+            >
+              <span>{senderReactionToast.text}</span>
+              <button
+                type="button"
+                aria-label="Close reaction notification"
+                onClick={() => setSenderReactionToast(null)}
+                className="rounded-full p-1 hover:bg-white/70"
+              >
+                <X className="h-3.5 w-3.5" />
+              </button>
+            </div>
+          )}
+
+          {/* Incoming Audio -> Video Call Switch Request Prompt */}
+          {videoSwitchStatus === 'INCOMING' && activeCallType === 'AUDIO' && (
+            <div
+              role="alert"
+              className="animate-modal-pop rounded-2xl border-2 border-[#6845d7] bg-[#f7f4ff] p-3.5 shadow-sm"
+            >
+              <div className="flex items-start gap-2.5">
+                <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-[#6845d7] text-white">
+                  <Video className="h-5 w-5" />
+                </span>
+                <div className="min-w-0 flex-1">
+                  <p className="text-sm font-bold text-[#242035]">
+                    {videoSwitchFrom?.fromNickname || session.peer.nickname} wants to switch to Video Call
+                  </p>
+                  <p className="mt-0.5 text-[11px] text-[#706b80]">
+                    Cameras stay hidden until both people tap Mutual Reveal.
+                    {me.gender === 'MALE' && videoSwitchFrom?.videoRatePerMin
+                      ? ` Video rate: ${videoSwitchFrom.videoRatePerMin}c/min after intro.`
+                      : ''}
+                  </p>
+                  <div className="mt-2.5 flex gap-2">
+                    <button
+                      type="button"
+                      disabled={videoSwitchBusy}
+                      onClick={() => respondVideoSwitch(true)}
+                      className="btn-press flex-1 rounded-xl bg-[#6845d7] px-3 py-2 text-xs font-bold text-white disabled:opacity-60"
+                    >
+                      {videoSwitchBusy ? 'Switching...' : 'Accept Video'}
+                    </button>
+                    <button
+                      type="button"
+                      disabled={videoSwitchBusy}
+                      onClick={() => respondVideoSwitch(false)}
+                      className="flex-1 rounded-xl border border-[#e7e4ed] bg-white px-3 py-2 text-xs font-bold text-[#242035] disabled:opacity-60"
+                    >
+                      Keep Audio
+                    </button>
+                  </div>
+                </div>
+              </div>
+            </div>
+          )}
+
+          {videoSwitchNotice && (
+            <div className="flex items-center justify-between gap-2 rounded-2xl border border-[#e7e4ed] bg-white px-3.5 py-2 text-xs font-medium text-[#5833c6]">
+              <span>{videoSwitchNotice}</span>
+              <button
+                type="button"
+                aria-label="Dismiss video switch message"
+                onClick={() => setVideoSwitchNotice(null)}
+                className="text-[#706b80] hover:text-[#242035]"
+              >
+                <X className="h-3.5 w-3.5" />
+              </button>
+            </div>
+          )}
+
+          {/* Primary Call Upgrade / Mutual Video Reveal CTA */}
+          {activeCallType === 'VIDEO' ? (
             <button
               onClick={toggleRevealConsent}
               className={`flex min-h-[48px] w-full items-center justify-center gap-2 rounded-2xl px-4 py-3 text-sm font-bold transition ${
@@ -1461,13 +2055,41 @@ export default function ActiveCallStage({
                 </>
               )}
             </button>
+          ) : (
+            <div className="grid grid-cols-2 gap-2">
+              <button
+                type="button"
+                disabled={!callAccepted || videoSwitchBusy}
+                onClick={requestVideoSwitch}
+                className={`btn-press flex min-h-[46px] items-center justify-center gap-2 rounded-2xl px-3 py-2.5 text-xs font-bold transition disabled:opacity-50 ${
+                  videoSwitchStatus === 'REQUESTING'
+                    ? 'border border-[#6845d7]/30 bg-[#f0edff] text-[#5833c6]'
+                    : 'bg-[#6845d7] text-white'
+                }`}
+              >
+                <Video className="h-4 w-4 shrink-0" />
+                {videoSwitchStatus === 'REQUESTING' ? 'Waiting… Tap to Cancel' : 'Switch to Video'}
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setGiftConfirmPending(false);
+                  setGiftSheetError(null);
+                  setGiftSheetOpen(true);
+                }}
+                className="btn-press flex min-h-[46px] items-center justify-center gap-2 rounded-2xl border border-[#e2d9ff] bg-white px-3 py-2.5 text-xs font-bold text-[#5833c6] hover:bg-[#f0edff]"
+              >
+                <Gift className="h-4 w-4 shrink-0 text-[#fc6149]" />
+                Send a Gift
+              </button>
+            </div>
           )}
 
-          {/* Bottom Circular Action Dock (Prototype Style) */}
-          <div className="grid grid-cols-5 gap-2 py-1 text-center">
-            <button onClick={toggleMute} className="flex flex-col items-center gap-1.5 text-xs font-bold text-[#242035]">
+          {/* Bottom Circular Action Dock */}
+          <div className="grid grid-cols-6 gap-1.5 py-1 text-center sm:gap-2">
+            <button onClick={toggleMute} className="flex flex-col items-center gap-1.5 text-[11px] font-bold text-[#242035] sm:text-xs">
               <span
-                className={`flex h-[52px] w-[52px] items-center justify-center rounded-full transition ${
+                className={`flex h-11 w-11 items-center justify-center rounded-full transition sm:h-[52px] sm:w-[52px] ${
                   muted ? 'bg-[#6845d7] text-white' : 'bg-[#ebe8f2] text-[#242035]'
                 }`}
               >
@@ -1476,45 +2098,94 @@ export default function ActiveCallStage({
               {muted ? 'Unmute' : 'Mute'}
             </button>
 
-            {session.callType === 'VIDEO' && mutuallyRevealed ? (
-              <button onClick={toggleCam} className="flex flex-col items-center gap-1.5 text-xs font-bold text-[#242035]">
+            {activeCallType === 'VIDEO' ? (
+              <button
+                onClick={mutuallyRevealed ? toggleCam : toggleRevealConsent}
+                className="flex flex-col items-center gap-1.5 text-[11px] font-bold text-[#242035] sm:text-xs"
+              >
                 <span
-                  className={`flex h-[52px] w-[52px] items-center justify-center rounded-full ${
-                    camOff ? 'bg-[#6845d7] text-white' : 'bg-[#ebe8f2] text-[#242035]'
+                  className={`flex h-11 w-11 items-center justify-center rounded-full transition sm:h-[52px] sm:w-[52px] ${
+                    mutuallyRevealed
+                      ? camOff
+                        ? 'bg-[#6845d7] text-white'
+                        : 'bg-[#ebe8f2] text-[#242035]'
+                      : myRevealConsent
+                        ? 'bg-[#6845d7] text-white'
+                        : 'bg-[#ebe8f2] text-[#242035]'
                   }`}
                 >
-                  {camOff ? <VideoOff className="h-5 w-5" /> : <Video className="h-5 w-5" />}
+                  {mutuallyRevealed ? (
+                    camOff ? <VideoOff className="h-5 w-5" /> : <Video className="h-5 w-5" />
+                  ) : (
+                    <Eye className="h-5 w-5" />
+                  )}
                 </span>
-                {camOff ? 'Cam off' : 'Camera'}
+                {mutuallyRevealed ? (camOff ? 'Cam off' : 'Camera') : 'Reveal'}
               </button>
             ) : (
               <button
-                onClick={nextIcebreaker}
-                className="flex flex-col items-center gap-1.5 text-xs font-bold text-[#242035]"
+                type="button"
+                disabled={!callAccepted || videoSwitchBusy}
+                onClick={videoSwitchStatus === 'INCOMING' ? () => respondVideoSwitch(true) : requestVideoSwitch}
+                className="relative flex flex-col items-center gap-1.5 text-[11px] font-bold text-[#242035] disabled:opacity-50 sm:text-xs"
               >
-                <span className="flex h-[52px] w-[52px] items-center justify-center rounded-full bg-[#ebe8f2] text-[#242035]">
-                  <Sparkles className="h-5 w-5" />
+                <span
+                  className={`flex h-11 w-11 items-center justify-center rounded-full transition sm:h-[52px] sm:w-[52px] ${
+                    videoSwitchStatus === 'INCOMING'
+                      ? 'animate-pulse bg-[#107758] text-white'
+                      : videoSwitchStatus === 'REQUESTING'
+                        ? 'bg-[#6845d7] text-white'
+                        : 'bg-[#ebe8f2] text-[#242035]'
+                  }`}
+                >
+                  <Video className="h-5 w-5" />
                 </span>
-                Prompt
+                {videoSwitchStatus === 'INCOMING' ? 'Accept' : 'Video'}
               </button>
             )}
 
             <button
+              type="button"
               onClick={() => {
-                setChatOpen((v) => !v);
-                setUnreadChat(0);
+                setGiftConfirmPending(false);
+                setGiftSheetError(null);
+                setGiftSheetOpen(true);
               }}
-              className="relative flex flex-col items-center gap-1.5 text-xs font-bold text-[#242035]"
+              className="flex flex-col items-center gap-1.5 text-[11px] font-bold text-[#242035] sm:text-xs"
             >
               <span
-                className={`flex h-[52px] w-[52px] items-center justify-center rounded-full ${
+                className={`flex h-11 w-11 items-center justify-center rounded-full transition sm:h-[52px] sm:w-[52px] ${
+                  giftSheetOpen ? 'bg-[#6845d7] text-white' : 'bg-[#fff2eb] text-[#d64e32]'
+                }`}
+              >
+                <Gift className="h-5 w-5" />
+              </span>
+              Gift
+            </button>
+
+            <button
+              onClick={() => {
+                const opening = !chatOpen;
+                setChatOpen(opening);
+                setUnreadChat(0);
+                if (opening) {
+                  setTimeout(() => {
+                    chatPanelRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                    chatInputRef.current?.focus({ preventScroll: true });
+                  }, 70);
+                }
+              }}
+              className="relative flex flex-col items-center gap-1.5 text-[11px] font-bold text-[#242035] sm:text-xs"
+            >
+              <span
+                className={`flex h-11 w-11 items-center justify-center rounded-full transition sm:h-[52px] sm:w-[52px] ${
                   chatOpen ? 'bg-[#6845d7] text-white' : 'bg-[#ebe8f2] text-[#242035]'
                 }`}
               >
                 <MessageCircle className="h-5 w-5" />
               </span>
               {unreadChat > 0 && !chatOpen && (
-                <span className="absolute right-2 top-0 flex h-5 min-w-[20px] items-center justify-center rounded-full bg-[#fc6149] px-1 text-[10px] font-bold text-white">
+                <span className="absolute right-1 top-0 flex h-5 min-w-[20px] items-center justify-center rounded-full bg-[#fc6149] px-1 text-[10px] font-bold text-white">
                   {unreadChat}
                 </span>
               )}
@@ -1523,64 +2194,40 @@ export default function ActiveCallStage({
 
             <button
               onClick={() => setBlockConfirmOpen(true)}
-              className="flex flex-col items-center gap-1.5 text-xs font-bold text-[#242035]"
+              className="flex flex-col items-center gap-1.5 text-[11px] font-bold text-[#242035] sm:text-xs"
             >
-              <span className="flex h-[52px] w-[52px] items-center justify-center rounded-full bg-[#ebe8f2] text-[#242035]">
+              <span className="flex h-11 w-11 items-center justify-center rounded-full bg-[#ebe8f2] text-[#242035] sm:h-[52px] sm:w-[52px]">
                 <Ban className="h-5 w-5" />
               </span>
               Block
             </button>
 
-            <button onClick={hangup} className="flex flex-col items-center gap-1.5 text-xs font-bold text-[#b62f3d]">
-              <span className="flex h-[52px] w-[52px] items-center justify-center rounded-full bg-[#d63647] text-white">
+            <button onClick={hangup} className="flex flex-col items-center gap-1.5 text-[11px] font-bold text-[#b62f3d] sm:text-xs">
+              <span className="flex h-11 w-11 items-center justify-center rounded-full bg-[#d63647] text-white sm:h-[52px] sm:w-[52px]">
                 <PhoneOff className="h-5 w-5" />
               </span>
               End
             </button>
           </div>
 
-          {/* Warm Peach "Two Takes" Icebreaker Deck */}
-          {activeCard && (
-            <div className="rounded-[20px] bg-[#ffe6d7] p-4 text-[#4b2331]">
-              <div className="flex items-center justify-between gap-2">
-                <span className="inline-flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-[#973e2d]">
-                  <Sparkles className="h-3.5 w-3.5" />
-                  Two takes · {topicDeck.label}
-                </span>
-                <button
-                  type="button"
-                  onClick={nextIcebreaker}
-                  aria-label="Another prompt"
-                  className="inline-flex h-8 w-8 items-center justify-center rounded-full bg-white text-[#242035] hover:bg-white/80"
-                  title="Another prompt"
-                >
-                  <RefreshCw className="h-3.5 w-3.5" />
-                </button>
-              </div>
-              <h3 lang={showMalayalam ? 'ml' : 'en'} className="mt-1.5 text-base font-bold leading-snug text-[#242035]">
-                {showMalayalam ? activeCard.malayalam : activeCard.text}
-              </h3>
-              <div className="mt-2.5 flex flex-wrap items-center justify-between gap-3 text-xs font-bold text-[#812e32]">
-                <button onClick={() => setTwoTakeOpen(true)} className="hover:underline">
-                  Play either / or →
-                </button>
-                <button
-                  onClick={() => setShowMalayalam((v) => !v)}
-                  className="inline-flex items-center gap-1 hover:underline"
-                >
-                  <Languages className="h-3.5 w-3.5" />
-                  {showMalayalam ? 'English' : 'Malayalam'}
-                </button>
-              </div>
-            </div>
-          )}
-
-          {/* Inline Chat & Virtual Gifts Sheet */}
+          {/* Inline Live Alias Chat Sheet (Positioned directly under controls & auto-scrolls on open) */}
           {chatOpen && (
-            <div className="rounded-[21px] border border-[#e7e4ed] bg-white p-4">
+            <div ref={chatPanelRef} className="animate-modal-pop rounded-[21px] border border-[#e7e4ed] bg-white p-4 shadow-sm">
               <div className="flex items-center justify-between border-b border-[#e7e4ed] pb-2.5">
-                <span className="text-sm font-bold text-[#242035]">Live Alias Chat & Gifts</span>
+                <span className="text-sm font-bold text-[#242035]">Live Alias Chat</span>
                 <div className="flex items-center gap-3">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setGiftConfirmPending(false);
+                      setGiftSheetError(null);
+                      setGiftSheetOpen(true);
+                    }}
+                    className="inline-flex items-center gap-1 rounded-full bg-[#f0edff] px-2.5 py-1 text-xs font-bold text-[#6845d7] hover:brightness-95"
+                  >
+                    <Gift className="h-3.5 w-3.5 text-[#fc6149]" />
+                    Send Gift
+                  </button>
                   {messages.length > 0 && (
                     <button
                       onClick={() => setMessages([])}
@@ -1617,19 +2264,7 @@ export default function ActiveCallStage({
                     {m.content}
                   </div>
                 ))}
-              </div>
-
-              <div className="mb-2.5 flex gap-1.5 overflow-x-auto pb-1">
-                {GIFTS.map((g) => (
-                  <button
-                    key={g.name}
-                    onClick={() => sendGift(g.name, g.coins)}
-                    className="inline-flex shrink-0 items-center gap-1 rounded-full border border-[#e7e4ed] bg-[#fbfaf8] px-3 py-1.5 text-[11px] font-bold text-[#242035] hover:bg-[#f0edff] hover:text-[#6845d7]"
-                  >
-                    <Gift className="h-3 w-3 text-[#fc6149]" />
-                    {g.name} ({g.coins}c)
-                  </button>
-                ))}
+                <div ref={chatMessagesEndRef} />
               </div>
 
               <p role="status" aria-live="polite" className={`mb-1.5 text-[11px] font-medium ${chatError ? 'text-[#b62f3d]' : 'text-[#706b80]'}`}>
@@ -1637,6 +2272,7 @@ export default function ActiveCallStage({
               </p>
               <form onSubmit={sendChat} className="flex gap-2">
                 <input
+                  ref={chatInputRef}
                   aria-label="Message input"
                   value={chatInput}
                   maxLength={240}
@@ -1652,6 +2288,42 @@ export default function ActiveCallStage({
                   <Send className="h-4 w-4" />
                 </button>
               </form>
+            </div>
+          )}
+
+          {/* Warm Peach "Two Takes" Icebreaker Deck */}
+          {activeCard && (
+            <div className="rounded-[20px] bg-[#ffe6d7] p-4 text-[#4b2331]">
+              <div className="flex items-center justify-between gap-2">
+                <span className="inline-flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-[#973e2d]">
+                  <Sparkles className="h-3.5 w-3.5" />
+                  Two takes · {topicDeck.label}
+                </span>
+                <button
+                  type="button"
+                  onClick={nextIcebreaker}
+                  aria-label="Another prompt"
+                  className="inline-flex h-8 w-8 items-center justify-center rounded-full bg-white text-[#242035] hover:bg-white/80"
+                  title="Another prompt"
+                >
+                  <RefreshCw className="h-3.5 w-3.5" />
+                </button>
+              </div>
+              <h3 lang={showMalayalam ? 'ml' : 'en'} className="mt-1.5 text-base font-bold leading-snug text-[#242035]">
+                {showMalayalam ? activeCard.malayalam : activeCard.text}
+              </h3>
+              <div className="mt-2.5 flex flex-wrap items-center justify-between gap-3 text-xs font-bold text-[#812e32]">
+                <button onClick={() => setTwoTakeOpen(true)} className="hover:underline">
+                  Play either / or →
+                </button>
+                <button
+                  onClick={() => setShowMalayalam((v) => !v)}
+                  className="inline-flex items-center gap-1 hover:underline"
+                >
+                  <Languages className="h-3.5 w-3.5" />
+                  {showMalayalam ? 'English' : 'Malayalam'}
+                </button>
+              </div>
             </div>
           )}
         </div>
@@ -1822,6 +2494,350 @@ export default function ActiveCallStage({
                   </button>
                 </div>
               ))}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Rich 3D Gifting Modal Sheet */}
+      {giftSheetOpen && (
+        <div className="fixed inset-0 z-50 flex items-end justify-center bg-[#201635]/60 p-0 backdrop-blur-sm sm:items-center sm:p-4">
+          <div className="animate-modal-pop flex max-h-[92vh] w-full max-w-md flex-col overflow-hidden rounded-t-[28px] bg-[#fbfaf8] shadow-2xl sm:rounded-[28px]">
+            {/* Modal Header + Wallet Balance */}
+            <div className="flex items-center justify-between border-b border-[#e7e4ed] bg-white px-5 py-3.5">
+              <div>
+                <h3 className="text-base font-bold text-[#242035]">🎁 Send a Gift</h3>
+                <div className="mt-0.5 flex items-center gap-2 text-xs">
+                  <span className="font-bold text-[#6845d7] tabular-nums">
+                    Wallet: 🪙 {myCoinBalance.toLocaleString()} coins
+                  </span>
+                  {me.gender === 'MALE' && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setGiftSheetOpen(false);
+                        setTopUpOpen(true);
+                      }}
+                      className="rounded-full bg-[#f0edff] px-2 py-0.5 text-[11px] font-bold text-[#5833c6] hover:brightness-95"
+                    >
+                      + Top up
+                    </button>
+                  )}
+                </div>
+              </div>
+              <button
+                type="button"
+                aria-label="Close gift drawer"
+                onClick={() => {
+                  setGiftConfirmPending(false);
+                  setGiftSheetOpen(false);
+                }}
+                className="flex h-9 w-9 items-center justify-center rounded-full border border-[#e7e4ed] bg-[#fbfaf8]"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+
+            <div className="flex-1 space-y-3 overflow-y-auto overscroll-contain px-4 py-3.5">
+              {/* Reduced-Motion & Animation Disable Settings */}
+              <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-[#e7e4ed] bg-white px-3 py-2 text-[11px]">
+                <button
+                  type="button"
+                  onClick={toggleReducedMotionSetting}
+                  className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 font-bold transition ${
+                    reducedMotionPref ? 'bg-[#f0edff] text-[#5833c6]' : 'bg-[#f5f4f8] text-[#706b80]'
+                  }`}
+                >
+                  <span>{reducedMotionPref ? '✓ Reduced motion' : 'Reduced motion'}</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={toggleDisableAnimationsSetting}
+                  className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 font-bold transition ${
+                    disableGiftAnimations ? 'bg-[#ffebed] text-[#b62f3d]' : 'bg-[#ecf8f1] text-[#107758]'
+                  }`}
+                >
+                  <span>{disableGiftAnimations ? 'Animations disabled' : '3D animations: On'}</span>
+                </button>
+              </div>
+
+              {/* Live Gift Animation Preview Stage */}
+              <div
+                key={giftPreviewKey}
+                className={`relative overflow-hidden rounded-2xl border border-[#e2d9ff] bg-gradient-to-br ${selectedGiftObj.gradient} bg-[#242035] p-3 text-white`}
+              >
+                {!disableGiftAnimations && !reducedMotionPref && (
+                  <span
+                    aria-hidden="true"
+                    className="gift-shine-bar pointer-events-none absolute inset-y-0 left-0 w-16 bg-gradient-to-r from-transparent via-white/15 to-transparent"
+                  />
+                )}
+                <div className="relative z-10 flex items-center justify-between gap-3">
+                  <div className="flex items-center gap-3">
+                    <div
+                      className={`gift-3d-icon flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl bg-white/10 text-4xl shadow-inner ${
+                        !disableGiftAnimations ? (giftPreviewKey > 0 ? 'animate-gift-burst' : 'gift-3d-float') : ''
+                      }`}
+                    >
+                      {selectedGiftObj.emoji}
+                    </div>
+                    <div>
+                      <div className="flex items-center gap-1.5">
+                        <span className="text-sm font-bold">{selectedGiftObj.name}</span>
+                        {giftQuantity > 1 && (
+                          <span className="rounded-full bg-white/20 px-2 py-0.5 text-[11px] font-bold">
+                            ×{giftQuantity}
+                          </span>
+                        )}
+                      </div>
+                      <p className="text-[11px] text-[#e0d9ee]">{selectedGiftObj.tagline}</p>
+                      <p className="mt-0.5 text-[11px] font-bold text-[#fff4b5] tabular-nums">
+                        🪙 {selectedGiftObj.coins.toLocaleString()} each · Total {totalGiftCoins.toLocaleString()} coins
+                      </p>
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    disabled={disableGiftAnimations}
+                    onClick={() => setGiftPreviewKey((k) => k + 1)}
+                    className="shrink-0 rounded-xl bg-white/15 px-2.5 py-1.5 text-[11px] font-bold text-white hover:bg-white/25 disabled:opacity-45"
+                  >
+                    {disableGiftAnimations ? 'Paused' : 'Preview'}
+                  </button>
+                </div>
+              </div>
+
+              {/* Recently Sent & Favourite Gifts */}
+              {(recentGifts.length > 0 || favoriteGifts.length > 0) && (
+                <div className="space-y-1.5">
+                  {recentGifts.length > 0 && (
+                    <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5 text-[11px]">
+                      <span className="shrink-0 font-bold text-[#706b80]">Recent:</span>
+                      {recentGifts.map((name) => {
+                        const item = RICH_GIFTS.find((g) => g.name === name);
+                        if (!item) return null;
+                        return (
+                          <button
+                            key={`recent-${name}`}
+                            type="button"
+                            onClick={() => {
+                              setSelectedGiftName(item.name);
+                              setGiftConfirmPending(false);
+                              setGiftSheetError(null);
+                            }}
+                            className={`inline-flex shrink-0 items-center gap-1 rounded-full border px-2.5 py-1 font-bold transition ${
+                              selectedGiftName === item.name
+                                ? 'border-[#6845d7] bg-[#f0edff] text-[#5833c6]'
+                                : 'border-[#e7e4ed] bg-white text-[#242035]'
+                            }`}
+                          >
+                            <span>{item.emoji}</span>
+                            <span>{item.name}</span>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  )}
+                  {favoriteGifts.length > 0 && (
+                    <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5 text-[11px]">
+                      <span className="shrink-0 font-bold text-[#706b80]">★ Favs:</span>
+                      {favoriteGifts.map((name) => {
+                        const item = RICH_GIFTS.find((g) => g.name === name);
+                        if (!item) return null;
+                        return (
+                          <button
+                            key={`fav-${name}`}
+                            type="button"
+                            onClick={() => {
+                              setSelectedGiftName(item.name);
+                              setGiftConfirmPending(false);
+                              setGiftSheetError(null);
+                            }}
+                            className={`inline-flex shrink-0 items-center gap-1 rounded-full border px-2.5 py-1 font-bold transition ${
+                              selectedGiftName === item.name
+                                ? 'border-[#6845d7] bg-[#f0edff] text-[#5833c6]'
+                                : 'border-[#ffe5b4] bg-[#fffaf0] text-[#7a4b00]'
+                            }`}
+                          >
+                            <span>{item.emoji}</span>
+                            <span>{item.name}</span>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  )}
+                </div>
+              )}
+
+              {/* Category Filter Bar */}
+              <div className="flex items-center gap-1.5 overflow-x-auto pb-1 text-xs font-bold">
+                {(['Popular', 'Cute', 'Interactive', 'Premium', 'Luxury', 'Favorites', 'All'] as const).map((cat) => (
+                  <button
+                    key={cat}
+                    type="button"
+                    onClick={() => setGiftCategory((prev) => (prev === cat && cat !== 'All' ? 'All' : cat))}
+                    className={`shrink-0 rounded-full px-3 py-1 transition ${
+                      giftCategory === cat
+                        ? 'bg-[#242035] text-white'
+                        : 'border border-[#e7e4ed] bg-white text-[#706b80] hover:text-[#242035]'
+                    }`}
+                  >
+                    {cat === 'Favorites' ? '★ Favourites' : cat}
+                  </button>
+                ))}
+              </div>
+
+              {/* 4-Column Gift Grid (Animated 3D Icons + Coin Price + Favourite Toggle) */}
+              {filteredRichGifts.length === 0 ? (
+                <p className="rounded-2xl border border-dashed border-[#e7e4ed] bg-white py-6 text-center text-xs text-[#706b80]">
+                  No favourite gifts saved yet. Tap ☆ on any gift to bookmark it!
+                </p>
+              ) : (
+                <div className="grid grid-cols-4 gap-2">
+                  {filteredRichGifts.map((g) => {
+                    const isSelected = selectedGiftName === g.name;
+                    const isFav = favoriteGifts.includes(g.name);
+                    return (
+                      <div
+                        key={g.name}
+                        role="button"
+                        tabIndex={0}
+                        onClick={() => {
+                          setSelectedGiftName(g.name);
+                          setGiftConfirmPending(false);
+                          setGiftSheetError(null);
+                        }}
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter' || e.key === ' ') {
+                            e.preventDefault();
+                            setSelectedGiftName(g.name);
+                            setGiftConfirmPending(false);
+                            setGiftSheetError(null);
+                          }
+                        }}
+                        className={`relative flex cursor-pointer flex-col items-center rounded-2xl border p-2.5 text-center transition ${
+                          isSelected
+                            ? 'border-[#6845d7] bg-[#f4f0ff] ring-2 ring-[#6845d7]/20'
+                            : 'border-[#e7e4ed] bg-white hover:border-[#c8bcf6]'
+                        }`}
+                      >
+                        <button
+                          type="button"
+                          aria-label={isFav ? `Remove ${g.name} from favourites` : `Add ${g.name} to favourites`}
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            toggleFavoriteGift(g.name);
+                          }}
+                          className={`absolute right-1.5 top-1 text-xs leading-none ${
+                            isFav ? 'text-amber-500' : 'text-[#b5b0c4] hover:text-amber-500'
+                          }`}
+                        >
+                          {isFav ? '★' : '☆'}
+                        </button>
+                        <span
+                          className={`gift-3d-icon mt-1 text-3xl leading-none ${
+                            isSelected && !disableGiftAnimations ? 'gift-3d-float' : ''
+                          }`}
+                        >
+                          {g.emoji}
+                        </span>
+                        <span className="mt-1.5 text-[11px] font-bold text-[#242035]">{g.name}</span>
+                        <span className="mt-0.5 text-[11px] font-bold text-[#6845d7] tabular-nums">
+                          🪙 {g.coins.toLocaleString()}
+                        </span>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+
+              {/* Quantity Selector */}
+              <div className="flex items-center justify-between gap-2 rounded-2xl border border-[#e7e4ed] bg-white px-3.5 py-2.5">
+                <span className="text-xs font-bold text-[#242035]">Quantity</span>
+                <div className="flex items-center gap-1.5">
+                  {([1, 5, 10, 20] as const).map((qty) => (
+                    <button
+                      key={qty}
+                      type="button"
+                      onClick={() => {
+                        setGiftQuantity(qty);
+                        setGiftConfirmPending(false);
+                        setGiftSheetError(null);
+                      }}
+                      className={`rounded-xl px-3 py-1.5 text-xs font-bold tabular-nums transition ${
+                        giftQuantity === qty
+                          ? 'bg-[#6845d7] text-white'
+                          : 'bg-[#f4f2f9] text-[#242035] hover:bg-[#e8e3f7]'
+                      }`}
+                    >
+                      ×{qty}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              {giftSheetError && (
+                <p className="rounded-xl bg-[#ffebed] px-3 py-2 text-xs font-bold text-[#b62f3d]">{giftSheetError}</p>
+              )}
+            </div>
+
+            {/* Footer: Clear Purchase Confirmation or Primary Send Gift CTA */}
+            <div className="border-t border-[#e7e4ed] bg-white p-4">
+              {insufficientGiftCoins ? (
+                <div className="flex items-center justify-between gap-2 rounded-2xl bg-amber-50 p-3 text-xs">
+                  <span className="font-bold text-amber-900">
+                    Need {(totalGiftCoins - myCoinBalance).toLocaleString()} more coins ({myCoinBalance}c available)
+                  </span>
+                  {me.gender === 'MALE' && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setGiftSheetOpen(false);
+                        setTopUpOpen(true);
+                      }}
+                      className="btn-press shrink-0 rounded-xl bg-[#6845d7] px-3 py-1.5 font-bold text-white"
+                    >
+                      Add Coins
+                    </button>
+                  )}
+                </div>
+              ) : giftConfirmPending ? (
+                <div className="rounded-2xl border border-[#d7ccff] bg-[#f7f4ff] p-3">
+                  <p className="text-xs font-bold text-[#242035]">
+                    Confirm purchase: {selectedGiftObj.emoji} {selectedGiftObj.name} ×{giftQuantity} to {session.peer.nickname}
+                  </p>
+                  <p className="mt-0.5 text-[11px] text-[#706b80] tabular-nums">
+                    Deducts 🪙 {totalGiftCoins.toLocaleString()} coins · New balance:{' '}
+                    {(myCoinBalance - totalGiftCoins).toLocaleString()} coins
+                  </p>
+                  <div className="mt-2.5 flex gap-2">
+                    <button
+                      type="button"
+                      disabled={giftSending}
+                      onClick={() => setGiftConfirmPending(false)}
+                      className="flex-1 rounded-xl border border-[#e7e4ed] bg-white py-2.5 text-xs font-bold text-[#242035]"
+                    >
+                      Cancel
+                    </button>
+                    <button
+                      type="button"
+                      disabled={giftSending}
+                      onClick={() => sendGift(selectedGiftObj.name, selectedGiftObj.coins, giftQuantity)}
+                      className="btn-press flex-[1.5] rounded-xl bg-[#6845d7] py-2.5 text-xs font-bold text-white disabled:opacity-60"
+                    >
+                      {giftSending ? 'Sending...' : `Confirm — ${totalGiftCoins.toLocaleString()} Coins`}
+                    </button>
+                  </div>
+                </div>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => setGiftConfirmPending(true)}
+                  className="btn-press flex w-full items-center justify-center gap-2 rounded-2xl bg-[#6845d7] py-3.5 text-sm font-bold text-white shadow-sm"
+                >
+                  <span>🟣 Send Gift — {totalGiftCoins.toLocaleString()} Coins</span>
+                </button>
+              )}
             </div>
           </div>
         </div>

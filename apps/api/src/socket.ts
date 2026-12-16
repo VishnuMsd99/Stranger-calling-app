@@ -215,6 +215,16 @@ export function initSocketServer(httpServer: http.Server): SocketIOServer {
       });
     });
 
+    socket.on('call:gift-reaction', (data: { toUserId: string; callId: string; giftName: string; reaction: string }) => {
+      if (!data?.toUserId || !data?.callId || !data?.reaction) return;
+      emitToUser(data.toUserId, 'call:gift-reaction', {
+        callId: data.callId,
+        fromUserId: userId,
+        giftName: data.giftName,
+        reaction: data.reaction.slice(0, 40),
+      });
+    });
+
     socket.on('call:end', async (data: { callId: string }) => {
       if (data?.callId) {
         await endCallById(data.callId, userId, 'USER_ENDED').catch(() => undefined);

@@ -571,6 +571,9 @@ callsRouter.get('/:callId/status', requireUser, async (req: AuthenticatedRequest
   res.json({
     callId: call.id,
     status: call.status,
+    callType: call.call_type,
+    ratePerMin: call.call_type === 'VIDEO' ? settings.videoCoinsPerMin : settings.audioCoinsPerMin,
+    mutuallyRevealed: Boolean(call.caller_reveal_consent && call.callee_reveal_consent),
     durationSeconds: call.duration_seconds,
     inFreeVibeCheck: effectiveActive <= settings.freeVibeCheckSeconds,
     callerCoinBalance: Number(payerRow?.coin_balance ?? 0),
@@ -659,6 +662,91 @@ callsRouter.post('/:callId/reveal', requireUser, async (req: AuthenticatedReques
   }
 });
 
+// Switch active Audio call to Video call with mutual peer acceptance
+callsRouter.post('/:callId/video-switch', requireUser, async (req: AuthenticatedRequest, res) => {
+  try {
+    const body = z
+      .object({
+        action: z.enum(['REQUEST', 'ACCEPT', 'DECLINE', 'CANCEL']),
+      })
+      .parse(req.body);
+
+    const call = await db.queryOne<CallRow>('SELECT * FROM calls WHERE id = $1', [String(req.params.callId)]);
+    if (!call) {
+      res.status(404).json({ error: 'Call not found' });
+      return;
+    }
+    if (call.status === 'ENDED' || call.status === 'KILLED') {
+      res.status(400).json({ error: 'Call has already ended' });
+      return;
+    }
+
+    const me = req.user!;
+    if (call.caller_id !== me.id && call.callee_id !== me.id) {
+      res.status(403).json({ error: 'Not authorized' });
+      return;
+    }
+
+    const otherId = call.caller_id === me.id ? call.callee_id : call.caller_id;
+    const settings = await getPlatformSettings();
+
+    if (body.action === 'REQUEST') {
+      if (call.call_type === 'VIDEO') {
+        res.json({
+          ok: true,
+          status: 'ACCEPTED',
+          callType: 'VIDEO',
+          ratePerMin: settings.videoCoinsPerMin,
+        });
+        return;
+      }
+      emitToUser(otherId, 'call:video-switch-request', {
+        callId: call.id,
+        fromUserId: me.id,
+        fromNickname: me.nickname,
+        videoRatePerMin: settings.videoCoinsPerMin,
+      });
+      res.json({ ok: true, status: 'PENDING', videoRatePerMin: settings.videoCoinsPerMin });
+      return;
+    }
+
+    if (body.action === 'CANCEL' || body.action === 'DECLINE') {
+      emitToUser(otherId, 'call:video-switch-response', {
+        callId: call.id,
+        accepted: false,
+        cancelled: body.action === 'CANCEL',
+        responderId: me.id,
+        responderNickname: me.nickname,
+      });
+      res.json({ ok: true, status: body.action === 'CANCEL' ? 'CANCELLED' : 'DECLINED' });
+      return;
+    }
+
+    // ACCEPT: upgrade call to VIDEO (cameras still remain hidden until mutual reveal consent)
+    await db.execute(
+      "UPDATE calls SET call_type = 'VIDEO', caller_reveal_consent = 0, callee_reveal_consent = 0 WHERE id = $1",
+      [call.id]
+    );
+
+    const payload = {
+      callId: call.id,
+      accepted: true,
+      cancelled: false,
+      callType: 'VIDEO' as const,
+      ratePerMin: settings.videoCoinsPerMin,
+      mutuallyRevealed: false,
+      responderId: me.id,
+      responderNickname: me.nickname,
+    };
+
+    emitToUser(call.caller_id, 'call:video-switch-response', payload);
+    emitToUser(call.callee_id, 'call:video-switch-response', payload);
+    res.json({ ok: true, status: 'ACCEPTED', callType: 'VIDEO', ratePerMin: settings.videoCoinsPerMin });
+  } catch (err) {
+    res.status(400).json({ error: err instanceof Error ? err.message : 'Video switch failed' });
+  }
+});
+
 // In-Call Chat Messages (filters contact & payment handles to keep anonymity intact)
 callsRouter.post('/:callId/chat', requireUser, async (req: AuthenticatedRequest, res) => {
   try {
@@ -705,13 +793,30 @@ callsRouter.post('/:callId/chat', requireUser, async (req: AuthenticatedRequest,
   }
 });
 
+const VIRTUAL_GIFT_CATALOG: Record<string, number> = {
+  Rose: 10,
+  Coffee: 20,
+  Butterfly: 40,
+  Teddy: 75,
+  Crown: 120,
+  Diamond: 500,
+  Rocket: 1250,
+  Supercar: 2500,
+  Heart: 25,
+};
+
 // Send Virtual Gift in Call
 callsRouter.post('/:callId/gift', requireUser, async (req: AuthenticatedRequest, res) => {
   try {
     const body = z
       .object({
         giftName: z.string().min(1).max(40),
-        giftCoins: z.number().int().min(1).max(5000),
+        giftCoins: z.number().int().min(1).max(100000).optional(),
+        quantity: z
+          .number()
+          .int()
+          .refine((q) => [1, 5, 10, 20].includes(q), { message: 'Quantity must be 1, 5, 10, or 20' })
+          .default(1),
       })
       .parse(req.body);
 
@@ -722,13 +827,26 @@ callsRouter.post('/:callId/gift', requireUser, async (req: AuthenticatedRequest,
     }
 
     const sender = req.user!;
+    if (call.caller_id !== sender.id && call.callee_id !== sender.id) {
+      res.status(403).json({ error: 'Not authorized' });
+      return;
+    }
+
+    const unitCoins = VIRTUAL_GIFT_CATALOG[body.giftName] ?? body.giftCoins;
+    if (!unitCoins || unitCoins < 1) {
+      res.status(400).json({ error: 'Unknown gift selection' });
+      return;
+    }
+
+    const totalCoins = unitCoins * body.quantity;
+    const giftLabel = body.quantity > 1 ? `${body.giftName} ×${body.quantity}` : body.giftName;
     const receiverId = call.caller_id === sender.id ? call.callee_id : call.caller_id;
     const result = await sendVirtualGift({
       senderId: sender.id,
       receiverId,
       callId: call.id,
-      giftName: body.giftName,
-      giftCoins: body.giftCoins,
+      giftName: giftLabel,
+      giftCoins: totalCoins,
     });
 
     const msgId = crypto.randomUUID();
@@ -736,17 +854,28 @@ callsRouter.post('/:callId/gift', requireUser, async (req: AuthenticatedRequest,
     await db.execute(
       `INSERT INTO chat_messages (id, call_id, sender_id, receiver_id, message_type, content, gift_coins, created_at)
        VALUES ($1, $2, $3, $4, 'GIFT', $5, $6, $7)`,
-      [msgId, call.id, sender.id, receiverId, body.giftName, body.giftCoins, now]
+      [msgId, call.id, sender.id, receiverId, giftLabel, totalCoins, now]
     );
 
     emitToUser(receiverId, 'call:gift-received', {
       callId: call.id,
+      giftId: msgId,
       giftName: body.giftName,
-      giftCoins: body.giftCoins,
+      quantity: body.quantity,
+      unitCoins,
+      giftCoins: totalCoins,
+      senderId: sender.id,
       senderNickname: sender.nickname,
     });
 
-    res.json(result);
+    res.json({
+      ...result,
+      giftId: msgId,
+      giftName: body.giftName,
+      quantity: body.quantity,
+      unitCoins,
+      totalCoins,
+    });
   } catch (err) {
     res.status(400).json({ error: err instanceof Error ? err.message : 'Gift failed' });
   }
