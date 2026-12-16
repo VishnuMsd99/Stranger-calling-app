@@ -203,30 +203,30 @@ export function PostCallReceipt({
             )}
           </button>
 
-          <form onSubmit={saveFavoriteNote} className="space-y-2 rounded-2xl bg-[#fbfaf8] p-3 ring-1 ring-[#e7e4ed]">
-            <label className="block text-[11px] font-bold text-[#706b80]">
-              {userGender === 'FEMALE' ? 'Pin note (private to you)' : 'Private note (saved with Favorites)'}
-            </label>
-            <div className="flex gap-2">
-              <input
-                value={pinNote}
-                maxLength={240}
-                onChange={(e) => {
-                  setPinNote(e.target.value);
-                  setNoteSaved(false);
-                }}
-                placeholder="Write a quick note about this call..."
-                className="min-w-0 flex-1 rounded-xl border border-[#e7e4ed] bg-white px-3 py-2 text-xs outline-none focus:border-[#6845d7]"
-              />
-              <button
-                type="submit"
-                disabled={noteSaving}
-                className="btn-press shrink-0 rounded-xl bg-[#6845d7] px-3 py-2 text-xs font-bold text-white disabled:opacity-50"
-              >
-                {noteSaving ? '...' : noteSaved ? 'Saved' : userGender === 'FEMALE' ? 'Pin+Note' : 'Save'}
-              </button>
-            </div>
-          </form>
+          {userGender === 'FEMALE' && (
+            <form onSubmit={saveFavoriteNote} className="space-y-2 rounded-2xl bg-[#fbfaf8] p-3 ring-1 ring-[#e7e4ed]">
+              <label className="block text-[11px] font-bold text-[#706b80]">Pin note (private to you)</label>
+              <div className="flex gap-2">
+                <input
+                  value={pinNote}
+                  maxLength={240}
+                  onChange={(e) => {
+                    setPinNote(e.target.value);
+                    setNoteSaved(false);
+                  }}
+                  placeholder="Write a quick note about this caller..."
+                  className="min-w-0 flex-1 rounded-xl border border-[#e7e4ed] bg-white px-3 py-2 text-xs outline-none focus:border-[#6845d7]"
+                />
+                <button
+                  type="submit"
+                  disabled={noteSaving}
+                  className="btn-press shrink-0 rounded-xl bg-[#6845d7] px-3 py-2 text-xs font-bold text-white disabled:opacity-50"
+                >
+                  {noteSaving ? '...' : noteSaved ? 'Saved' : 'Pin+Note'}
+                </button>
+              </div>
+            </form>
+          )}
 
           <button
             type="button"

@@ -3425,49 +3425,50 @@ export default function HomePage() {
                             </button>
                           </div>
 
-                          {/* Private Pin Note */}
-                          {editingNoteUserId === fav.id ? (
-                            <div className="flex gap-1.5">
-                              <input
-                                value={editingNoteText}
-                                maxLength={240}
-                                onChange={(e) => setEditingNoteText(e.target.value)}
-                                placeholder="Add a personal note..."
-                                className="min-w-0 flex-1 rounded-xl border border-[#e7e4ed] bg-white px-2.5 py-1.5 text-xs outline-none focus:border-[#6845d7]"
-                              />
-                              <button
-                                type="button"
-                                disabled={savingPinNote}
-                                onClick={() => savePinNoteInTab(fav.id)}
-                                className="rounded-xl bg-[#6845d7] px-2.5 py-1.5 text-[11px] font-bold text-white"
-                              >
-                                {savingPinNote ? '...' : 'Save'}
-                              </button>
-                              <button
-                                type="button"
-                                onClick={() => setEditingNoteUserId(null)}
-                                className="rounded-xl border border-[#e7e4ed] bg-white px-2 py-1.5 text-[11px] font-bold text-[#6e6782]"
-                              >
-                                ✕
-                              </button>
-                            </div>
-                          ) : (
-                            <div className="flex items-center justify-between gap-2 rounded-xl bg-[#f7f4ff] px-3 py-1.5 text-xs">
-                              <span className="truncate text-[#4f4763]">
-                                {fav.note ? `📝 ${fav.note}` : 'No note yet'}
-                              </span>
-                              <button
-                                type="button"
-                                onClick={() => {
-                                  setEditingNoteUserId(fav.id);
-                                  setEditingNoteText(fav.note ?? '');
-                                }}
-                                className="shrink-0 text-[11px] font-bold text-[#5833c6] hover:underline"
-                              >
-                                {fav.note ? 'Edit' : '+ Note'}
-                              </button>
-                            </div>
-                          )}
+                          {/* Private Pin Note (Girls only) */}
+                          {isFemaleUser &&
+                            (editingNoteUserId === fav.id ? (
+                              <div className="flex gap-1.5">
+                                <input
+                                  value={editingNoteText}
+                                  maxLength={240}
+                                  onChange={(e) => setEditingNoteText(e.target.value)}
+                                  placeholder="Add a personal note..."
+                                  className="min-w-0 flex-1 rounded-xl border border-[#e7e4ed] bg-white px-2.5 py-1.5 text-xs outline-none focus:border-[#6845d7]"
+                                />
+                                <button
+                                  type="button"
+                                  disabled={savingPinNote}
+                                  onClick={() => savePinNoteInTab(fav.id)}
+                                  className="rounded-xl bg-[#6845d7] px-2.5 py-1.5 text-[11px] font-bold text-white"
+                                >
+                                  {savingPinNote ? '...' : 'Save'}
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => setEditingNoteUserId(null)}
+                                  className="rounded-xl border border-[#e7e4ed] bg-white px-2 py-1.5 text-[11px] font-bold text-[#6e6782]"
+                                >
+                                  ✕
+                                </button>
+                              </div>
+                            ) : (
+                              <div className="flex items-center justify-between gap-2 rounded-xl bg-[#f7f4ff] px-3 py-1.5 text-xs">
+                                <span className="truncate text-[#4f4763]">
+                                  {fav.note ? `📝 ${fav.note}` : 'No note yet'}
+                                </span>
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setEditingNoteUserId(fav.id);
+                                    setEditingNoteText(fav.note ?? '');
+                                  }}
+                                  className="shrink-0 text-[11px] font-bold text-[#5833c6] hover:underline"
+                                >
+                                  {fav.note ? 'Edit' : '+ Note'}
+                                </button>
+                              </div>
+                            ))}
                         </div>
                       ))}
                   </div>
@@ -3502,16 +3503,18 @@ export default function HomePage() {
                             </div>
 
                             <div className="flex shrink-0 items-center gap-1.5">
-                              <button
-                                type="button"
-                                onClick={() => {
-                                  setEditingNoteUserId(fav.id);
-                                  setEditingNoteText(fav.note ?? '');
-                                }}
-                                className="rounded-xl border border-[#e7e4ed] bg-[#fbfaf8] px-2.5 py-2 text-[11px] font-bold text-[#5833c6]"
-                              >
-                                {fav.note ? 'Edit note' : '+ Note'}
-                              </button>
+                              {isFemaleUser && (
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setEditingNoteUserId(fav.id);
+                                    setEditingNoteText(fav.note ?? '');
+                                  }}
+                                  className="rounded-xl border border-[#e7e4ed] bg-[#fbfaf8] px-2.5 py-2 text-[11px] font-bold text-[#5833c6]"
+                                >
+                                  {fav.note ? 'Edit note' : '+ Note'}
+                                </button>
+                              )}
                               <button
                                 type="button"
                                 onClick={() => toggleFavoriteUser(fav.id)}
@@ -3537,34 +3540,35 @@ export default function HomePage() {
                             </div>
                           </div>
 
-                          {editingNoteUserId === fav.id ? (
-                            <div className="flex gap-1.5">
-                              <input
-                                value={editingNoteText}
-                                maxLength={240}
-                                onChange={(e) => setEditingNoteText(e.target.value)}
-                                placeholder="Add a personal note..."
-                                className="min-w-0 flex-1 rounded-xl border border-[#e7e4ed] bg-[#fbfaf8] px-2.5 py-1.5 text-xs outline-none focus:border-[#6845d7]"
-                              />
-                              <button
-                                type="button"
-                                disabled={savingPinNote}
-                                onClick={() => savePinNoteInTab(fav.id)}
-                                className="rounded-xl bg-[#6845d7] px-2.5 py-1.5 text-[11px] font-bold text-white"
-                              >
-                                {savingPinNote ? '...' : 'Save'}
-                              </button>
-                              <button
-                                type="button"
-                                onClick={() => setEditingNoteUserId(null)}
-                                className="rounded-xl border border-[#e7e4ed] bg-white px-2 py-1.5 text-[11px] font-bold text-[#6e6782]"
-                              >
-                                ✕
-                              </button>
-                            </div>
-                          ) : fav.note ? (
-                            <p className="rounded-xl bg-[#f7f4ff] px-3 py-1.5 text-xs text-[#4f4763]">📝 {fav.note}</p>
-                          ) : null}
+                          {isFemaleUser &&
+                            (editingNoteUserId === fav.id ? (
+                              <div className="flex gap-1.5">
+                                <input
+                                  value={editingNoteText}
+                                  maxLength={240}
+                                  onChange={(e) => setEditingNoteText(e.target.value)}
+                                  placeholder="Add a personal note..."
+                                  className="min-w-0 flex-1 rounded-xl border border-[#e7e4ed] bg-[#fbfaf8] px-2.5 py-1.5 text-xs outline-none focus:border-[#6845d7]"
+                                />
+                                <button
+                                  type="button"
+                                  disabled={savingPinNote}
+                                  onClick={() => savePinNoteInTab(fav.id)}
+                                  className="rounded-xl bg-[#6845d7] px-2.5 py-1.5 text-[11px] font-bold text-white"
+                                >
+                                  {savingPinNote ? '...' : 'Save'}
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => setEditingNoteUserId(null)}
+                                  className="rounded-xl border border-[#e7e4ed] bg-white px-2 py-1.5 text-[11px] font-bold text-[#6e6782]"
+                                >
+                                  ✕
+                                </button>
+                              </div>
+                            ) : fav.note ? (
+                              <p className="rounded-xl bg-[#f7f4ff] px-3 py-1.5 text-xs text-[#4f4763]">📝 {fav.note}</p>
+                            ) : null)}
                         </div>
                       ))}
                   </div>

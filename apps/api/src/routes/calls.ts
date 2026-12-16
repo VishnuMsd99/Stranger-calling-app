@@ -305,6 +305,10 @@ callsRouter.post('/favorites/:targetUserId', requireUser, async (req: Authentica
 
 callsRouter.put('/favorites/:targetUserId/note', requireUser, async (req: AuthenticatedRequest, res) => {
   const me = req.user!;
+  if (me.gender !== 'FEMALE') {
+    res.status(403).json({ error: 'Pin notes are available for hosts only' });
+    return;
+  }
   const targetId = String(req.params.targetUserId);
   if (targetId === me.id) {
     res.status(400).json({ error: 'Cannot note yourself' });

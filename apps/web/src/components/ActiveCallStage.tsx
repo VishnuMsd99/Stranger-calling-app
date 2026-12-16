@@ -2137,8 +2137,8 @@ export default function ActiveCallStage({
             </button>
           )}
 
-          {/* Bottom Circular Action Dock (Chat replaced with Pin + Note; Gift shown ONLY for Boys) */}
-          <div className={`grid gap-1.5 py-1 text-center sm:gap-2 ${isMaleCaller ? 'grid-cols-6' : 'grid-cols-5'}`}>
+          {/* Bottom Circular Action Dock (Boys: Mute, Video, Gift, Block, End | Girls: Mute, Video, Pin+Note, Block, End) */}
+          <div className="grid grid-cols-5 gap-1.5 py-1 text-center sm:gap-2">
             <button onClick={toggleMute} className="flex flex-col items-center gap-1.5 text-[11px] font-bold text-[#242035] sm:text-xs">
               <span
                 className={`flex h-11 w-11 items-center justify-center rounded-full transition sm:h-[52px] sm:w-[52px] ${
@@ -2217,26 +2217,24 @@ export default function ActiveCallStage({
               </button>
             )}
 
-            <button
-              type="button"
-              onClick={() => setNoteOpen(true)}
-              className="flex flex-col items-center gap-1.5 text-[11px] font-bold text-[#242035] sm:text-xs"
-            >
-              <span
-                className={`flex h-11 w-11 items-center justify-center rounded-full transition sm:h-[52px] sm:w-[52px] ${
-                  noteOpen || pinNote.trim()
-                    ? 'bg-[#6845d7] text-white'
-                    : 'bg-[#f0edff] text-[#5833c6]'
-                }`}
+            {me.gender === 'FEMALE' && (
+              <button
+                type="button"
+                onClick={() => setNoteOpen(true)}
+                className="flex flex-col items-center gap-1.5 text-[11px] font-bold text-[#242035] sm:text-xs"
               >
-                {me.gender === 'FEMALE' ? (
+                <span
+                  className={`flex h-11 w-11 items-center justify-center rounded-full transition sm:h-[52px] sm:w-[52px] ${
+                    noteOpen || pinNote.trim()
+                      ? 'bg-[#6845d7] text-white'
+                      : 'bg-[#f0edff] text-[#5833c6]'
+                  }`}
+                >
                   <Pin className={`h-5 w-5 ${favorited ? 'rotate-45 fill-current' : ''}`} />
-                ) : (
-                  <Heart className={`h-5 w-5 ${favorited ? 'fill-current' : ''}`} />
-                )}
-              </span>
-              {me.gender === 'FEMALE' ? 'Pin+Note' : 'Note'}
-            </button>
+                </span>
+                Pin+Note
+              </button>
+            )}
 
             <button
               onClick={() => setBlockConfirmOpen(true)}
@@ -2464,8 +2462,8 @@ export default function ActiveCallStage({
         </div>
       )}
 
-      {/* Pin & Private Note Modal */}
-      {noteOpen && (
+      {/* Pin & Private Note Modal (Girls only) */}
+      {me.gender === 'FEMALE' && noteOpen && (
         <div className="fixed inset-0 z-50 flex items-end justify-center bg-[#201635]/55 p-0 backdrop-blur-sm sm:items-center sm:p-4">
           <form
             onSubmit={savePinNote}
