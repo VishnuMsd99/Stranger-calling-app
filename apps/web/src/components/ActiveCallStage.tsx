@@ -262,7 +262,6 @@ export default function ActiveCallStage({
   const [giftSheetOpen, setGiftSheetOpen] = useState(false);
   const [selectedGiftName, setSelectedGiftName] = useState<string>('Rose');
   const [giftQuantity, setGiftQuantity] = useState<1 | 5 | 10 | 20>(1);
-  const [giftConfirmPending, setGiftConfirmPending] = useState(false);
   const [giftSending, setGiftSending] = useState(false);
   const [giftSheetError, setGiftSheetError] = useState<string | null>(null);
   const [myCoinBalance, setMyCoinBalance] = useState<number>(me.coinBalance);
@@ -1504,7 +1503,6 @@ export default function ActiveCallStage({
       if (!disableGiftAnimations) {
         triggerGiftBurst(label, me.nickname);
       }
-      setGiftConfirmPending(false);
       setGiftSheetOpen(false);
     } catch (err) {
       const msg = err instanceof Error ? err.message : 'Gift failed';
@@ -2111,7 +2109,6 @@ export default function ActiveCallStage({
               <button
                 type="button"
                 onClick={() => {
-                  setGiftConfirmPending(false);
                   setGiftSheetError(null);
                   setGiftSheetOpen(true);
                 }}
@@ -2200,7 +2197,6 @@ export default function ActiveCallStage({
               <button
                 type="button"
                 onClick={() => {
-                  setGiftConfirmPending(false);
                   setGiftSheetError(null);
                   setGiftSheetOpen(true);
                 }}
@@ -2557,10 +2553,7 @@ export default function ActiveCallStage({
                 <button
                   type="button"
                   aria-label="Close gift drawer"
-                  onClick={() => {
-                    setGiftConfirmPending(false);
-                    setGiftSheetOpen(false);
-                  }}
+                  onClick={() => setGiftSheetOpen(false)}
                   className="flex h-9 w-9 items-center justify-center rounded-full border border-[#e7e4ed] bg-[#fbfaf8]"
                 >
                   <X className="h-4 w-4" />
@@ -2578,7 +2571,6 @@ export default function ActiveCallStage({
                       type="button"
                       onClick={() => {
                         setSelectedGiftName(g.name);
-                        setGiftConfirmPending(false);
                         setGiftSheetError(null);
                       }}
                       className={`flex flex-col items-center rounded-2xl border p-2.5 text-center transition ${
@@ -2612,7 +2604,6 @@ export default function ActiveCallStage({
                       type="button"
                       onClick={() => {
                         setGiftQuantity(qty);
-                        setGiftConfirmPending(false);
                         setGiftSheetError(null);
                       }}
                       className={`rounded-xl px-3 py-1.5 text-xs font-bold tabular-nums transition ${
@@ -2647,34 +2638,14 @@ export default function ActiveCallStage({
                     Add Coins
                   </button>
                 </div>
-              ) : giftConfirmPending ? (
-                <div className="flex items-center gap-2">
-                  <button
-                    type="button"
-                    disabled={giftSending}
-                    onClick={() => setGiftConfirmPending(false)}
-                    className="flex-1 rounded-2xl border border-[#e7e4ed] bg-white py-3 text-xs font-bold text-[#242035]"
-                  >
-                    Cancel
-                  </button>
-                  <button
-                    type="button"
-                    disabled={giftSending}
-                    onClick={() => sendGift(selectedGiftObj.name, selectedGiftObj.coins, giftQuantity)}
-                    className="btn-press flex-[2] rounded-2xl bg-[#6845d7] py-3 text-xs font-bold text-white disabled:opacity-60"
-                  >
-                    {giftSending
-                      ? 'Sending...'
-                      : `Confirm ${selectedGiftObj.emoji} ×${giftQuantity} (${totalGiftCoins.toLocaleString()}c)`}
-                  </button>
-                </div>
               ) : (
                 <button
                   type="button"
-                  onClick={() => setGiftConfirmPending(true)}
-                  className="btn-press flex w-full items-center justify-center gap-2 rounded-2xl bg-[#6845d7] py-3.5 text-sm font-bold text-white"
+                  disabled={giftSending}
+                  onClick={() => sendGift(selectedGiftObj.name, selectedGiftObj.coins, giftQuantity)}
+                  className="btn-press flex w-full items-center justify-center gap-2 rounded-2xl bg-[#6845d7] py-3.5 text-sm font-bold text-white disabled:opacity-60"
                 >
-                  🟣 Send Gift — {totalGiftCoins.toLocaleString()} Coins
+                  {giftSending ? 'Sending...' : `🟣 Send Gift — ${totalGiftCoins.toLocaleString()} Coins`}
                 </button>
               )}
             </div>
