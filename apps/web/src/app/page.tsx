@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useCallback, useEffect, useRef, useState } from 'react';
+import dynamic from 'next/dynamic';
 import Link from 'next/link';
 import {
   BadgeCheck,
@@ -37,10 +38,23 @@ import {
   X,
 } from 'lucide-react';
 import { io, Socket } from 'socket.io-client';
-import ActiveCallStage from '@/components/ActiveCallStage';
 import { AvatarArt, BuddyPairIllustration, resizeProfilePhoto, VoiceWave, WaveMarkLogo } from '@/components/AvatarArt';
-import { HostEarningsCalculator } from '@/components/EarningsCalculator';
-import { PostCallReceipt } from '@/components/PostCallReceipt';
+const ActiveCallStage = dynamic(() => import('@/components/ActiveCallStage'), {
+  ssr: false,
+  loading: () => (
+    <div className="flex min-h-screen items-center justify-center bg-[#fbfaf8] text-xs font-bold text-[#6845d7]">
+      Preparing encrypted call stage…
+    </div>
+  ),
+});
+const HostEarningsCalculator = dynamic(
+  () => import('@/components/EarningsCalculator').then((m) => m.HostEarningsCalculator),
+  { ssr: false }
+);
+const PostCallReceipt = dynamic(
+  () => import('@/components/PostCallReceipt').then((m) => m.PostCallReceipt),
+  { ssr: false }
+);
 import { VoiceRecorderButton } from '@/components/VoiceRecorderButton';
 import {
   ActiveCallSession,
@@ -1968,7 +1982,11 @@ export default function HomePage() {
         )}
 
         {toast && (
-          <div className="animate-modal-pop fixed bottom-6 left-1/2 z-50 -translate-x-1/2 rounded-2xl bg-[#242035] px-4 py-2.5 text-xs font-bold text-white shadow-lg">
+          <div
+            role="status"
+            aria-live="polite"
+            className="animate-modal-pop fixed bottom-6 left-1/2 z-50 -translate-x-1/2 rounded-2xl bg-[#242035] px-4 py-2.5 text-xs font-bold text-white shadow-lg"
+          >
             {toast}
           </div>
         )}
@@ -2093,7 +2111,9 @@ export default function HomePage() {
         <div className="mx-auto flex max-w-5xl items-center justify-between gap-2 px-3.5 py-2.5 sm:gap-3 sm:px-6 sm:py-3">
           <div className="flex min-w-0 items-center gap-2 text-base font-bold tracking-tight text-[#242035]">
             <WaveMarkLogo size={32} />
-            <span className="truncate">{appName}</span>
+            <span translate="no" className="truncate">
+              {appName}
+            </span>
             <span
               className={`ml-1 hidden items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-bold sm:inline-flex ${
                 socketConnected ? 'bg-[#ecf8f1] text-[#107758]' : 'bg-amber-50 text-amber-800'
@@ -3723,7 +3743,7 @@ export default function HomePage() {
                 <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl bg-[#fbfaf8] px-4 py-3 ring-1 ring-[#e7e4ed]">
                   <div>
                     <p className="text-[11px] font-bold uppercase tracking-wider text-[#6e6782]">Your Invite Code</p>
-                    <p className="mt-0.5 font-mono text-base font-extrabold tracking-wider text-[#242035]">
+                    <p translate="no" className="mt-0.5 font-mono text-base font-extrabold tracking-wider text-[#242035]">
                       {referralSummary?.inviteCode || me.publicHandle}
                     </p>
                   </div>
@@ -4025,10 +4045,12 @@ export default function HomePage() {
       {/* Modals: Language Picker, Malayalam Prompt, Two Takes Preview, Payout, Community Rules */}
       {langModalOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#201635]/50 p-4 backdrop-blur-sm">
-          <div className="animate-modal-pop flex max-h-[82vh] w-full max-w-md flex-col rounded-[25px] bg-[#fbfaf8] p-6 shadow-xl">
+          <div className="animate-modal-pop flex max-h-[82vh] w-full max-w-md flex-col overscroll-contain rounded-[25px] bg-[#fbfaf8] p-6 shadow-xl">
             <div className="flex items-center justify-between">
               <h3 className="text-lg font-bold text-[#242035]">All Indian languages & English</h3>
               <button
+                type="button"
+                aria-label="Close language modal"
                 onClick={() => setLangModalOpen(false)}
                 className="flex h-9 w-9 items-center justify-center rounded-full border border-[#e7e4ed] bg-white"
               >
@@ -4036,12 +4058,13 @@ export default function HomePage() {
               </button>
             </div>
             <input
+              aria-label="Search language"
               value={langSearch}
               onChange={(e) => setLangSearch(e.target.value)}
               placeholder="Search language..."
               className="mt-3 w-full rounded-2xl border border-[#e7e4ed] bg-white px-3.5 py-2.5 text-xs text-[#242035] outline-none focus:border-[#6845d7]"
             />
-            <div className="mt-3 flex-1 divide-y divide-[#e7e4ed] overflow-y-auto pr-1">
+            <div className="mt-3 flex-1 divide-y divide-[#e7e4ed] overflow-y-auto overscroll-contain pr-1">
               {!langSearch.trim() && (
                 <button
                   type="button"
@@ -4107,10 +4130,12 @@ export default function HomePage() {
 
       {promptModalOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#201635]/50 p-4 backdrop-blur-sm">
-          <div className="animate-modal-pop w-full max-w-sm space-y-4 rounded-[25px] bg-[#fbfaf8] p-6 shadow-xl">
+          <div className="animate-modal-pop w-full max-w-sm space-y-4 overscroll-contain rounded-[25px] bg-[#fbfaf8] p-6 shadow-xl">
             <div className="flex items-center justify-between">
               <h3 className="text-lg font-bold text-[#242035]">Malayalam prompt</h3>
               <button
+                type="button"
+                aria-label="Close prompt"
                 onClick={() => setPromptModalOpen(false)}
                 className="flex h-9 w-9 items-center justify-center rounded-full border border-[#e7e4ed] bg-white"
               >
@@ -4133,10 +4158,12 @@ export default function HomePage() {
 
       {twoTakePreviewOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#201635]/50 p-4 backdrop-blur-sm">
-          <div className="animate-modal-pop w-full max-w-sm space-y-3 rounded-[25px] bg-[#fbfaf8] p-6 shadow-xl">
+          <div className="animate-modal-pop max-h-[88vh] w-full max-w-sm space-y-3 overflow-y-auto overscroll-contain rounded-[25px] bg-[#fbfaf8] p-6 shadow-xl">
             <div className="flex items-center justify-between">
               <h3 className="text-lg font-bold text-[#242035]">Two takes · {deck.label}</h3>
               <button
+                type="button"
+                aria-label="Close two takes"
                 onClick={() => setTwoTakePreviewOpen(false)}
                 className="flex h-9 w-9 items-center justify-center rounded-full border border-[#e7e4ed] bg-white"
               >
@@ -4169,11 +4196,12 @@ export default function HomePage() {
 
       {payoutModalOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#201635]/50 p-4 backdrop-blur-sm">
-          <form onSubmit={handleWithdraw} className="animate-modal-pop w-full max-w-sm space-y-4 rounded-[25px] bg-[#fbfaf8] p-6 shadow-xl">
+          <form onSubmit={handleWithdraw} className="animate-modal-pop max-h-[88vh] w-full max-w-sm space-y-4 overflow-y-auto overscroll-contain rounded-[25px] bg-[#fbfaf8] p-6 shadow-xl">
             <div className="flex items-center justify-between">
               <h3 className="text-lg font-bold text-[#242035]">Request UPI payout</h3>
               <button
                 type="button"
+                aria-label="Close payout dialog"
                 onClick={() => setPayoutModalOpen(false)}
                 className="flex h-9 w-9 items-center justify-center rounded-full border border-[#e7e4ed] bg-white"
               >
@@ -4209,7 +4237,11 @@ export default function HomePage() {
       )}
 
       {toast && (
-        <div className="animate-modal-pop fixed bottom-20 left-1/2 z-50 -translate-x-1/2 rounded-2xl bg-[#242035] px-4 py-2.5 text-xs font-bold text-white shadow-lg md:bottom-8">
+        <div
+          role="status"
+          aria-live="polite"
+          className="animate-modal-pop fixed bottom-20 left-1/2 z-50 -translate-x-1/2 rounded-2xl bg-[#242035] px-4 py-2.5 text-xs font-bold text-white shadow-lg md:bottom-8"
+        >
           {toast}
         </div>
       )}
@@ -4222,13 +4254,15 @@ function LegalRulesModal({ initialTab, onClose }: { initialTab: 'terms' | 'priva
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#201635]/50 p-4 backdrop-blur-sm">
-      <div className="animate-modal-pop w-full max-w-md space-y-4 rounded-[25px] bg-[#fbfaf8] p-6 shadow-xl">
+      <div className="animate-modal-pop max-h-[88vh] w-full max-w-md space-y-4 overflow-y-auto overscroll-contain rounded-[25px] bg-[#fbfaf8] p-6 shadow-xl">
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-2 text-lg font-bold text-[#242035]">
             <FileText className="h-5 w-5 text-[#6845d7]" />
             {active === 'terms' ? 'Terms of Use' : 'Privacy Policy'}
           </div>
           <button
+            type="button"
+            aria-label="Close legal rules"
             onClick={onClose}
             className="flex h-9 w-9 items-center justify-center rounded-full border border-[#e7e4ed] bg-white"
           >

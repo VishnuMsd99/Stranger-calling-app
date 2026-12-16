@@ -1512,7 +1512,9 @@ export default function ActiveCallStage({
                   Two takes · {topicDeck.label}
                 </span>
                 <button
+                  type="button"
                   onClick={nextIcebreaker}
+                  aria-label="Another prompt"
                   className="inline-flex h-8 w-8 items-center justify-center rounded-full bg-white text-[#242035] hover:bg-white/80"
                   title="Another prompt"
                 >
@@ -1558,7 +1560,7 @@ export default function ActiveCallStage({
                 </div>
               </div>
 
-              <div className="my-3 flex max-h-48 flex-col gap-2 overflow-y-auto text-xs">
+              <div className="my-3 flex max-h-48 flex-col gap-2 overflow-y-auto overscroll-contain text-xs">
                 {messages.length === 0 && (
                   <p className="py-4 text-center text-[#706b80]">Say hello! Contact numbers & UPI links are filtered automatically.</p>
                 )}
@@ -1594,11 +1596,12 @@ export default function ActiveCallStage({
                 ))}
               </div>
 
-              <p className={`mb-1.5 text-[11px] font-medium ${chatError ? 'text-[#b62f3d]' : 'text-[#706b80]'}`}>
+              <p role="status" aria-live="polite" className={`mb-1.5 text-[11px] font-medium ${chatError ? 'text-[#b62f3d]' : 'text-[#706b80]'}`}>
                 {chatWarning}
               </p>
               <form onSubmit={sendChat} className="flex gap-2">
                 <input
+                  aria-label="Message input"
                   value={chatInput}
                   maxLength={240}
                   onChange={(e) => setChatInput(e.target.value)}
@@ -1621,10 +1624,12 @@ export default function ActiveCallStage({
       {/* Two Takes Either/Or Voting Sheet */}
       {twoTakeOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#201635]/50 p-4 backdrop-blur-sm">
-          <div className="w-full max-w-sm rounded-[25px] bg-[#fbfaf8] p-6 shadow-xl">
+          <div className="max-h-[88vh] w-full max-w-sm overflow-y-auto overscroll-contain rounded-[25px] bg-[#fbfaf8] p-6 shadow-xl">
             <div className="flex items-center justify-between">
               <h3 className="text-lg font-bold text-[#242035]">Two takes</h3>
               <button
+                type="button"
+                aria-label="Close two takes"
                 onClick={() => setTwoTakeOpen(false)}
                 className="flex h-9 w-9 items-center justify-center rounded-full border border-[#e7e4ed] bg-white"
               >
@@ -1697,7 +1702,7 @@ export default function ActiveCallStage({
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#201635]/50 p-4 backdrop-blur-sm">
           <form
             onSubmit={submitSafetyReport}
-            className="w-full max-w-md rounded-[25px] bg-[#fbfaf8] p-6 shadow-xl"
+            className="max-h-[88vh] w-full max-w-md overflow-y-auto overscroll-contain rounded-[25px] bg-[#fbfaf8] p-6 shadow-xl"
           >
             <h3 className="text-lg font-bold text-[#b62f3d]">Report & Block {session.peer.nickname}</h3>
             <p className="mt-1 text-xs leading-relaxed text-[#706b80]">
@@ -1743,7 +1748,7 @@ export default function ActiveCallStage({
       {/* In-Call Quick Coin Top-Up Drawer */}
       {topUpOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#201635]/55 p-4 backdrop-blur-sm">
-          <div className="animate-modal-pop w-full max-w-sm space-y-4 rounded-[25px] bg-[#fbfaf8] p-6 shadow-xl">
+          <div className="animate-modal-pop max-h-[88vh] w-full max-w-sm space-y-4 overflow-y-auto overscroll-contain rounded-[25px] bg-[#fbfaf8] p-6 shadow-xl">
             <div className="flex items-center justify-between">
               <div>
                 <h3 className="text-lg font-bold text-[#242035]">Quick Coin Top-Up</h3>
@@ -1751,6 +1756,7 @@ export default function ActiveCallStage({
               </div>
               <button
                 type="button"
+                aria-label="Close top-up drawer"
                 onClick={() => setTopUpOpen(false)}
                 className="flex h-9 w-9 items-center justify-center rounded-full border border-[#e7e4ed] bg-white"
               >

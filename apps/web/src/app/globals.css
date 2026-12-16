@@ -26,6 +26,27 @@ body {
   -webkit-font-smoothing: antialiased;
 }
 
+button,
+a,
+[role="button"],
+input,
+select,
+textarea {
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+}
+
+:where(button, a, input, select, textarea):focus-visible {
+  outline: 2px solid var(--violet);
+  outline-offset: 2px;
+}
+
+@media (pointer: fine) {
+  html {
+    overscroll-behavior: none;
+  }
+}
+
 .tabular-nums {
   font-variant-numeric: tabular-nums;
 }
