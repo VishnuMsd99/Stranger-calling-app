@@ -1,0 +1,122 @@
+import '../models/user_profile.dart';
+import '../services/api_client.dart';
+
+class AuthResult {
+  final String token;
+  final bool isNewUser;
+  final SelfProfile user;
+
+  const AuthResult({
+    required this.token,
+    required this.isNewUser,
+    required this.user,
+  });
+}
+
+class AuthRepository {
+  AuthRepository({required ApiClient apiClient}) : _api = apiClient;
+
+  final ApiClient _api;
+
+  Future<Map<String, dynamic>> sendOtp(String phone) {
+    return _api.postJson('/api/auth/otp/send', body: {'phone': phone});
+  }
+
+  Future<AuthResult> verifyOtp({
+    required String phone,
+    required String code,
+    String? nickname,
+    String? gender,
+    List<String>? languages,
+    bool acceptTerms = true,
+    bool confirm18Plus = true,
+  }) async {
+    final res = await _api.postJson(
+      '/api/auth/otp/verify',
+      body: {
+        'phone': phone,
+        'code': code,
+        if (nickname != null && nickname.trim().isNotEmpty) 'nickname': nickname.trim(),
+        'gender': ?gender,
+        'languages': ?languages,
+        'acceptTerms': acceptTerms,
+        'confirm18Plus': confirm18Plus,
+      },
+    );
+    return AuthResult(
+      token: (res['token'] as String?) ?? '',
+      isNewUser: res['isNewUser'] as bool? ?? false,
+      user: SelfProfile.fromJson((res['user'] as Map<String, dynamic>?) ?? const {}),
+    );
+  }
+
+  Future<SelfProfile> fetchMe(String token) async {
+    final res = await _api.getJson('/api/auth/me', token: token);
+    return SelfProfile.fromJson((res['user'] as Map<String, dynamic>?) ?? const {});
+  }
+
+  Future<SelfProfile> updateProfile(
+    String token, {
+    String? nickname,
+    List<String>? languages,
+    List<String>? moods,
+    String? bio,
+    String? availabilityHours,
+    String? avatarId,
+  }) async {
+    final res = await _api.patchJson(
+      '/api/auth/me',
+      token: token,
+      body: {
+        'nickname': ?nickname,
+        'languages': ?languages,
+        'moods': ?moods,
+        'bio': ?bio,
+        'availabilityHours': ?availabilityHours,
+        'avatarId': ?avatarId,
+      },
+    );
+    return SelfProfile.fromJson((res['user'] as Map<String, dynamic>?) ?? const {});
+  }
+
+  Future<void> submitKyc(String token, {required String upiId, required String panNumber}) async {
+    await _api.postJson(
+      '/api/auth/kyc',
+      token: token,
+      body: {'upiId': upiId, 'panNumber': panNumber},
+    );
+  }
+
+  Future<void> submitDeletionRequest({required String phoneOrHandle, required String reason}) async {
+    await _api.postJson(
+      '/api/legal/delete-request',
+      body: {'phoneOrHandle': phoneOrHandle, 'reason': reason},
+    );
+  }
+
+  Future<String> submitAppeal({required String phoneOrUserId, required String message}) async {
+    final res = await _api.postJson(
+      '/api/auth/appeal',
+      body: {'phoneOrUserId': phoneOrUserId, 'message': message},
+    );
+    return (res['message'] as String?) ?? 'Appeal received.';
+  }
+
+  Future<List<Map<String, dynamic>>> fetchSupportTickets(String token) async {
+    final res = await _api.getJson('/api/auth/support', token: token);
+    return (res['tickets'] as List<dynamic>? ?? []).whereType<Map<String, dynamic>>().toList();
+  }
+
+  Future<void> createSupportTicket(
+    String token, {
+    required String category,
+    required String subject,
+    required String message,
+  }) async {
+    await _api.postJson(
+      '/api/auth/support',
+      token: token,
+      body: {'category': category, 'subject': subject, 'message': message},
+    );
+  }
+}

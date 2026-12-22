@@ -12,12 +12,38 @@ import { broadcastHostsChanged, emitToUser, endCallById } from '../socket';
 
 export const callsRouter = Router();
 
+interface PendingVideoSwitch {
+  fromUserId: string;
+  fromNickname: string;
+  videoRatePerMin: number;
+  requestedAt: number;
+}
+
+const pendingVideoSwitchRequests = new Map<string, PendingVideoSwitch>();
+
+function getPendingVideoSwitchForUser(callId: string, viewerUserId: string) {
+  const entry = pendingVideoSwitchRequests.get(callId);
+  if (!entry) return null;
+  if (Date.now() - entry.requestedAt > 10 * 60 * 1000) {
+    pendingVideoSwitchRequests.delete(callId);
+    return null;
+  }
+  if (entry.fromUserId === viewerUserId) return null;
+  return {
+    fromUserId: entry.fromUserId,
+    fromNickname: entry.fromNickname,
+    videoRatePerMin: entry.videoRatePerMin,
+  };
+}
+
 const ICEBREAKER_CARDS = [
   { id: 'ice-1', text: 'What is one Malayalam or Indian movie you can rewatch ten times?', malayalam: 'പത്തു തവണ വേണമെങ്കിലും വീണ്ടും കാണാവുന്ന നിങ്ങളുടെ പ്രിയപ്പെട്ട സിനിമ ഏതാണ്?' },
   { id: 'ice-2', text: 'If you had a free flight tomorrow anywhere in India, where would you go?', malayalam: 'നാളെ ഫ്രീ ആയി ഒരു യാത്ര പോകാൻ അവസരം കിട്ടിയാൽ എവിടെ പോകും?' },
   { id: 'ice-3', text: 'Play 2 Truths and 1 Lie! Tell 3 quick facts and let the other guess the lie.', malayalam: '2 സത്യവും 1 കള്ളവും പറയാം! ഇതിൽ ഏതാണ് കള്ളമെന്ന് കണ്ടുപിടിക്കൂ.' },
   { id: 'ice-4', text: 'Night person or morning person? What keeps you awake past midnight?', malayalam: 'രാത്രി ഉറങ്ങാതിരിക്കാറുണ്ടോ? സാധാരണ രാത്രി എന്താണ് ചെയ്യാറ്?' },
   { id: 'ice-5', text: 'Tea (Chaya) or Filter Coffee? Describe your ideal rainy evening snack.', malayalam: 'ചായയാണോ കാപ്പിയാണോ ഇഷ്ടം? മഴയുള്ള വൈകുന്നേരത്ത് നിങ്ങളുടെ ഇഷ്ട ഭക്ഷണം എന്താണ്?' },
+  { id: 'clues-1', text: 'Three Clues (Film Game): Pick a Malayalam movie & give 3 clues without saying its title!', malayalam: 'ത്രീ ക്ലൂസ് (സിനിമ ഗെയിം): പേര് പറയാതെ ഒരു മലയാള സിനിമയുടെ 3 സൂചനകൾ നൽകൂ!' },
+  { id: 'clues-2', text: 'Switch Languages: Order your favourite café snack in English, then take a hint in Malayalam.', malayalam: 'ഭാഷാ മാറ്റം: ഇംഗ്ലീഷിൽ ഒരു കഫേ ഓർഡർ പറയൂ, മലയാളത്തിൽ മറുപടി തരൂ.' },
 ];
 
 function containsRestrictedContactInfo(text: string): boolean {
@@ -617,6 +643,7 @@ callsRouter.get('/:callId/status', requireUser, async (req: AuthenticatedRequest
     inFreeVibeCheck: effectiveActive <= settings.freeVibeCheckSeconds,
     callerCoinBalance: Number(payerRow?.coin_balance ?? 0),
     hostEarnedPaiseTotal: call.host_earned_paise,
+    pendingVideoSwitch: call.call_type === 'AUDIO' ? getPendingVideoSwitchForUser(call.id, me.id) : null,
     endReason: call.end_reason,
   });
 });
@@ -639,6 +666,7 @@ callsRouter.post('/:callId/heartbeat', requireUser, async (req: AuthenticatedReq
     });
 
     const call = await db.queryOne<CallRow>('SELECT * FROM calls WHERE id = $1', [result.callId]);
+    const settings = await getPlatformSettings();
     if (call) {
       const tickPayload = {
         callId: call.id,
@@ -652,12 +680,18 @@ callsRouter.post('/:callId/heartbeat', requireUser, async (req: AuthenticatedReq
       emitToUser(call.callee_id, 'call:tick', tickPayload);
 
       if (result.shouldTerminate) {
+        pendingVideoSwitchRequests.delete(call.id);
         emitToUser(call.caller_id, 'call:force-ended', { callId: call.id, reason: result.terminateReason });
         emitToUser(call.callee_id, 'call:force-ended', { callId: call.id, reason: result.terminateReason });
       }
     }
 
-    res.json(result);
+    res.json({
+      ...result,
+      callType: call?.call_type ?? 'AUDIO',
+      ratePerMin: call?.call_type === 'VIDEO' ? settings.videoCoinsPerMin : settings.audioCoinsPerMin,
+      pendingVideoSwitch: call && call.call_type === 'AUDIO' ? getPendingVideoSwitchForUser(call.id, req.user!.id) : null,
+    });
   } catch (err) {
     res.status(400).json({ error: err instanceof Error ? err.message : 'Heartbeat failed' });
   }
@@ -731,6 +765,7 @@ callsRouter.post('/:callId/video-switch', requireUser, async (req: Authenticated
 
     if (body.action === 'REQUEST') {
       if (call.call_type === 'VIDEO') {
+        pendingVideoSwitchRequests.delete(call.id);
         res.json({
           ok: true,
           status: 'ACCEPTED',
@@ -739,6 +774,12 @@ callsRouter.post('/:callId/video-switch', requireUser, async (req: Authenticated
         });
         return;
       }
+      pendingVideoSwitchRequests.set(call.id, {
+        fromUserId: me.id,
+        fromNickname: me.nickname,
+        videoRatePerMin: settings.videoCoinsPerMin,
+        requestedAt: Date.now(),
+      });
       emitToUser(otherId, 'call:video-switch-request', {
         callId: call.id,
         fromUserId: me.id,
@@ -750,6 +791,7 @@ callsRouter.post('/:callId/video-switch', requireUser, async (req: Authenticated
     }
 
     if (body.action === 'CANCEL' || body.action === 'DECLINE') {
+      pendingVideoSwitchRequests.delete(call.id);
       emitToUser(otherId, 'call:video-switch-response', {
         callId: call.id,
         accepted: false,
@@ -762,6 +804,7 @@ callsRouter.post('/:callId/video-switch', requireUser, async (req: Authenticated
     }
 
     // ACCEPT: upgrade call to VIDEO (cameras still remain hidden until mutual reveal consent)
+    pendingVideoSwitchRequests.delete(call.id);
     await db.execute(
       "UPDATE calls SET call_type = 'VIDEO', caller_reveal_consent = 0, callee_reveal_consent = 0 WHERE id = $1",
       [call.id]
@@ -922,6 +965,7 @@ callsRouter.post('/:callId/gift', requireUser, async (req: AuthenticatedRequest,
 
 callsRouter.post('/:callId/end', requireUser, async (req: AuthenticatedRequest, res) => {
   const reason = typeof req.body?.reason === 'string' ? req.body.reason : 'USER_ENDED';
+  pendingVideoSwitchRequests.delete(String(req.params.callId));
   const result = await endCallById(String(req.params.callId), req.user!.id, reason);
   if (result === 'NOT_FOUND') {
     res.status(404).json({ error: 'Call not found' });

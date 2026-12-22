@@ -1236,6 +1236,9 @@ export default function ActiveCallStage({
             hostEarnedPaiseTotal: number;
             shouldTerminate: boolean;
             terminateReason?: string;
+            callType?: 'AUDIO' | 'VIDEO';
+            ratePerMin?: number;
+            pendingVideoSwitch?: { fromUserId: string; fromNickname: string; videoRatePerMin: number } | null;
           }>(
             `/api/calls/${session.callId}/heartbeat`,
             {
@@ -1248,6 +1251,27 @@ export default function ActiveCallStage({
             token
           );
           if (endedRef.current) return;
+          if (res.callType === 'VIDEO' && callTypeRef.current !== 'VIDEO') {
+            callTypeRef.current = 'VIDEO';
+            setActiveCallType('VIDEO');
+            setVideoSwitchStatus('IDLE');
+            setVideoSwitchFrom(null);
+            setMediaStatus('Video ready · Camera hidden');
+          }
+          if (typeof res.ratePerMin === 'number') {
+            setActiveRatePerMin(res.ratePerMin);
+          }
+          if (callTypeRef.current === 'AUDIO') {
+            if (res.pendingVideoSwitch) {
+              setVideoSwitchStatus('INCOMING');
+              setVideoSwitchFrom({
+                fromNickname: res.pendingVideoSwitch.fromNickname || session.peer.nickname,
+                videoRatePerMin: res.pendingVideoSwitch.videoRatePerMin,
+              });
+            } else {
+              setVideoSwitchStatus((prev) => (prev === 'INCOMING' ? 'IDLE' : prev));
+            }
+          }
           elapsedRef.current = res.durationSeconds;
           coinsSpentRef.current = res.totalCoinsCharged;
           hostEarnedRef.current = res.hostEarnedPaiseTotal;
@@ -1271,6 +1295,7 @@ export default function ActiveCallStage({
             inFreeVibeCheck: boolean;
             callerCoinBalance: number;
             hostEarnedPaiseTotal: number;
+            pendingVideoSwitch?: { fromUserId: string; fromNickname: string; videoRatePerMin: number } | null;
             endReason?: string;
           }>(`/api/calls/${session.callId}/status`, {}, token);
           if (endedRef.current) return;
@@ -1283,6 +1308,17 @@ export default function ActiveCallStage({
           }
           if (typeof statusRes.ratePerMin === 'number') {
             setActiveRatePerMin(statusRes.ratePerMin);
+          }
+          if (callTypeRef.current === 'AUDIO') {
+            if (statusRes.pendingVideoSwitch) {
+              setVideoSwitchStatus('INCOMING');
+              setVideoSwitchFrom({
+                fromNickname: statusRes.pendingVideoSwitch.fromNickname || session.peer.nickname,
+                videoRatePerMin: statusRes.pendingVideoSwitch.videoRatePerMin,
+              });
+            } else {
+              setVideoSwitchStatus((prev) => (prev === 'INCOMING' ? 'IDLE' : prev));
+            }
           }
           elapsedRef.current = statusRes.durationSeconds;
           hostEarnedRef.current = statusRes.hostEarnedPaiseTotal;

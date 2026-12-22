@@ -1,0 +1,1790 @@
+import 'dart:async';
+import 'dart:math';
+
+import 'package:flutter/material.dart';
+import 'package:livekit_client/livekit_client.dart';
+import 'package:wakelock_plus/wakelock_plus.dart';
+
+import '../../../app/app_state.dart';
+import '../../../app/theme.dart';
+import '../../../data/models/call_models.dart';
+import '../../../data/services/security_bridge.dart';
+import '../../core/avatar_art.dart';
+
+class ActiveCallScreen extends StatefulWidget {
+  const ActiveCallScreen({
+    super.key,
+    required this.appState,
+    required this.session,
+  });
+
+  final AppState appState;
+  final ActiveCallSession session;
+
+  @override
+  State<ActiveCallScreen> createState() => _ActiveCallScreenState();
+}
+
+class _ActiveCallScreenState extends State<ActiveCallScreen>
+    with WidgetsBindingObserver, SingleTickerProviderStateMixin {
+  late String _activeCallType = widget.session.callType;
+  late int _activeRatePerMin = widget.session.ratePerMin;
+  late bool _callAccepted = !widget.session.isInitiator || widget.session.callStatus == 'ACTIVE';
+  late int _elapsedSeconds = widget.session.durationSeconds;
+  late bool _inFreePreview = widget.session.durationSeconds <= widget.session.freeVibeCheckSeconds;
+  late int _remainingCoins = widget.appState.me?.coinBalance ?? 0;
+
+  int _coinsSpent = 0;
+  int _hostEarnedPaise = 0;
+
+  bool _muted = false;
+  bool _speakerOn = true;
+  bool _camOff = true;
+  bool _myRevealConsent = false;
+  bool _mutuallyRevealed = false;
+  bool _selfSpeaking = false;
+  bool _peerSpeaking = false;
+  late bool _favorited = widget.appState.favorites.any((f) => f.id == widget.session.peer.id);
+
+  String _videoSwitchStatus = 'IDLE'; // IDLE | REQUESTING | INCOMING | DECLINED
+  String? _videoSwitchFrom;
+  int? _videoSwitchRate;
+  String? _videoSwitchNotice;
+  bool _videoSwitchBusy = false;
+
+  // Games & Prompts (Two Takes + Three Clues + Switch Languages)
+  List<IcebreakerCard> _cards = const [];
+  IcebreakerCard? _activeCard;
+  bool _showMalayalam = false;
+
+  // Boys-only gift state & incoming reaction
+  String _selectedGift = 'Rose';
+  int _giftQty = 1;
+  bool _giftSending = false;
+  Map<String, dynamic>? _incomingGift;
+  String? _reactedText;
+  String? _senderReactionBanner;
+
+  // Girls-only Pin & Private Note
+  final _noteCtrl = TextEditingController();
+  bool _savingNote = false;
+
+  Room? _room;
+  EventsListener<RoomEvent>? _roomListener;
+  VideoTrack? _remoteVideoTrack;
+  VideoTrack? _localVideoTrack;
+  String _mediaStatus = 'Connecting secure audio...';
+
+  Timer? _tickTimer;
+  Timer? _heartbeatTimer;
+  Timer? _ringPoller;
+  Timer? _previewVideoSwitchTimer;
+  final List<void Function()> _socketUnsubs = [];
+  bool _ended = false;
+
+  late final AnimationController _voiceAnimCtrl = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 1100),
+  )..repeat();
+
+  @override
+  void didUpdateWidget(covariant ActiveCallScreen oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (!_callAccepted && widget.session.callStatus == 'ACTIVE') {
+      setState(() {
+        _callAccepted = true;
+        _elapsedSeconds = widget.session.durationSeconds;
+      });
+    }
+  }
+
+  void _onAppStateChanged() {
+    if (!mounted || _ended) return;
+    final liveSession = widget.appState.activeCall;
+    if (liveSession != null &&
+        liveSession.callId == widget.session.callId &&
+        !_callAccepted &&
+        liveSession.callStatus == 'ACTIVE') {
+      setState(() {
+        _callAccepted = true;
+        _elapsedSeconds = liveSession.durationSeconds;
+      });
+    }
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    widget.appState.addListener(_onAppStateChanged);
+    WakelockPlus.enable().catchError((_) {});
+    SecurityBridge.setSecureScreen(true); // Native Android FLAG_SECURE
+    SecurityBridge.setSpeakerphone(_speakerOn);
+
+    _prefillPinNote();
+    _loadIcebreakers();
+    _connectLiveKit();
+    _bindSocketEvents();
+    _startTimers();
+  }
+
+  @override
+  void dispose() {
+    widget.appState.removeListener(_onAppStateChanged);
+    WidgetsBinding.instance.removeObserver(this);
+    _tickTimer?.cancel();
+    _heartbeatTimer?.cancel();
+    _ringPoller?.cancel();
+    _previewVideoSwitchTimer?.cancel();
+    _voiceAnimCtrl.dispose();
+    for (final unsub in _socketUnsubs) {
+      unsub();
+    }
+    _roomListener?.dispose();
+    _room?.dispose();
+    _noteCtrl.dispose();
+    WakelockPlus.disable().catchError((_) {});
+    SecurityBridge.setSecureScreen(false);
+    super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    // Immediate camera withdrawal on backgrounding while keeping audio connected
+    if (state == AppLifecycleState.paused || state == AppLifecycleState.inactive) {
+      if (_activeCallType == 'VIDEO' && _myRevealConsent) {
+        setState(() {
+          _myRevealConsent = false;
+          _mutuallyRevealed = false;
+          _camOff = true;
+        });
+        _room?.localParticipant?.setCameraEnabled(false).catchError((_) => null);
+        final token = widget.appState.token;
+        if (token != null) {
+          widget.appState.callRepo.setRevealConsent(token, widget.session.callId, false).catchError((_) => false);
+        }
+      }
+    } else if (state == AppLifecycleState.resumed) {
+      SecurityBridge.setSecureScreen(true);
+      _room?.localParticipant?.setMicrophoneEnabled(!_muted).catchError((_) => null);
+    }
+  }
+
+  void _prefillPinNote() {
+    for (final f in widget.appState.favorites) {
+      if (f.id == widget.session.peer.id && f.note.isNotEmpty) {
+        _noteCtrl.text = f.note;
+        break;
+      }
+    }
+  }
+
+  Future<void> _loadIcebreakers() async {
+    try {
+      final cards = await widget.appState.callRepo.fetchIcebreakers();
+      if (mounted && cards.isNotEmpty) {
+        setState(() {
+          _cards = cards;
+          _activeCard = cards.first;
+        });
+      }
+    } catch (_) {
+      // Optional
+    }
+  }
+
+  Future<void> _connectLiveKit() async {
+    final url = widget.session.media.livekitUrl;
+    final lkToken = widget.session.media.token;
+    if (url == null || url.isEmpty || lkToken == null || lkToken.isEmpty) {
+      setState(() => _mediaStatus = 'Audio call active');
+      return;
+    }
+
+    try {
+      final room = Room(
+        roomOptions: const RoomOptions(
+          adaptiveStream: false,
+          dynacast: false,
+          defaultAudioOutputOptions: AudioOutputOptions(speakerOn: true),
+        ),
+      );
+      _room = room;
+      final listener = room.createListener();
+      _roomListener = listener;
+
+      listener
+        ..on<TrackSubscribedEvent>((event) {
+          if (!mounted) return;
+          setState(() {
+            _callAccepted = true;
+            if (event.track is VideoTrack) {
+              _remoteVideoTrack = event.track as VideoTrack;
+              _mediaStatus = 'HD Video Ready';
+            } else if (event.track is AudioTrack) {
+              _mediaStatus = 'Voice Connected';
+            }
+          });
+        })
+        ..on<LocalTrackPublishedEvent>((event) {
+          if (!mounted) return;
+          final track = event.publication.track;
+          if (track is LocalVideoTrack) {
+            setState(() => _localVideoTrack = track);
+          }
+        })
+        ..on<ParticipantConnectedEvent>((_) {
+          if (mounted) setState(() => _callAccepted = true);
+        })
+        ..on<ActiveSpeakersChangedEvent>((event) {
+          if (!mounted) return;
+          final localSid = room.localParticipant?.sid;
+          final selfSpeaking = event.speakers.any((p) => p.sid == localSid);
+          final peerSpeaking = event.speakers.any((p) => p.sid != localSid);
+          if (selfSpeaking != _selfSpeaking || peerSpeaking != _peerSpeaking) {
+            setState(() {
+              _selfSpeaking = selfSpeaking;
+              _peerSpeaking = peerSpeaking;
+            });
+          }
+        })
+        ..on<ParticipantDisconnectedEvent>((_) {
+          if (!_ended && (room.remoteParticipants.isEmpty)) {
+            _endCallAndClose('PEER_ENDED');
+          }
+        })
+        ..on<RoomDisconnectedEvent>((_) async {
+          if (_ended) return;
+          final token = widget.appState.token;
+          if (token == null) return;
+          try {
+            final st = await widget.appState.callRepo.getCallStatus(token, widget.session.callId);
+            if (st['status'] == 'ENDED' || st['status'] == 'KILLED') {
+              _finishLocally((st['endReason'] as String?) ?? 'PEER_ENDED');
+            }
+          } catch (_) {}
+        });
+
+      await room.connect(url, lkToken);
+      await room.localParticipant?.setMicrophoneEnabled(true);
+      await room.localParticipant?.setCameraEnabled(false);
+
+      if (mounted) {
+        setState(() {
+          _mediaStatus = _activeCallType == 'VIDEO' ? 'Voice active · Camera hidden' : 'Voice connected (encrypted)';
+        });
+      }
+    } catch (_) {
+      if (mounted) setState(() => _mediaStatus = 'Voice call active');
+    }
+  }
+
+  void _bindSocketEvents() {
+    final s = widget.appState.socketService;
+    final callId = widget.session.callId;
+
+    _socketUnsubs.addAll([
+      s.on('call:accepted', (data) {
+        if (data['callId'] == callId && mounted) {
+          setState(() {
+            _callAccepted = true;
+            _elapsedSeconds = 0;
+          });
+        }
+      }),
+      s.on('call:tick', (data) {
+        if (data['callId'] != callId || !mounted) return;
+        setState(() {
+          _callAccepted = true;
+          _elapsedSeconds = (data['durationSeconds'] as num?)?.toInt() ?? _elapsedSeconds;
+          _inFreePreview = data['inFreeVibeCheck'] as bool? ?? _inFreePreview;
+          _coinsSpent = (data['totalCoinsCharged'] as num?)?.toInt() ?? _coinsSpent;
+          _remainingCoins = (data['callerCoinBalance'] as num?)?.toInt() ?? _remainingCoins;
+          _hostEarnedPaise = (data['hostEarnedPaiseTotal'] as num?)?.toInt() ?? _hostEarnedPaise;
+        });
+        if (widget.appState.me?.isMale ?? false) {
+          widget.appState.updateCoinBalanceLocally(_remainingCoins);
+        }
+      }),
+      s.on('call:reveal-updated', (data) {
+        if (data['callId'] != callId || !mounted) return;
+        final revealed = data['mutuallyRevealed'] as bool? ?? false;
+        setState(() {
+          _mutuallyRevealed = revealed;
+          if (!revealed) {
+            _myRevealConsent = false;
+            _camOff = true;
+          } else {
+            _camOff = false;
+          }
+        });
+        _room?.localParticipant?.setCameraEnabled(revealed).catchError((_) => null);
+      }),
+      s.on('call:video-switch-request', (data) {
+        if (data['callId'] != callId || !mounted) return;
+        setState(() {
+          _videoSwitchStatus = 'INCOMING';
+          _videoSwitchFrom = (data['fromNickname'] as String?) ?? widget.session.peer.nickname;
+          _videoSwitchRate = (data['videoRatePerMin'] as num?)?.toInt();
+          _videoSwitchNotice = null;
+        });
+      }),
+      s.on('call:video-switch-response', (data) {
+        if (data['callId'] != callId || !mounted) return;
+        final accepted = data['accepted'] as bool? ?? false;
+        setState(() {
+          if (accepted) {
+            _activeCallType = 'VIDEO';
+            if (data['ratePerMin'] is num) {
+              _activeRatePerMin = (data['ratePerMin'] as num).toInt();
+            }
+            _myRevealConsent = false;
+            _mutuallyRevealed = false;
+            _camOff = true;
+            _videoSwitchStatus = 'IDLE';
+            _videoSwitchNotice = 'Switched to Video! Tap Request mutual reveal when both are ready.';
+          } else {
+            _videoSwitchStatus = (data['cancelled'] as bool? ?? false) ? 'IDLE' : 'DECLINED';
+            _videoSwitchNotice = 'Kept voice call active.';
+          }
+        });
+      }),
+      s.on('call:gift-received', (data) {
+        if (data['callId'] != callId || !mounted) return;
+        setState(() {
+          _incomingGift = data;
+          _reactedText = null;
+        });
+      }),
+      s.on('call:gift-reaction', (data) {
+        if (data['callId'] != callId || !mounted) return;
+        setState(() {
+          _senderReactionBanner =
+              '${widget.session.peer.nickname} reacted ${data['reaction'] ?? '💖'} to your ${data['giftName'] ?? 'gift'}';
+        });
+        Future<void>.delayed(const Duration(seconds: 5), () {
+          if (mounted) setState(() => _senderReactionBanner = null);
+        });
+      }),
+      s.on('call:icebreaker', (data) {
+        if (data['callId'] == callId && data['card'] is Map<String, dynamic> && mounted) {
+          setState(() => _activeCard = IcebreakerCard.fromJson(data['card'] as Map<String, dynamic>));
+        }
+      }),
+      s.on('call:ended', (data) {
+        if (data['callId'] == callId) _finishLocally(data['reason'] as String?);
+      }),
+      s.on('call:force-ended', (data) {
+        if (data['callId'] == callId) _finishLocally(data['reason'] as String?);
+      }),
+      s.on('call:rejected', (data) {
+        if (data['callId'] == callId) _finishLocally('REJECTED');
+      }),
+    ]);
+  }
+
+  void _syncVideoSwitchFromPayload(Map<String, dynamic> payload) {
+    if (payload['callType'] == 'VIDEO' && _activeCallType != 'VIDEO') {
+      _activeCallType = 'VIDEO';
+      _myRevealConsent = false;
+      _mutuallyRevealed = false;
+      _camOff = true;
+      _videoSwitchStatus = 'IDLE';
+      _videoSwitchNotice = 'Switched to Video! Tap Request mutual reveal when ready.';
+    }
+    if (payload['ratePerMin'] is num) {
+      _activeRatePerMin = (payload['ratePerMin'] as num).toInt();
+    }
+    final pending = payload['pendingVideoSwitch'];
+    if (_activeCallType == 'AUDIO') {
+      if (pending is Map) {
+        _videoSwitchStatus = 'INCOMING';
+        _videoSwitchFrom = (pending['fromNickname'] as String?) ?? widget.session.peer.nickname;
+        _videoSwitchRate = (pending['videoRatePerMin'] as num?)?.toInt();
+        _videoSwitchNotice = null;
+      } else if (_videoSwitchStatus == 'INCOMING') {
+        _videoSwitchStatus = 'IDLE';
+      }
+    }
+  }
+
+  void _startTimers() {
+    _ringPoller = Timer.periodic(const Duration(milliseconds: 2500), (_) async {
+      if (_callAccepted || _ended) return;
+      final token = widget.appState.token;
+      if (token == null || token == 'preview-demo-token') return;
+      try {
+        final st = await widget.appState.callRepo.getCallStatus(token, widget.session.callId);
+        if (_ended || !mounted) return;
+        if (st['status'] == 'ACTIVE') {
+          setState(() {
+            _callAccepted = true;
+            _elapsedSeconds = (st['durationSeconds'] as num?)?.toInt() ?? 0;
+          });
+        } else if (st['status'] == 'ENDED' || st['status'] == 'KILLED') {
+          _finishLocally((st['endReason'] as String?) ?? 'PEER_ENDED');
+        }
+      } catch (_) {}
+    });
+
+    _tickTimer = Timer.periodic(const Duration(seconds: 1), (_) {
+      if (!_callAccepted || _ended || !mounted) return;
+      final perSec = (_activeRatePerMin / 60).round().clamp(1, 50);
+      setState(() {
+        _elapsedSeconds += 1;
+        _inFreePreview = _elapsedSeconds <= widget.session.freeVibeCheckSeconds;
+        if (!_inFreePreview && (widget.appState.me?.isMale ?? false)) {
+          _remainingCoins = (_remainingCoins - perSec).clamp(0, 9999999);
+          _coinsSpent += perSec;
+        }
+      });
+    });
+
+    final syncSeconds = widget.session.isInitiator ? 5 : 3;
+    _heartbeatTimer = Timer.periodic(Duration(seconds: syncSeconds), (_) async {
+      if (!_callAccepted || _ended) return;
+      final token = widget.appState.token;
+      if (token == null || token == 'preview-demo-token') return;
+      try {
+        if (widget.session.isInitiator) {
+          final res = await widget.appState.callRepo.sendHeartbeat(token, widget.session.callId, deltaSeconds: 5);
+          if (_ended || !mounted) return;
+          setState(() {
+            _syncVideoSwitchFromPayload(res);
+            _elapsedSeconds = (res['durationSeconds'] as num?)?.toInt() ?? _elapsedSeconds;
+            _inFreePreview = res['inFreeVibeCheck'] as bool? ?? _inFreePreview;
+            _coinsSpent = (res['totalCoinsCharged'] as num?)?.toInt() ?? _coinsSpent;
+            _remainingCoins = (res['callerCoinBalance'] as num?)?.toInt() ?? _remainingCoins;
+            _hostEarnedPaise = (res['hostEarnedPaiseTotal'] as num?)?.toInt() ?? _hostEarnedPaise;
+          });
+          if (widget.appState.me?.isMale ?? false) {
+            widget.appState.updateCoinBalanceLocally(_remainingCoins);
+          }
+          if (res['shouldTerminate'] == true) {
+            _finishLocally((res['terminateReason'] as String?) ?? 'ENDED');
+          }
+        } else {
+          final st = await widget.appState.callRepo.getCallStatus(token, widget.session.callId);
+          if (_ended || !mounted) return;
+          setState(() {
+            _syncVideoSwitchFromPayload(st);
+            _elapsedSeconds = (st['durationSeconds'] as num?)?.toInt() ?? _elapsedSeconds;
+            _inFreePreview = st['inFreeVibeCheck'] as bool? ?? _inFreePreview;
+            _remainingCoins = (st['callerCoinBalance'] as num?)?.toInt() ?? _remainingCoins;
+            _hostEarnedPaise = (st['hostEarnedPaiseTotal'] as num?)?.toInt() ?? _hostEarnedPaise;
+          });
+          if (st['status'] == 'ENDED' || st['status'] == 'KILLED') {
+            _finishLocally((st['endReason'] as String?) ?? 'ENDED');
+          }
+        }
+      } catch (_) {}
+    });
+  }
+
+  void _finishLocally(String? reason) {
+    if (_ended) return;
+    _ended = true;
+    _room?.disconnect().catchError((_) {});
+    widget.appState.finishActiveCall(
+      CallEndSummary(
+        callId: widget.session.callId,
+        callType: _activeCallType,
+        topic: widget.session.topic ?? 'Chill Talk',
+        language: widget.session.language ?? 'ml',
+        peer: widget.session.peer,
+        durationSeconds: _elapsedSeconds,
+        coinsSpent: _coinsSpent,
+        hostEarnedPaise: _hostEarnedPaise,
+        freeVibeCheckSeconds: widget.session.freeVibeCheckSeconds,
+        reason: reason,
+      ),
+      showReceipt: _callAccepted,
+    );
+  }
+
+  Future<void> _endCallAndClose(String reason) async {
+    if (_ended) return;
+    final token = widget.appState.token;
+    if (token != null && token != 'preview-demo-token') {
+      widget.appState.socketService.emit('call:end', {'callId': widget.session.callId});
+      await widget.appState.callRepo.endCall(token, widget.session.callId, reason: reason).catchError((_) {});
+    }
+    _finishLocally(reason);
+  }
+
+  Future<void> _toggleReveal() async {
+    final token = widget.appState.token;
+    if (token == null) return;
+    final next = !_myRevealConsent;
+    setState(() => _myRevealConsent = next);
+    if (!next) {
+      setState(() {
+        _mutuallyRevealed = false;
+        _camOff = true;
+      });
+      await _room?.localParticipant?.setCameraEnabled(false).catchError((_) => null);
+    }
+    if (token == 'preview-demo-token') {
+      if (mounted) {
+        setState(() {
+          _videoSwitchNotice = next
+              ? 'Reveal request sent — waiting for ${widget.session.peer.nickname}.'
+              : 'Camera hidden.';
+        });
+      }
+      return;
+    }
+    final mutual = await widget.appState.callRepo
+        .setRevealConsent(token, widget.session.callId, next)
+        .catchError((_) => false);
+    if (mounted) setState(() => _mutuallyRevealed = mutual);
+  }
+
+  Future<void> _requestOrCancelVideoSwitch() async {
+    final token = widget.appState.token;
+    if (token == null || _activeCallType == 'VIDEO' || _videoSwitchBusy) return;
+
+    if (token == 'preview-demo-token') {
+      if (_videoSwitchStatus == 'REQUESTING') {
+        _previewVideoSwitchTimer?.cancel();
+        setState(() {
+          _videoSwitchStatus = 'IDLE';
+          _videoSwitchNotice = 'Kept audio call active.';
+        });
+        return;
+      }
+      setState(() {
+        _videoSwitchStatus = 'REQUESTING';
+        _videoSwitchNotice = 'Requesting video switch with ${widget.session.peer.nickname}...';
+      });
+      _previewVideoSwitchTimer?.cancel();
+      _previewVideoSwitchTimer = Timer(const Duration(milliseconds: 900), () {
+        if (!mounted || _ended || _videoSwitchStatus != 'REQUESTING') return;
+        final videoRate = widget.appState.rates.videoCoinsPerMin > 0
+            ? widget.appState.rates.videoCoinsPerMin
+            : 300;
+        setState(() {
+          _activeCallType = 'VIDEO';
+          _activeRatePerMin = videoRate;
+          _myRevealConsent = false;
+          _mutuallyRevealed = false;
+          _camOff = true;
+          _videoSwitchStatus = 'IDLE';
+          _videoSwitchNotice = 'Switched to Video! Tap Request mutual reveal when ready.';
+        });
+      });
+      return;
+    }
+
+    setState(() => _videoSwitchBusy = true);
+    try {
+      final action = _videoSwitchStatus == 'REQUESTING' ? 'CANCEL' : 'REQUEST';
+      final res = await widget.appState.callRepo.sendVideoSwitch(token, widget.session.callId, action);
+      if (!mounted) return;
+      if (res['callType'] == 'VIDEO') {
+        setState(() {
+          _activeCallType = 'VIDEO';
+          if (res['ratePerMin'] is num) _activeRatePerMin = (res['ratePerMin'] as num).toInt();
+          _videoSwitchStatus = 'IDLE';
+          _videoSwitchNotice = 'Switched to Video! Tap Request mutual reveal when ready.';
+        });
+      } else {
+        setState(() {
+          _videoSwitchStatus = action == 'REQUEST' ? 'REQUESTING' : 'IDLE';
+          _videoSwitchNotice = action == 'REQUEST'
+              ? 'Waiting for ${widget.session.peer.nickname} to accept video...'
+              : 'Video request cancelled.';
+        });
+      }
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(e.toString())));
+      }
+    } finally {
+      if (mounted) setState(() => _videoSwitchBusy = false);
+    }
+  }
+
+  Future<void> _respondVideoSwitch(bool accept) async {
+    final token = widget.appState.token;
+    if (token == null || _videoSwitchBusy) return;
+    setState(() => _videoSwitchBusy = true);
+    try {
+      final res = await widget.appState.callRepo.sendVideoSwitch(
+        token,
+        widget.session.callId,
+        accept ? 'ACCEPT' : 'DECLINE',
+      );
+      if (!mounted) return;
+      setState(() {
+        if (accept) {
+          _activeCallType = 'VIDEO';
+          if (res['ratePerMin'] is num) _activeRatePerMin = (res['ratePerMin'] as num).toInt();
+          _myRevealConsent = false;
+          _mutuallyRevealed = false;
+          _camOff = true;
+          _videoSwitchNotice = 'Switched to Video! Tap Request mutual reveal.';
+        } else {
+          _videoSwitchNotice = 'Kept audio call active.';
+        }
+        _videoSwitchStatus = 'IDLE';
+      });
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(e.toString())));
+      }
+    } finally {
+      if (mounted) setState(() => _videoSwitchBusy = false);
+    }
+  }
+
+  // Boys-only direct 1-tap gift send (no extra confirmation step)
+  Future<void> _openBoysGiftSheet() async {
+    await showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setSheetState) {
+          final giftObj = kVirtualGiftCatalog.firstWhere(
+            (g) => g.name == _selectedGift,
+            orElse: () => kVirtualGiftCatalog.first,
+          );
+          final totalCoins = giftObj.coins * _giftQty;
+          final insufficient = _remainingCoins < totalCoins;
+
+          return SafeArea(
+            child: Padding(
+              padding: const EdgeInsets.all(16),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          const Text('🎁 Send a Gift', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800)),
+                          Text('🪙 $_remainingCoins coins available', style: const TextStyle(fontSize: 12, color: AppColors.accentViolet, fontWeight: FontWeight.w700)),
+                        ],
+                      ),
+                      IconButton(onPressed: () => Navigator.pop(ctx), icon: const Icon(Icons.close)),
+                    ],
+                  ),
+                  const SizedBox(height: 12),
+                  GridView.builder(
+                    shrinkWrap: true,
+                    physics: const NeverScrollableScrollPhysics(),
+                    gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+                      crossAxisCount: 4,
+                      mainAxisSpacing: 8,
+                      crossAxisSpacing: 8,
+                      childAspectRatio: 0.92,
+                    ),
+                    itemCount: kVirtualGiftCatalog.length,
+                    itemBuilder: (_, idx) {
+                      final g = kVirtualGiftCatalog[idx];
+                      final selected = g.name == _selectedGift;
+                      return InkWell(
+                        borderRadius: BorderRadius.circular(14),
+                        onTap: () => setSheetState(() => _selectedGift = g.name),
+                        child: Container(
+                          decoration: BoxDecoration(
+                            color: selected ? AppColors.softViolet : Colors.white,
+                            borderRadius: BorderRadius.circular(14),
+                            border: Border.all(
+                              color: selected ? AppColors.accentViolet : AppColors.border,
+                              width: selected ? 1.8 : 1,
+                            ),
+                          ),
+                          child: Column(
+                            mainAxisAlignment: MainAxisAlignment.center,
+                            children: [
+                              Text(g.emoji, style: const TextStyle(fontSize: 24)),
+                              Text(g.name, style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w700)),
+                              Text('🪙 ${g.coins}', style: const TextStyle(fontSize: 10, fontWeight: FontWeight.w800, color: AppColors.accentViolet)),
+                            ],
+                          ),
+                        ),
+                      );
+                    },
+                  ),
+                  const SizedBox(height: 12),
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      const Text('Quantity', style: TextStyle(fontWeight: FontWeight.w700, fontSize: 12)),
+                      Wrap(
+                        spacing: 6,
+                        children: [1, 5, 10, 20].map((q) {
+                          final active = _giftQty == q;
+                          return ChoiceChip(
+                            label: Text('×$q'),
+                            selected: active,
+                            onSelected: (_) => setSheetState(() => _giftQty = q),
+                          );
+                        }).toList(),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 12),
+                  SizedBox(
+                    width: double.infinity,
+                    child: ElevatedButton(
+                      onPressed: (insufficient || _giftSending)
+                          ? null
+                          : () async {
+                              final token = widget.appState.token;
+                              if (token == null) return;
+                              setSheetState(() => _giftSending = true);
+                              try {
+                                if (token == 'preview-demo-token') {
+                                  final newBal = (_remainingCoins - totalCoins).clamp(0, 99999999);
+                                  if (mounted) {
+                                    setState(() {
+                                      _remainingCoins = newBal;
+                                      _coinsSpent += totalCoins;
+                                    });
+                                    widget.appState.updateCoinBalanceLocally(newBal);
+                                  }
+                                  if (ctx.mounted) Navigator.pop(ctx);
+                                  if (mounted) {
+                                    ScaffoldMessenger.of(context).showSnackBar(
+                                      SnackBar(content: Text('Sent ${giftObj.emoji} ${giftObj.name} ×$_giftQty!')),
+                                    );
+                                  }
+                                  return;
+                                }
+                                final res = await widget.appState.callRepo.sendGift(
+                                  token,
+                                  widget.session.callId,
+                                  giftName: giftObj.name,
+                                  unitCoins: giftObj.coins,
+                                  quantity: _giftQty,
+                                );
+                                final newBal = (res['senderBalance'] as num?)?.toInt() ?? (_remainingCoins - totalCoins);
+                                if (mounted) {
+                                  setState(() => _remainingCoins = newBal);
+                                  widget.appState.updateCoinBalanceLocally(newBal);
+                                }
+                                if (ctx.mounted) Navigator.pop(ctx);
+                                if (mounted) {
+                                  ScaffoldMessenger.of(context).showSnackBar(
+                                    SnackBar(content: Text('Sent ${giftObj.emoji} ${giftObj.name} ×$_giftQty!')),
+                                  );
+                                }
+                              } catch (e) {
+                                if (mounted) {
+                                  ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(e.toString())));
+                                }
+                              } finally {
+                                if (ctx.mounted) setSheetState(() => _giftSending = false);
+                              }
+                            },
+                      child: Text(
+                        insufficient
+                            ? 'Need ${totalCoins - _remainingCoins} more coins'
+                            : (_giftSending ? 'Sending...' : '🟣 Send Gift — $totalCoins Coins'),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          );
+        },
+      ),
+    );
+  }
+
+  // Girls-only Pin + Private Note Sheet
+  Future<void> _openGirlsPinNoteSheet() async {
+    await showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      builder: (ctx) => Padding(
+        padding: EdgeInsets.fromLTRB(16, 16, 16, MediaQuery.of(ctx).viewInsets.bottom + 16),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text('Pin & Note · ${widget.session.peer.nickname}', style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w800)),
+            const SizedBox(height: 4),
+            const Text('Only visible to you in your Pin tab.', style: TextStyle(fontSize: 12, color: AppColors.textMuted)),
+            const SizedBox(height: 10),
+            TextField(
+              controller: _noteCtrl,
+              maxLines: 3,
+              maxLength: 240,
+              decoration: const InputDecoration(hintText: 'Write a personal note...'),
+            ),
+            const SizedBox(height: 10),
+            Row(
+              children: [
+                Expanded(
+                  child: OutlinedButton(
+                    onPressed: () async {
+                      await widget.appState.toggleFavorite(widget.session.peer.id);
+                      if (mounted) setState(() => _favorited = !_favorited);
+                      if (ctx.mounted) Navigator.pop(ctx);
+                    },
+                    child: Text(_favorited ? 'Unpin' : 'Pin only'),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  flex: 2,
+                  child: ElevatedButton(
+                    onPressed: _savingNote
+                        ? null
+                        : () async {
+                            setState(() => _savingNote = true);
+                            await widget.appState.savePinNote(widget.session.peer.id, _noteCtrl.text.trim());
+                            if (mounted) {
+                              setState(() {
+                                _favorited = true;
+                                _savingNote = false;
+                              });
+                            }
+                            if (ctx.mounted) Navigator.pop(ctx);
+                          },
+                    child: const Text('Pin & Save Note'),
+                  ),
+                ),
+              ],
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Future<void> _showReportDialog() async {
+    String selectedReason = 'Nudity';
+    final detailsCtrl = TextEditingController();
+    await showDialog<void>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setDlgState) => AlertDialog(
+          title: Text('Report & Block ${widget.session.peer.nickname}'),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              DropdownButtonFormField<String>(
+                initialValue: selectedReason,
+                items: const [
+                  DropdownMenuItem(value: 'Nudity', child: Text('Nudity')),
+                  DropdownMenuItem(value: 'Sexual Conduct', child: Text('Sexual Conduct')),
+                  DropdownMenuItem(value: 'Not Responding', child: Text('Not Responding')),
+                  DropdownMenuItem(value: 'Abusive / Harassment', child: Text('Abusive / Harassment')),
+                  DropdownMenuItem(value: 'Asking Personal Info', child: Text('Asking Personal Info / Scam')),
+                ],
+                onChanged: (v) {
+                  if (v != null) setDlgState(() => selectedReason = v);
+                },
+              ),
+              const SizedBox(height: 10),
+              TextField(controller: detailsCtrl, maxLines: 2, decoration: const InputDecoration(hintText: 'Optional details...')),
+            ],
+          ),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancel')),
+            ElevatedButton(
+              onPressed: () async {
+                final token = widget.appState.token;
+                if (token != null) {
+                  await widget.appState.callRepo.submitReport(
+                    token,
+                    reportedUserId: widget.session.peer.id,
+                    callId: widget.session.callId,
+                    reason: selectedReason,
+                    details: detailsCtrl.text.trim(),
+                    blockUser: true,
+                  );
+                }
+                if (ctx.mounted) Navigator.pop(ctx);
+                _finishLocally('SAFETY_REPORT');
+              },
+              style: ElevatedButton.styleFrom(backgroundColor: AppColors.danger),
+              child: const Text('End & Report'),
+            ),
+          ],
+        ),
+      ),
+    );
+    detailsCtrl.dispose();
+  }
+
+  Future<void> _openIcebreakerSheet() async {
+    if (_activeCard == null) return;
+    await showModalBottomSheet<void>(
+      context: context,
+      backgroundColor: AppColors.peachBg,
+      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(24))),
+      builder: (ctx) => StatefulBuilder(
+        builder: (sheetCtx, setSheetState) => SafeArea(
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(20, 16, 20, 24),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    const Text(
+                      'Icebreaker Question',
+                      style: TextStyle(fontSize: 13, fontWeight: FontWeight.w800, color: AppColors.peachText),
+                    ),
+                    Row(
+                      children: [
+                        TextButton(
+                          onPressed: () {
+                            setState(() => _showMalayalam = !_showMalayalam);
+                            setSheetState(() {});
+                          },
+                          child: Text(_showMalayalam ? 'English' : 'മലയാളം', style: const TextStyle(fontSize: 12)),
+                        ),
+                        IconButton(
+                          onPressed: () {
+                            if (_cards.isEmpty) return;
+                            final idx = _cards.indexWhere((c) => c.id == _activeCard?.id);
+                            final next = _cards[(idx + 1) % _cards.length];
+                            setState(() => _activeCard = next);
+                            setSheetState(() {});
+                            widget.appState.socketService.emit('call:icebreaker', {
+                              'toUserId': widget.session.peer.id,
+                              'callId': widget.session.callId,
+                              'card': {'id': next.id, 'text': next.text, 'malayalam': next.malayalam},
+                            });
+                          },
+                          icon: const Icon(Icons.refresh_rounded, size: 20),
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 8),
+                Text(
+                  _showMalayalam ? _activeCard!.malayalam : _activeCard!.text,
+                  style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w800, color: AppColors.primaryPlum),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildVoiceAvatar({required double size, required bool ringing}) {
+    final speaking = _peerSpeaking || _selfSpeaking;
+    final ringColor = ringing
+        ? AppColors.accentViolet
+        : (_muted ? AppColors.textMuted : (speaking ? AppColors.mint : AppColors.accentViolet));
+    final outerBoxSize = size + 62;
+
+    return SizedBox(
+      width: outerBoxSize,
+      height: outerBoxSize,
+      child: AnimatedBuilder(
+        animation: _voiceAnimCtrl,
+        builder: (_, child) {
+          final v = _voiceAnimCtrl.value;
+          final expand = ringing
+              ? (v * 34)
+              : (_muted ? 4.0 : (speaking ? (8 + v * 28) : (4 + sin(v * 2 * pi).abs() * 14)));
+          final alpha = ringing
+              ? (1 - v) * 0.25
+              : (_muted ? 0.08 : (1 - (v * 0.5)) * (speaking ? 0.28 : 0.16));
+
+          return Stack(
+            alignment: Alignment.center,
+            children: [
+              Container(
+                width: size + 26 + expand,
+                height: size + 26 + expand,
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  color: ringColor.withValues(alpha: alpha),
+                ),
+              ),
+              Container(
+                width: size + 12 + (expand * 0.45),
+                height: size + 12 + (expand * 0.45),
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  border: Border.all(
+                    color: ringColor.withValues(alpha: _muted ? 0.25 : 0.6),
+                    width: 2,
+                  ),
+                ),
+              ),
+              child!,
+            ],
+          );
+        },
+        child: Container(
+          padding: const EdgeInsets.all(4),
+          decoration: BoxDecoration(
+            shape: BoxShape.circle,
+            border: Border.all(color: ringColor.withValues(alpha: 0.75), width: 2.5),
+          ),
+          child: AvatarArt(
+            avatarId: widget.session.peer.avatarId,
+            nickname: widget.session.peer.nickname,
+            size: size,
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildVoiceIndicator({required bool ringing}) {
+    final speaking = _peerSpeaking || _selfSpeaking;
+    final label = ringing
+        ? (_muted ? 'Mic muted · Ringing' : 'Calling · Mic ready')
+        : _muted
+            ? 'Mic muted'
+            : _peerSpeaking
+                ? '${widget.session.peer.nickname} is speaking'
+                : _selfSpeaking
+                    ? 'You are speaking'
+                    : 'Voice active · Live';
+    final accent = ringing
+        ? AppColors.accentViolet
+        : (_muted ? AppColors.coral : AppColors.mint);
+
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 7),
+      decoration: BoxDecoration(
+        color: Colors.white.withValues(alpha: 0.08),
+        borderRadius: BorderRadius.circular(999),
+        border: Border.all(color: accent.withValues(alpha: 0.35)),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          SizedBox(
+            height: 20,
+            child: AnimatedBuilder(
+              animation: _voiceAnimCtrl,
+              builder: (_, _) {
+                return Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: List.generate(5, (i) {
+                    final phase = (_voiceAnimCtrl.value * 2 * pi) + (i * 0.85);
+                    final double h;
+                    if (_muted) {
+                      h = 4.0;
+                    } else if (ringing) {
+                      h = 5.0 + (sin(phase).abs() * 7.0);
+                    } else if (speaking) {
+                      h = 6.0 + (sin(phase).abs() * 14.0);
+                    } else {
+                      h = 5.0 + (sin(phase).abs() * 9.0);
+                    }
+                    return Container(
+                      width: 3,
+                      height: h,
+                      margin: const EdgeInsets.symmetric(horizontal: 1.6),
+                      decoration: BoxDecoration(
+                        color: accent,
+                        borderRadius: BorderRadius.circular(99),
+                      ),
+                    );
+                  }),
+                );
+              },
+            ),
+          ),
+          const SizedBox(width: 8),
+          Flexible(
+            child: Text(
+              label,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                color: _muted ? const Color(0xFFFDA4AF) : Colors.white,
+                fontSize: 11.5,
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final me = widget.appState.me!;
+    final isMale = me.isMale;
+    final mm = (_elapsedSeconds ~/ 60).toString().padLeft(2, '0');
+    final ss = (_elapsedSeconds % 60).toString().padLeft(2, '0');
+    final vibeLeft = (widget.session.freeVibeCheckSeconds - _elapsedSeconds).clamp(0, 999);
+
+    return PopScope(
+      canPop: false,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop && mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(
+              content: Text('Call stays active — tap End to hang up.'),
+              duration: Duration(seconds: 2),
+            ),
+          );
+        }
+      },
+      child: Scaffold(
+        backgroundColor: AppColors.darkCallBg,
+        body: Container(
+          decoration: const BoxDecoration(
+            gradient: LinearGradient(
+              begin: Alignment.topCenter,
+              end: Alignment.bottomCenter,
+              colors: [Color(0xFF1A1036), AppColors.darkCallBg, Color(0xFF0A0614)],
+            ),
+          ),
+          child: SafeArea(
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(16, 12, 16, 20),
+              child: Column(
+                children: [
+                  // Top Status & Balance Bar
+                  Row(
+                    children: [
+                      Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 6),
+                        decoration: BoxDecoration(
+                          color: AppColors.mint.withValues(alpha: 0.16),
+                          borderRadius: BorderRadius.circular(999),
+                          border: Border.all(color: AppColors.mint.withValues(alpha: 0.35)),
+                        ),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Icon(
+                              _activeCallType == 'VIDEO' ? Icons.videocam_rounded : Icons.graphic_eq_rounded,
+                              size: 14,
+                              color: AppColors.mint,
+                            ),
+                            const SizedBox(width: 5),
+                            Text(
+                              !_callAccepted
+                                  ? (_activeCallType == 'VIDEO' ? 'Calling Video' : 'Calling Voice')
+                                  : (_activeCallType == 'VIDEO' ? 'Video Call · Private' : 'HD Audio · Private'),
+                              style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w800, color: AppColors.mint),
+                            ),
+                          ],
+                        ),
+                      ),
+                      const Spacer(),
+                      if (_callAccepted && _activeCard != null) ...[
+                        InkWell(
+                          borderRadius: BorderRadius.circular(999),
+                          onTap: _openIcebreakerSheet,
+                          child: Container(
+                            padding: const EdgeInsets.all(7),
+                            decoration: BoxDecoration(
+                              color: AppColors.darkCallSurface,
+                              shape: BoxShape.circle,
+                              border: Border.all(color: AppColors.darkCallBorder),
+                            ),
+                            child: const Icon(Icons.auto_awesome_outlined, size: 16, color: Color(0xFFFDE68A)),
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                      ],
+                      Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 6),
+                        decoration: BoxDecoration(
+                          color: AppColors.darkCallSurface,
+                          borderRadius: BorderRadius.circular(999),
+                          border: Border.all(color: AppColors.darkCallBorder),
+                        ),
+                        child: Text(
+                          isMale ? '🪙 $_remainingCoins' : '+₹${(_hostEarnedPaise / 100).toStringAsFixed(2)}',
+                          style: const TextStyle(
+                            fontSize: 12,
+                            fontWeight: FontWeight.w800,
+                            color: AppColors.mint,
+                            fontFeatures: AppColors.tabularFigures,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+
+                  // Notifications when triggered
+                  if (_incomingGift != null) ...[
+                    const SizedBox(height: 10),
+                    Container(
+                      padding: const EdgeInsets.all(10),
+                      decoration: BoxDecoration(
+                        color: AppColors.softViolet,
+                        borderRadius: BorderRadius.circular(16),
+                      ),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Row(
+                            children: [
+                              Text(giftEmojiFor((_incomingGift!['giftName'] as String?) ?? ''), style: const TextStyle(fontSize: 22)),
+                              const SizedBox(width: 8),
+                              Expanded(
+                                child: Text(
+                                  '${_incomingGift!['senderNickname']} sent ${_incomingGift!['giftName']} (${_incomingGift!['giftCoins']}c)!',
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 12),
+                                ),
+                              ),
+                              InkWell(
+                                onTap: () => setState(() => _incomingGift = null),
+                                child: const Icon(Icons.close, size: 18),
+                              ),
+                            ],
+                          ),
+                          const SizedBox(height: 4),
+                          if (_reactedText != null)
+                            Text('Sent: $_reactedText', style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700, color: AppColors.mintDark))
+                          else
+                            Wrap(
+                              spacing: 6,
+                              children: ['🙏 Thank you!', '💖 Love it!', '🔥 Awesome!'].map((r) {
+                                return ActionChip(
+                                  label: Text(r, style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w700)),
+                                  onPressed: () {
+                                    widget.appState.socketService.emit('call:gift-reaction', {
+                                      'toUserId': widget.session.peer.id,
+                                      'callId': widget.session.callId,
+                                      'giftName': _incomingGift!['giftName'] ?? 'Gift',
+                                      'reaction': r,
+                                    });
+                                    setState(() => _reactedText = r);
+                                  },
+                                );
+                              }).toList(),
+                            ),
+                        ],
+                      ),
+                    ),
+                  ],
+
+                  if (_senderReactionBanner != null) ...[
+                    const SizedBox(height: 8),
+                    Container(
+                      width: double.infinity,
+                      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                      decoration: BoxDecoration(color: AppColors.mintBg, borderRadius: BorderRadius.circular(12)),
+                      child: Text(
+                        _senderReactionBanner!,
+                        textAlign: TextAlign.center,
+                        style: const TextStyle(color: AppColors.mintDark, fontWeight: FontWeight.w700, fontSize: 12),
+                      ),
+                    ),
+                  ],
+
+                  if (_videoSwitchStatus == 'INCOMING' && _activeCallType == 'AUDIO') ...[
+                    const SizedBox(height: 10),
+                    Container(
+                      padding: const EdgeInsets.all(12),
+                      decoration: BoxDecoration(
+                        color: AppColors.softViolet,
+                        borderRadius: BorderRadius.circular(18),
+                        border: Border.all(color: AppColors.accentViolet, width: 1.5),
+                      ),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            '${_videoSwitchFrom ?? widget.session.peer.nickname} wants to switch to Video Call',
+                            style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 13),
+                          ),
+                          Text(
+                            'Cameras stay hidden until Mutual Reveal.${isMale && _videoSwitchRate != null ? " Video rate: $_videoSwitchRate c/m." : ""}',
+                            style: const TextStyle(fontSize: 11, color: AppColors.textMuted),
+                          ),
+                          const SizedBox(height: 8),
+                          Row(
+                            children: [
+                              Expanded(
+                                child: ElevatedButton(
+                                  onPressed: _videoSwitchBusy ? null : () => _respondVideoSwitch(true),
+                                  style: ElevatedButton.styleFrom(minimumSize: const Size(0, 40)),
+                                  child: const Text('Accept Video'),
+                                ),
+                              ),
+                              const SizedBox(width: 8),
+                              Expanded(
+                                child: OutlinedButton(
+                                  onPressed: _videoSwitchBusy ? null : () => _respondVideoSwitch(false),
+                                  style: OutlinedButton.styleFrom(minimumSize: const Size(0, 40)),
+                                  child: const Text('Keep Audio'),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+
+                  // Full-Screen Center Stage (Ringing vs Connected Audio vs Connected Video)
+                  Expanded(
+                    child: !_callAccepted
+                        ? LayoutBuilder(
+                            builder: (_, constraints) => SingleChildScrollView(
+                              physics: const ClampingScrollPhysics(),
+                              child: ConstrainedBox(
+                                constraints: BoxConstraints(minHeight: constraints.maxHeight),
+                                child: Column(
+                                  mainAxisAlignment: MainAxisAlignment.center,
+                                  children: [
+                                    _buildVoiceAvatar(size: 100, ringing: true),
+                                    const SizedBox(height: 16),
+                                    Text(
+                                      widget.session.peer.nickname,
+                                      textAlign: TextAlign.center,
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: const TextStyle(fontSize: 24, fontWeight: FontWeight.w800, color: Colors.white),
+                                    ),
+                                    const SizedBox(height: 6),
+                                    Text(
+                                      '${widget.session.peer.publicHandle} · Ringing...',
+                                      style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: Color(0xFFC4B5FD)),
+                                    ),
+                                    const SizedBox(height: 14),
+                                    _buildVoiceIndicator(ringing: true),
+                                    const SizedBox(height: 12),
+                                    Container(
+                                      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 7),
+                                      decoration: BoxDecoration(
+                                        color: Colors.amber.withValues(alpha: 0.14),
+                                        borderRadius: BorderRadius.circular(999),
+                                        border: Border.all(color: Colors.amber.withValues(alpha: 0.3)),
+                                      ),
+                                      child: Text(
+                                        'First ${widget.session.freeVibeCheckSeconds}s free once answered',
+                                        style: const TextStyle(
+                                          fontSize: 11.5,
+                                          fontWeight: FontWeight.w700,
+                                          color: Color(0xFFFDE68A),
+                                        ),
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ),
+                          )
+                        : _activeCallType == 'VIDEO'
+                            ? Column(
+                                children: [
+                                  const SizedBox(height: 10),
+                                  Row(
+                                    children: [
+                                      Expanded(
+                                        child: Column(
+                                          crossAxisAlignment: CrossAxisAlignment.start,
+                                          children: [
+                                            Text(
+                                              widget.session.peer.nickname,
+                                              maxLines: 1,
+                                              overflow: TextOverflow.ellipsis,
+                                              style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w800, color: Colors.white),
+                                            ),
+                                            Text(
+                                              _inFreePreview
+                                                  ? 'Free preview: ${vibeLeft}s left'
+                                                  : isMale
+                                                      ? '$_activeRatePerMin c/min · Spent ${_coinsSpent}c'
+                                                      : 'Video Call · ${widget.session.peer.publicHandle}',
+                                              maxLines: 1,
+                                              overflow: TextOverflow.ellipsis,
+                                              style: const TextStyle(
+                                                fontSize: 11.5,
+                                                fontWeight: FontWeight.w600,
+                                                color: Color(0xFFC4B5FD),
+                                                fontFeatures: AppColors.tabularFigures,
+                                              ),
+                                            ),
+                                          ],
+                                        ),
+                                      ),
+                                      const SizedBox(width: 8),
+                                      Text(
+                                        '$mm:$ss',
+                                        style: const TextStyle(
+                                          fontSize: 22,
+                                          fontWeight: FontWeight.w800,
+                                          color: Colors.white,
+                                          fontFeatures: AppColors.tabularFigures,
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                  const SizedBox(height: 10),
+                                  Expanded(
+                                    child: Container(
+                                      width: double.infinity,
+                                      decoration: BoxDecoration(
+                                        color: AppColors.darkCallSurface,
+                                        borderRadius: BorderRadius.circular(26),
+                                        border: Border.all(color: AppColors.darkCallBorder),
+                                      ),
+                                      clipBehavior: Clip.antiAlias,
+                                      child: Stack(
+                                        children: [
+                                          if (_mutuallyRevealed && _remoteVideoTrack != null)
+                                            Positioned.fill(
+                                              child: VideoTrackRenderer(_remoteVideoTrack!, fit: VideoViewFit.cover),
+                                            )
+                                          else
+                                            Center(
+                                              child: Padding(
+                                                padding: const EdgeInsets.all(20),
+                                                child: Column(
+                                                  mainAxisAlignment: MainAxisAlignment.center,
+                                                  children: [
+                                                    _buildVoiceAvatar(size: 88, ringing: false),
+                                                    const SizedBox(height: 14),
+                                                    const Text(
+                                                      'Camera stays off',
+                                                      style: TextStyle(color: Colors.white, fontSize: 17, fontWeight: FontWeight.w800),
+                                                    ),
+                                                    const SizedBox(height: 4),
+                                                    const Text(
+                                                      'No video leaves your device until both people agree to reveal.',
+                                                      textAlign: TextAlign.center,
+                                                      style: TextStyle(color: Color(0xFFE0D9EE), fontSize: 12),
+                                                    ),
+                                                    const SizedBox(height: 12),
+                                                    _buildVoiceIndicator(ringing: false),
+                                                  ],
+                                                ),
+                                              ),
+                                            ),
+                                          if (_mutuallyRevealed && _localVideoTrack != null)
+                                            Positioned(
+                                              right: 12,
+                                              top: 12,
+                                              width: 84,
+                                              height: 118,
+                                              child: ClipRRect(
+                                                borderRadius: BorderRadius.circular(14),
+                                                child: VideoTrackRenderer(_localVideoTrack!, fit: VideoViewFit.cover),
+                                              ),
+                                            ),
+                                          Positioned(
+                                            bottom: 10,
+                                            left: 12,
+                                            right: 12,
+                                            child: Center(
+                                              child: Container(
+                                                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                                                decoration: BoxDecoration(color: Colors.black45, borderRadius: BorderRadius.circular(999)),
+                                                child: Text(
+                                                  '🔒 ${me.publicHandle} · Protected',
+                                                  style: const TextStyle(color: Colors.white70, fontSize: 10.5, fontWeight: FontWeight.w700),
+                                                ),
+                                              ),
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                              )
+                            : LayoutBuilder(
+                                builder: (_, constraints) => SingleChildScrollView(
+                                  physics: const ClampingScrollPhysics(),
+                                  child: ConstrainedBox(
+                                    constraints: BoxConstraints(minHeight: constraints.maxHeight),
+                                    child: Column(
+                                      mainAxisAlignment: MainAxisAlignment.center,
+                                      children: [
+                                        _buildVoiceAvatar(size: 108, ringing: false),
+                                        const SizedBox(height: 14),
+                                        Text(
+                                          widget.session.peer.nickname,
+                                          textAlign: TextAlign.center,
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
+                                          style: const TextStyle(fontSize: 24, fontWeight: FontWeight.w800, color: Colors.white),
+                                        ),
+                                        const SizedBox(height: 4),
+                                        Text(
+                                          '${widget.session.peer.publicHandle} · $_mediaStatus',
+                                          textAlign: TextAlign.center,
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
+                                          style: const TextStyle(fontSize: 12, color: Color(0xFFB5AACC)),
+                                        ),
+                                        const SizedBox(height: 10),
+                                        Text(
+                                          '$mm:$ss',
+                                          textAlign: TextAlign.center,
+                                          style: const TextStyle(
+                                            fontSize: 36,
+                                            fontWeight: FontWeight.w800,
+                                            color: Colors.white,
+                                            height: 1.05,
+                                            fontFeatures: AppColors.tabularFigures,
+                                          ),
+                                        ),
+                                        const SizedBox(height: 12),
+                                        _buildVoiceIndicator(ringing: false),
+                                        const SizedBox(height: 10),
+                                        Container(
+                                          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 7),
+                                          decoration: BoxDecoration(
+                                            color: _inFreePreview
+                                                ? AppColors.mint.withValues(alpha: 0.16)
+                                                : AppColors.darkCallSurface,
+                                            borderRadius: BorderRadius.circular(999),
+                                            border: Border.all(color: AppColors.darkCallBorder),
+                                          ),
+                                          child: Text(
+                                            _inFreePreview
+                                                ? 'Free preview: ${vibeLeft}s left · ${isMale ? "$_activeRatePerMin c/min after" : "Earning after intro"}'
+                                                : isMale
+                                                    ? '$_activeRatePerMin coins/min · Spent ${_coinsSpent}c'
+                                                    : 'Connected · Private Voice Call',
+                                            style: const TextStyle(
+                                              fontSize: 11.5,
+                                              fontWeight: FontWeight.w700,
+                                              color: Color(0xFFE7E2F4),
+                                              fontFeatures: AppColors.tabularFigures,
+                                            ),
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                ),
+                              ),
+                  ),
+
+                  if (_videoSwitchNotice != null) ...[
+                    const SizedBox(height: 8),
+                    Text(
+                      _videoSwitchNotice!,
+                      textAlign: TextAlign.center,
+                      style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700, color: Color(0xFFC4B5FD)),
+                    ),
+                  ],
+
+                  const SizedBox(height: 12),
+
+                  // Primary Video Toggle CTA (when connected, unless incoming prompt is already shown)
+                  if (_callAccepted && !(_activeCallType == 'AUDIO' && _videoSwitchStatus == 'INCOMING')) ...[
+                    SizedBox(
+                      width: double.infinity,
+                      height: 46,
+                      child: _activeCallType == 'VIDEO'
+                          ? ElevatedButton.icon(
+                              onPressed: _toggleReveal,
+                              style: ElevatedButton.styleFrom(
+                                backgroundColor: _mutuallyRevealed ? AppColors.danger : AppColors.accentViolet,
+                              ),
+                              icon: Icon(_mutuallyRevealed ? Icons.visibility_off : Icons.visibility),
+                              label: Text(
+                                _mutuallyRevealed
+                                    ? 'Hide video instantly'
+                                    : (_myRevealConsent ? 'Waiting for peer...' : 'Request mutual reveal'),
+                              ),
+                            )
+                          : ElevatedButton.icon(
+                              onPressed: !_videoSwitchBusy ? _requestOrCancelVideoSwitch : null,
+                              icon: const Icon(Icons.videocam_rounded),
+                              label: Text(_videoSwitchStatus == 'REQUESTING' ? 'Waiting… Tap to Cancel' : 'Switch to Video Call'),
+                            ),
+                    ),
+                    const SizedBox(height: 14),
+                  ],
+
+                  // Full-Screen Bottom Action Dock
+                  if (!_callAccepted)
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+                      children: [
+                        _DockButton(
+                          icon: _muted ? Icons.mic_off : Icons.mic,
+                          label: _muted ? 'Unmute' : 'Mute',
+                          active: _muted,
+                          onTap: () {
+                            setState(() => _muted = !_muted);
+                            _room?.localParticipant?.setMicrophoneEnabled(!_muted).catchError((_) => null);
+                          },
+                        ),
+                        _DockButton(
+                          icon: _speakerOn ? Icons.volume_up_rounded : Icons.hearing_rounded,
+                          label: _speakerOn ? 'Speaker' : 'Earpiece',
+                          active: _speakerOn,
+                          onTap: () {
+                            setState(() => _speakerOn = !_speakerOn);
+                            SecurityBridge.setSpeakerphone(_speakerOn);
+                          },
+                        ),
+                        _DockButton(
+                          icon: Icons.call_end_rounded,
+                          label: 'End',
+                          danger: true,
+                          onTap: () => _endCallAndClose('USER_ENDED'),
+                        ),
+                      ],
+                    )
+                  else
+                    Row(
+                      children: [
+                        Expanded(
+                          child: _DockButton(
+                            icon: _muted ? Icons.mic_off : Icons.mic,
+                            label: _muted ? 'Unmute' : 'Mute',
+                            active: _muted,
+                            onTap: () {
+                              setState(() => _muted = !_muted);
+                              _room?.localParticipant?.setMicrophoneEnabled(!_muted).catchError((_) => null);
+                            },
+                          ),
+                        ),
+                        Expanded(
+                          child: _DockButton(
+                            icon: _activeCallType == 'VIDEO' ? (_camOff ? Icons.videocam_off : Icons.videocam) : Icons.videocam,
+                            label: _activeCallType == 'VIDEO'
+                                ? (_camOff ? 'Cam off' : 'Camera')
+                                : (_videoSwitchStatus == 'INCOMING' ? 'Accept' : 'Video'),
+                            active: _videoSwitchStatus == 'REQUESTING' || _videoSwitchStatus == 'INCOMING',
+                            onTap: _activeCallType == 'VIDEO' && _mutuallyRevealed
+                                ? () {
+                                    setState(() => _camOff = !_camOff);
+                                    _room?.localParticipant?.setCameraEnabled(!_camOff).catchError((_) => null);
+                                  }
+                                : _activeCallType == 'VIDEO'
+                                    ? _toggleReveal
+                                    : _videoSwitchStatus == 'INCOMING'
+                                        ? () => _respondVideoSwitch(true)
+                                        : _requestOrCancelVideoSwitch,
+                          ),
+                        ),
+                        if (isMale)
+                          Expanded(
+                            child: _DockButton(
+                              icon: Icons.card_giftcard_rounded,
+                              label: 'Gift',
+                              tint: AppColors.coral,
+                              onTap: _openBoysGiftSheet,
+                            ),
+                          )
+                        else
+                          Expanded(
+                            child: _DockButton(
+                              icon: Icons.push_pin_rounded,
+                              label: 'Pin+Note',
+                              active: _favorited,
+                              onTap: _openGirlsPinNoteSheet,
+                            ),
+                          ),
+                        Expanded(
+                          child: _DockButton(
+                            icon: _speakerOn ? Icons.volume_up_rounded : Icons.hearing_rounded,
+                            label: _speakerOn ? 'Speaker' : 'Earpiece',
+                            active: _speakerOn,
+                            onTap: () {
+                              setState(() => _speakerOn = !_speakerOn);
+                              SecurityBridge.setSpeakerphone(_speakerOn);
+                            },
+                          ),
+                        ),
+                        Expanded(
+                          child: _DockButton(
+                            icon: Icons.flag_outlined,
+                            label: 'Report',
+                            tint: const Color(0xFFFDA4AF),
+                            onTap: _showReportDialog,
+                          ),
+                        ),
+                        Expanded(
+                          child: _DockButton(
+                            icon: Icons.call_end_rounded,
+                            label: 'End',
+                            danger: true,
+                            onTap: () => _endCallAndClose('USER_ENDED'),
+                          ),
+                        ),
+                      ],
+                    ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _DockButton extends StatelessWidget {
+  const _DockButton({
+    required this.icon,
+    required this.label,
+    required this.onTap,
+    this.active = false,
+    this.danger = false,
+    this.tint,
+  });
+
+  final IconData icon;
+  final String label;
+  final VoidCallback onTap;
+  final bool active;
+  final bool danger;
+  final Color? tint;
+
+  @override
+  Widget build(BuildContext context) {
+    final bg = danger
+        ? AppColors.coral
+        : active
+            ? AppColors.accentViolet
+            : AppColors.darkCallSurface;
+    final fg = (danger || active) ? Colors.white : (tint ?? Colors.white);
+
+    return InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(14),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Container(
+            width: 46,
+            height: 46,
+            decoration: BoxDecoration(
+              color: bg,
+              shape: BoxShape.circle,
+              border: (danger || active) ? null : Border.all(color: AppColors.darkCallBorder),
+            ),
+            child: Icon(icon, color: fg, size: 21),
+          ),
+          const SizedBox(height: 5),
+          FittedBox(
+            fit: BoxFit.scaleDown,
+            child: Text(
+              label,
+              maxLines: 1,
+              style: TextStyle(
+                fontSize: 11,
+                fontWeight: FontWeight.w700,
+                color: danger ? AppColors.coral : const Color(0xFFE7E2F4),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}

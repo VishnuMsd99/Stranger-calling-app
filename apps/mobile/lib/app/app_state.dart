@@ -1,0 +1,667 @@
+import 'dart:async';
+
+import 'package:flutter/material.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+import '../data/models/call_models.dart';
+import '../data/models/user_profile.dart';
+import '../data/models/wallet_models.dart';
+import '../data/repositories/auth_repository.dart';
+import '../data/repositories/call_repository.dart';
+import '../data/repositories/wallet_repository.dart';
+import '../data/services/api_client.dart';
+import '../data/services/security_bridge.dart';
+import '../data/services/socket_service.dart';
+
+class AppState extends ChangeNotifier {
+  AppState({
+    ApiClient? apiClient,
+    AuthRepository? authRepo,
+    CallRepository? callRepo,
+    WalletRepository? walletRepo,
+    SocketService? socketService,
+  })  : apiClient = apiClient ?? ApiClient(),
+        authRepo = authRepo ?? AuthRepository(apiClient: apiClient ?? ApiClient()),
+        callRepo = callRepo ?? CallRepository(apiClient: apiClient ?? ApiClient()),
+        walletRepo = walletRepo ?? WalletRepository(apiClient: apiClient ?? ApiClient()),
+        socketService = socketService ?? SocketService(baseUrl: (apiClient ?? ApiClient()).baseUrl);
+
+  final ApiClient apiClient;
+  final AuthRepository authRepo;
+  final CallRepository callRepo;
+  final WalletRepository walletRepo;
+  final SocketService socketService;
+
+  bool initialized = false;
+  bool loading = false;
+  String? token;
+  SelfProfile? me;
+  bool needsLanguageOnboarding = false;
+  Locale locale = const Locale('en');
+
+  List<LanguageOption> languages = const [
+    LanguageOption(code: 'ml', label: 'Malayalam', nativeName: 'മലയാളം'),
+    LanguageOption(code: 'en', label: 'English', nativeName: 'English'),
+    LanguageOption(code: 'hi', label: 'Hindi', nativeName: 'हिन्दी'),
+    LanguageOption(code: 'ta', label: 'Tamil', nativeName: 'தமிழ்'),
+  ];
+  List<String> moods = const ['Chill Talk', 'Films', 'Music', 'English practice', 'Late Night Talk'];
+  RateConfig rates = const RateConfig();
+  String announcementText = '';
+  bool announcementActive = false;
+
+  String selectedLanguage = 'ml';
+  String selectedMood = 'Chill Talk';
+
+  List<PublicProfile> hosts = const [];
+  List<RecentCallItem> recentCalls = const [];
+  List<ReconnectInvite> reconnects = const [];
+  List<FavoriteProfile> favorites = const [];
+  List<CoinPack> packs = const [];
+  WalletSummary? walletSummary;
+  List<SupportTicketItem> supportTickets = const [];
+  List<Map<String, dynamic>> safetyReports = const [];
+  List<Map<String, dynamic>> safetyBlocks = const [];
+
+  ActiveCallSession? incomingCall;
+  ActiveCallSession? activeCall;
+  CallEndSummary? callReceipt;
+
+  String? bannerNotice;
+  Timer? _incomingPoller;
+  Timer? _previewRingTimer;
+
+  Future<void> init() async {
+    final prefs = await SharedPreferences.getInstance();
+    final savedLocale = prefs.getString('wt_locale');
+    if (savedLocale == 'ml' || savedLocale == 'en') {
+      locale = Locale(savedLocale!);
+    }
+    final savedToken = prefs.getString('wt_token');
+
+    await Future.wait([
+      _loadMeta(),
+      _loadPacks(),
+    ]);
+
+    if (savedToken != null && savedToken.isNotEmpty) {
+      try {
+        final profile = await authRepo.fetchMe(savedToken);
+        token = savedToken;
+        me = profile;
+        selectedLanguage = profile.languages.isNotEmpty ? profile.languages.first : 'ml';
+        _connectSocketAndPollers();
+        await refreshAll();
+      } catch (_) {
+        await prefs.remove('wt_token');
+        token = null;
+        me = null;
+      }
+    }
+
+    initialized = true;
+    notifyListeners();
+  }
+
+  Future<void> _loadMeta() async {
+    try {
+      final meta = await callRepo.fetchMeta();
+      if (meta.languages.isNotEmpty) languages = meta.languages;
+      if (meta.moods.isNotEmpty) moods = meta.moods;
+      rates = meta.rates;
+      announcementText = meta.announcementText;
+      announcementActive = meta.announcementActive;
+    } catch (_) {
+      // Keep safe defaults
+    }
+  }
+
+  Future<void> _loadPacks() async {
+    try {
+      packs = await walletRepo.fetchPacks();
+    } catch (_) {
+      // Keep empty until refreshed
+    }
+  }
+
+  Future<void> setAppLocale(String code) async {
+    if (code != 'en' && code != 'ml') return;
+    locale = Locale(code);
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString('wt_locale', code);
+    notifyListeners();
+  }
+
+  void showNotice(String message) {
+    bannerNotice = message;
+    notifyListeners();
+    Future<void>.delayed(const Duration(seconds: 4), () {
+      if (bannerNotice == message) {
+        bannerNotice = null;
+        notifyListeners();
+      }
+    });
+  }
+
+  Future<void> completeOtpLogin({
+    required String phone,
+    required String code,
+    String? nickname,
+    String? gender,
+    bool confirm18Plus = true,
+  }) async {
+    final res = await authRepo.verifyOtp(
+      phone: phone,
+      code: code,
+      nickname: nickname,
+      gender: gender,
+      languages: [selectedLanguage],
+      acceptTerms: true,
+      confirm18Plus: confirm18Plus,
+    );
+    token = res.token;
+    me = res.user;
+    needsLanguageOnboarding = res.isNewUser;
+    selectedLanguage = res.user.languages.isNotEmpty ? res.user.languages.first : 'ml';
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString('wt_token', res.token);
+    _connectSocketAndPollers();
+    await refreshAll();
+    notifyListeners();
+  }
+
+  Future<void> completeTokenSession(String newToken, SelfProfile profile) async {
+    token = newToken;
+    me = profile;
+    needsLanguageOnboarding = false;
+    selectedLanguage = profile.languages.isNotEmpty ? profile.languages.first : 'ml';
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString('wt_token', newToken);
+    _connectSocketAndPollers();
+    await refreshAll();
+    notifyListeners();
+  }
+
+  Future<void> saveProfileDetails({
+    String? nickname,
+    String? bio,
+    String? avatarId,
+  }) async {
+    if (token == null || me == null) return;
+    if (token == 'preview-demo-token') {
+      me = me!.copyWith(
+        nickname: nickname ?? me!.nickname,
+        bio: bio ?? me!.bio,
+        avatarId: avatarId ?? me!.avatarId,
+      );
+      if (me!.isFemale) {
+        hosts = hosts.map((h) {
+          if (h.id == me!.id || h.publicHandle == me!.publicHandle) {
+            return PublicProfile(
+              id: h.id,
+              publicHandle: h.publicHandle,
+              nickname: me!.nickname,
+              gender: h.gender,
+              role: h.role,
+              languages: h.languages,
+              moods: h.moods,
+              avatarId: me!.avatarId,
+              bio: me!.bio,
+              availabilityHours: h.availabilityHours,
+              isVerifiedHost: h.isVerifiedHost,
+              trustScore: h.trustScore,
+              isOnline: h.isOnline,
+              isBusy: h.isBusy,
+              ratingAvg: h.ratingAvg,
+              ratingCount: h.ratingCount,
+            );
+          }
+          return h;
+        }).toList();
+      }
+      favorites = favorites.map((f) {
+        if (f.id == me!.id || f.publicHandle == me!.publicHandle) {
+          return FavoriteProfile(
+            id: f.id,
+            publicHandle: f.publicHandle,
+            nickname: me!.nickname,
+            gender: f.gender,
+            role: f.role,
+            languages: f.languages,
+            moods: f.moods,
+            avatarId: me!.avatarId,
+            bio: me!.bio,
+            availabilityHours: f.availabilityHours,
+            isVerifiedHost: f.isVerifiedHost,
+            trustScore: f.trustScore,
+            isOnline: f.isOnline,
+            isBusy: f.isBusy,
+            ratingAvg: f.ratingAvg,
+            ratingCount: f.ratingCount,
+            note: f.note,
+            favoritedAt: f.favoritedAt,
+          );
+        }
+        return f;
+      }).toList();
+      notifyListeners();
+      return;
+    }
+
+    me = await authRepo.updateProfile(
+      token!,
+      nickname: nickname,
+      bio: bio,
+      avatarId: avatarId,
+    );
+    notifyListeners();
+    await refreshAll();
+  }
+
+  Future<void> saveOnboardingLanguages(List<String> langs) async {
+    if (token == null || langs.isEmpty) return;
+    if (token == 'preview-demo-token') {
+      me = me?.copyWith(languages: langs);
+      selectedLanguage = langs.first;
+      needsLanguageOnboarding = false;
+      notifyListeners();
+      return;
+    }
+    me = await authRepo.updateProfile(token!, languages: langs);
+    selectedLanguage = langs.first;
+    needsLanguageOnboarding = false;
+    notifyListeners();
+    await refreshAll();
+  }
+
+  Future<void> logout() async {
+    _incomingPoller?.cancel();
+    _incomingPoller = null;
+    _previewRingTimer?.cancel();
+    _previewRingTimer = null;
+    socketService.disconnect();
+    await SecurityBridge.stopRingtone();
+    await SecurityBridge.setSecureScreen(false);
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.remove('wt_token');
+    token = null;
+    me = null;
+    incomingCall = null;
+    activeCall = null;
+    callReceipt = null;
+    needsLanguageOnboarding = false;
+    notifyListeners();
+  }
+
+  void _connectSocketAndPollers() {
+    final t = token;
+    if (t == null) return;
+
+    socketService.connect(
+      token: t,
+      onIncomingCall: (data) {
+        if (activeCall != null) return;
+        final session = ActiveCallSession.fromJson(data);
+        if (session.callId.isEmpty) return;
+        incomingCall = session;
+        SecurityBridge.startRingtone();
+        notifyListeners();
+      },
+      onCallAccepted: (data) {
+        final callId = data['callId'] as String?;
+        if (activeCall != null && activeCall!.callId == callId) {
+          activeCall = activeCall!.copyWith(callStatus: 'ACTIVE');
+          notifyListeners();
+        }
+      },
+      onCallEnded: (data) {
+        final callId = data['callId'] as String?;
+        if (incomingCall?.callId == callId) {
+          incomingCall = null;
+          SecurityBridge.stopRingtone();
+          notifyListeners();
+        }
+      },
+      onCallForceEnded: (data) {
+        final callId = data['callId'] as String?;
+        if (incomingCall?.callId == callId) {
+          incomingCall = null;
+          SecurityBridge.stopRingtone();
+          notifyListeners();
+        }
+      },
+      onCallRejected: (data) {
+        final callId = data['callId'] as String?;
+        if (incomingCall?.callId == callId) {
+          incomingCall = null;
+          SecurityBridge.stopRingtone();
+          notifyListeners();
+        }
+      },
+      onFavoriteOnline: (data) {
+        final userJson = data['user'];
+        if (userJson is Map<String, dynamic>) {
+          final u = PublicProfile.fromJson(userJson);
+          final label = (me?.isFemale ?? false) ? 'Pinned caller' : 'Favorite host';
+          showNotice('$label ${u.nickname} is online now!');
+        }
+        refreshHostsAndFavorites();
+      },
+      onHostsChanged: () => refreshHostsAndFavorites(),
+    );
+
+    _incomingPoller?.cancel();
+    _incomingPoller = Timer.periodic(const Duration(seconds: 4), (_) async {
+      if (token == null || activeCall != null || incomingCall != null) return;
+      try {
+        final found = await callRepo.fetchIncomingCall(token!);
+        if (found != null && activeCall == null && incomingCall == null) {
+          incomingCall = found;
+          await SecurityBridge.startRingtone();
+          notifyListeners();
+        }
+      } catch (_) {
+        // Ignore transient blip
+      }
+    });
+  }
+
+  Future<void> refreshAll() async {
+    final t = token;
+    if (t == null || t == 'preview-demo-token') return;
+    try {
+      final results = await Future.wait([
+        authRepo.fetchMe(t),
+        callRepo.fetchHosts(t),
+        callRepo.fetchRecentCalls(t),
+        callRepo.fetchReconnects(t),
+        callRepo.fetchFavorites(t),
+        walletRepo.fetchSummary(t),
+        callRepo.fetchSafetyOverview(t),
+        authRepo.fetchSupportTickets(t),
+      ]);
+      me = results[0] as SelfProfile;
+      hosts = results[1] as List<PublicProfile>;
+      recentCalls = results[2] as List<RecentCallItem>;
+      reconnects = results[3] as List<ReconnectInvite>;
+      favorites = results[4] as List<FavoriteProfile>;
+      walletSummary = results[5] as WalletSummary;
+      final safety = results[6] as Map<String, dynamic>;
+      safetyReports = (safety['reports'] as List<dynamic>? ?? []).whereType<Map<String, dynamic>>().toList();
+      safetyBlocks = (safety['blocks'] as List<dynamic>? ?? []).whereType<Map<String, dynamic>>().toList();
+      final ticketRows = results[7] as List<Map<String, dynamic>>;
+      supportTickets = ticketRows.map(SupportTicketItem.fromJson).toList();
+      notifyListeners();
+    } catch (_) {
+      // Keep existing cached state
+    }
+  }
+
+  Future<void> refreshHostsAndFavorites() async {
+    final t = token;
+    if (t == null) return;
+    try {
+      final results = await Future.wait([
+        callRepo.fetchHosts(t),
+        callRepo.fetchFavorites(t),
+      ]);
+      hosts = results[0];
+      favorites = results[1] as List<FavoriteProfile>;
+      notifyListeners();
+    } catch (_) {
+      // Ignore
+    }
+  }
+
+  Future<void> toggleOnlinePresence() async {
+    if (token == null || me == null) return;
+    final next = !me!.isOnline;
+    if (token == 'preview-demo-token') {
+      me = me!.copyWith(isOnline: next);
+      notifyListeners();
+      return;
+    }
+    await callRepo.setPresence(token!, next);
+    me = me!.copyWith(isOnline: next);
+    notifyListeners();
+    await refreshHostsAndFavorites();
+  }
+
+  PublicProfile _resolvePeer(String userId) {
+    for (final h in hosts) {
+      if (h.id == userId) return h;
+    }
+    for (final f in favorites) {
+      if (f.id == userId) return f;
+    }
+    for (final r in recentCalls) {
+      if (r.peer.id == userId) return r.peer;
+    }
+    return PublicProfile(
+      id: userId,
+      publicHandle: 'KD-2048',
+      nickname: 'Nila_M',
+      gender: (me?.isFemale ?? false) ? 'MALE' : 'FEMALE',
+      role: (me?.isFemale ?? false) ? 'CALLER' : 'HOST',
+      languages: const ['ml'],
+      moods: const ['Chill Talk'],
+      avatarId: 'av-2',
+      bio: '',
+      isVerifiedHost: !(me?.isFemale ?? false),
+      trustScore: 100,
+      isOnline: true,
+      isBusy: false,
+    );
+  }
+
+  void setActiveCallFromSession(ActiveCallSession session) {
+    _previewRingTimer?.cancel();
+    activeCall = session;
+    callReceipt = null;
+    notifyListeners();
+  }
+
+  Future<void> startDirectCall(String calleeId, String callType, {String? topic}) async {
+    if (token == null) return;
+    if (token == 'preview-demo-token') {
+      _previewRingTimer?.cancel();
+      final peer = _resolvePeer(calleeId);
+      final previewCallId = 'preview-call-${DateTime.now().millisecondsSinceEpoch}';
+      activeCall = ActiveCallSession(
+        callId: previewCallId,
+        roomName: 'preview-room-$calleeId',
+        callType: callType,
+        topic: topic ?? selectedMood,
+        language: selectedLanguage,
+        peer: peer,
+        media: MediaSessionInfo(mode: 'preview', roomName: 'preview-room-$calleeId'),
+        freeVibeCheckSeconds: rates.freeVibeCheckSeconds,
+        ratePerMin: callType == 'VIDEO' ? rates.videoCoinsPerMin : rates.audioCoinsPerMin,
+        callStatus: 'RINGING',
+        durationSeconds: 0,
+        isInitiator: true,
+      );
+      callReceipt = null;
+      notifyListeners();
+
+      _previewRingTimer = Timer(const Duration(milliseconds: 1300), () {
+        if (activeCall?.callId == previewCallId && activeCall?.callStatus == 'RINGING') {
+          activeCall = activeCall!.copyWith(callStatus: 'ACTIVE', durationSeconds: 0);
+          notifyListeners();
+        }
+      });
+      return;
+    }
+    final session = await callRepo.startDirectCall(
+      token!,
+      calleeId: calleeId,
+      callType: callType,
+      topic: topic ?? selectedMood,
+      language: selectedLanguage,
+    );
+    activeCall = session;
+    callReceipt = null;
+    notifyListeners();
+  }
+
+  Future<void> acceptIncomingCall() async {
+    final call = incomingCall;
+    if (call == null || token == null) return;
+    await SecurityBridge.stopRingtone();
+    incomingCall = null;
+    activeCall = call.copyWith(callStatus: 'ACTIVE', durationSeconds: 0);
+    socketService.emit('call:accept', {
+      'callId': call.callId,
+      'callerId': call.peer.id,
+    });
+    callRepo.acceptCall(token!, call.callId).catchError((_) {});
+    notifyListeners();
+  }
+
+  void rejectIncomingCall() {
+    final call = incomingCall;
+    if (call == null) return;
+    // Girls cannot decline incoming ringing calls per current requirement
+    if (me?.isFemale ?? false) return;
+    SecurityBridge.stopRingtone();
+    incomingCall = null;
+    socketService.emit('call:reject', {
+      'callId': call.callId,
+      'callerId': call.peer.id,
+    });
+    notifyListeners();
+  }
+
+  void finishActiveCall(CallEndSummary summary, {bool showReceipt = true}) {
+    _previewRingTimer?.cancel();
+    _previewRingTimer = null;
+    activeCall = null;
+    callReceipt = showReceipt ? summary : null;
+    SecurityBridge.setSecureScreen(false);
+    SecurityBridge.stopRingtone();
+    notifyListeners();
+    refreshAll();
+  }
+
+  void dismissReceipt() {
+    callReceipt = null;
+    notifyListeners();
+    refreshAll();
+  }
+
+  Future<bool> toggleFavorite(String userId) async {
+    if (token == null) return false;
+    final isFav = favorites.any((f) => f.id == userId);
+    if (token == 'preview-demo-token') {
+      if (isFav) {
+        favorites = favorites.where((f) => f.id != userId).toList();
+      } else {
+        final peer = _resolvePeer(userId);
+        favorites = [
+          FavoriteProfile(
+            id: peer.id,
+            publicHandle: peer.publicHandle,
+            nickname: peer.nickname,
+            gender: peer.gender,
+            role: peer.role,
+            languages: peer.languages,
+            moods: peer.moods,
+            avatarId: peer.avatarId,
+            bio: peer.bio,
+            availabilityHours: peer.availabilityHours,
+            isVerifiedHost: peer.isVerifiedHost,
+            trustScore: peer.trustScore,
+            isOnline: peer.isOnline,
+            isBusy: peer.isBusy,
+            favoritedAt: DateTime.now().toIso8601String(),
+          ),
+          ...favorites,
+        ];
+      }
+      notifyListeners();
+      return !isFav;
+    }
+
+    await callRepo.toggleFavorite(token!, userId, add: !isFav);
+    await refreshAll();
+    return !isFav;
+  }
+
+  Future<void> savePinNote(String userId, String note) async {
+    if (token == null) return;
+    if (token == 'preview-demo-token') {
+      final idx = favorites.indexWhere((f) => f.id == userId);
+      if (idx >= 0) {
+        final old = favorites[idx];
+        final updated = FavoriteProfile(
+          id: old.id,
+          publicHandle: old.publicHandle,
+          nickname: old.nickname,
+          gender: old.gender,
+          role: old.role,
+          languages: old.languages,
+          moods: old.moods,
+          avatarId: old.avatarId,
+          bio: old.bio,
+          availabilityHours: old.availabilityHours,
+          isVerifiedHost: old.isVerifiedHost,
+          trustScore: old.trustScore,
+          isOnline: old.isOnline,
+          isBusy: old.isBusy,
+          favoritedAt: old.favoritedAt,
+          note: note,
+        );
+        final list = [...favorites];
+        list[idx] = updated;
+        favorites = list;
+      } else {
+        final peer = _resolvePeer(userId);
+        favorites = [
+          FavoriteProfile(
+            id: peer.id,
+            publicHandle: peer.publicHandle,
+            nickname: peer.nickname,
+            gender: peer.gender,
+            role: peer.role,
+            languages: peer.languages,
+            moods: peer.moods,
+            avatarId: peer.avatarId,
+            bio: peer.bio,
+            availabilityHours: peer.availabilityHours,
+            isVerifiedHost: peer.isVerifiedHost,
+            trustScore: peer.trustScore,
+            isOnline: peer.isOnline,
+            isBusy: peer.isBusy,
+            favoritedAt: DateTime.now().toIso8601String(),
+            note: note,
+          ),
+          ...favorites,
+        ];
+      }
+      notifyListeners();
+      return;
+    }
+    await callRepo.savePinNote(token!, userId, note);
+    await refreshAll();
+  }
+
+  void updateCoinBalanceLocally(int coins) {
+    if (me == null) return;
+    me = me!.copyWith(coinBalance: coins.clamp(0, 99999999));
+    notifyListeners();
+  }
+
+  void addCoinsLocally(int deltaCoins) {
+    if (me == null) return;
+    me = me!.copyWith(coinBalance: (me!.coinBalance + deltaCoins).clamp(0, 99999999));
+    notifyListeners();
+  }
+
+  @override
+  void dispose() {
+    _incomingPoller?.cancel();
+    _previewRingTimer?.cancel();
+    socketService.disconnect();
+    super.dispose();
+  }
+}

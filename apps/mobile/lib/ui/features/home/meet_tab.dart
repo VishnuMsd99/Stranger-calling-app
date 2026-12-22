@@ -1,0 +1,946 @@
+import 'package:flutter/material.dart';
+
+import '../../../app/app_state.dart';
+import '../../../app/theme.dart';
+import '../../../data/models/user_profile.dart';
+import '../../core/avatar_art.dart';
+import '../call/pre_call_screen.dart';
+
+class MeetTab extends StatefulWidget {
+  const MeetTab({super.key, required this.appState, required this.onOpenWalletTab});
+
+  final AppState appState;
+  final VoidCallback onOpenWalletTab;
+
+  @override
+  State<MeetTab> createState() => _MeetTabState();
+}
+
+class _MeetTabState extends State<MeetTab> {
+  String? _playingIntroId;
+  bool _hideOfferBanner = false;
+  bool _reminderSet = false;
+  final Set<String> _watchingBusy = {};
+
+  Future<void> _dialHost(PublicProfile host, String callType) async {
+    try {
+      await widget.appState.startDirectCall(
+        host.id,
+        callType,
+        topic: host.moods.isNotEmpty ? host.moods.first : widget.appState.selectedMood,
+      );
+    } catch (err) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(err.toString())));
+    }
+  }
+
+  Future<void> _startRandomHostCall(String callType) async {
+    await Navigator.of(context).push<void>(
+      MaterialPageRoute<void>(
+        builder: (_) => PreCallMatchingScreen(
+          appState: widget.appState,
+          callType: callType,
+        ),
+      ),
+    );
+  }
+
+  Future<void> _toggleFav(PublicProfile host) async {
+    try {
+      final added = await widget.appState.toggleFavorite(host.id);
+      if (!mounted) return;
+      final isFemale = widget.appState.me?.isFemale ?? false;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            added
+                ? '${host.nickname} ${isFemale ? "pinned" : "added to Favorites"}'
+                : '${host.nickname} ${isFemale ? "unpinned" : "removed from Favorites"}',
+          ),
+          duration: const Duration(seconds: 2),
+        ),
+      );
+    } catch (err) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(err.toString())));
+    }
+  }
+
+  Future<void> _openLanguagePicker() async {
+    final langs = widget.appState.languages;
+    await showModalBottomSheet<void>(
+      context: context,
+      backgroundColor: Colors.white,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+      ),
+      builder: (ctx) => Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          const SizedBox(height: 10),
+          Container(
+            width: 38,
+            height: 4,
+            decoration: BoxDecoration(color: AppColors.border, borderRadius: BorderRadius.circular(999)),
+          ),
+          const Padding(
+            padding: EdgeInsets.all(14),
+            child: Text('Filter by language', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800)),
+          ),
+          Flexible(
+            child: ListView.builder(
+              shrinkWrap: true,
+              itemCount: langs.length + 1,
+              itemBuilder: (_, i) {
+                if (i == 0) {
+                  final active = widget.appState.selectedLanguage == 'ALL';
+                  return ListTile(
+                    title: const Text('All languages', style: TextStyle(fontWeight: FontWeight.w700)),
+                    subtitle: const Text('Show hosts across every language'),
+                    trailing: active ? const Icon(Icons.check_circle_rounded, color: AppColors.accentViolet) : null,
+                    onTap: () {
+                      setState(() => widget.appState.selectedLanguage = 'ALL');
+                      Navigator.pop(ctx);
+                    },
+                  );
+                }
+                final l = langs[i - 1];
+                final active = widget.appState.selectedLanguage == l.code;
+                return ListTile(
+                  title: Text(l.label, style: const TextStyle(fontWeight: FontWeight.w700)),
+                  subtitle: Text(l.nativeName),
+                  trailing: active ? const Icon(Icons.check_circle_rounded, color: AppColors.accentViolet) : null,
+                  onTap: () {
+                    setState(() => widget.appState.selectedLanguage = l.code);
+                    Navigator.pop(ctx);
+                  },
+                );
+              },
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  void _toggleIntro(String hostId) {
+    setState(() {
+      _playingIntroId = _playingIntroId == hostId ? null : hostId;
+    });
+    if (_playingIntroId == hostId) {
+      Future<void>.delayed(const Duration(seconds: 4), () {
+        if (mounted && _playingIntroId == hostId) {
+          setState(() => _playingIntroId = null);
+        }
+      });
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final appState = widget.appState;
+    final me = appState.me!;
+    final favIds = appState.favorites.map((f) => f.id).toSet();
+    final activeLang = appState.selectedLanguage;
+    final hosts = appState.hosts.where((h) {
+      if (activeLang == 'ALL' || activeLang.isEmpty) return true;
+      return h.languages.contains(activeLang);
+    }).toList();
+    final selectedLangLabel = activeLang == 'ALL'
+        ? 'All languages'
+        : appState.languages
+            .firstWhere(
+              (l) => l.code == activeLang,
+              orElse: () => const LanguageOption(code: 'ml', label: 'Malayalam', nativeName: 'മലയാളം'),
+            )
+            .label;
+
+    return RefreshIndicator(
+      onRefresh: () => appState.refreshAll(),
+      child: Stack(
+        children: [
+          ListView(
+            padding: const EdgeInsets.fromLTRB(16, 12, 16, 88),
+            children: [
+              // Large Total Remaining Coins & Indian Rupees Balance Card on Home
+              if (me.isMale) ...[
+                Container(
+                  padding: const EdgeInsets.all(18),
+                  decoration: BoxDecoration(
+                    gradient: const LinearGradient(
+                      begin: Alignment.topLeft,
+                      end: Alignment.bottomRight,
+                      colors: [AppColors.darkCallBg, Color(0xFF281A52)],
+                    ),
+                    borderRadius: BorderRadius.circular(24),
+                    boxShadow: [
+                      BoxShadow(
+                        color: AppColors.primaryPlum.withValues(alpha: 0.18),
+                        blurRadius: 18,
+                        offset: const Offset(0, 6),
+                      ),
+                    ],
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        children: [
+                          Flexible(
+                            child: Container(
+                              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                              decoration: BoxDecoration(
+                                color: AppColors.mint.withValues(alpha: 0.18),
+                                borderRadius: BorderRadius.circular(999),
+                                border: Border.all(color: AppColors.mint.withValues(alpha: 0.4)),
+                              ),
+                              child: const Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Icon(Icons.account_balance_wallet_rounded, size: 13, color: AppColors.mint),
+                                  SizedBox(width: 5),
+                                  Flexible(
+                                    child: Text(
+                                      'Total Remaining Coins',
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: TextStyle(
+                                        color: Color(0xFFA7F3D0),
+                                        fontSize: 11,
+                                        fontWeight: FontWeight.w800,
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                          InkWell(
+                            borderRadius: BorderRadius.circular(999),
+                            onTap: widget.onOpenWalletTab,
+                            child: Container(
+                              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
+                              decoration: BoxDecoration(
+                                color: AppColors.mint,
+                                borderRadius: BorderRadius.circular(999),
+                              ),
+                              child: const Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Icon(Icons.add_rounded, size: 15, color: Colors.white),
+                                  SizedBox(width: 3),
+                                  Text(
+                                    'Recharge',
+                                    style: TextStyle(color: Colors.white, fontSize: 11.5, fontWeight: FontWeight.w800),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 12),
+                      Text(
+                        '🪙 ${me.coinBalance} Coins',
+                        style: const TextStyle(
+                          color: Colors.white,
+                          fontSize: 28,
+                          fontWeight: FontWeight.w800,
+                          height: 1.1,
+                          fontFeatures: AppColors.tabularFigures,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 12),
+              ],
+
+              // Compact Tea Break Notification Strip
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
+                decoration: BoxDecoration(
+                  gradient: const LinearGradient(
+                    begin: Alignment.topLeft,
+                    end: Alignment.bottomRight,
+                    colors: [Color(0xFFFFF1F2), Color(0xFFF3ECFF)],
+                  ),
+                  borderRadius: BorderRadius.circular(16),
+                  border: Border.all(color: AppColors.coral.withValues(alpha: 0.22)),
+                ),
+                child: Row(
+                  children: [
+                    Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                      decoration: BoxDecoration(
+                        color: AppColors.coral,
+                        borderRadius: BorderRadius.circular(999),
+                      ),
+                      child: const Text(
+                        '8 PM',
+                        style: TextStyle(
+                          color: Colors.white,
+                          fontSize: 10,
+                          fontWeight: FontWeight.w800,
+                          fontFeatures: AppColors.tabularFigures,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    const Expanded(
+                      child: Text(
+                        'Tea break · Evening calls',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w800,
+                          color: AppColors.primaryPlum,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    InkWell(
+                      borderRadius: BorderRadius.circular(999),
+                      onTap: () {
+                        setState(() => _reminderSet = true);
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          const SnackBar(content: Text('Tea break notification set for 8 PM IST!')),
+                        );
+                      },
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 7),
+                        decoration: BoxDecoration(
+                          color: _reminderSet ? AppColors.mint : AppColors.accentViolet,
+                          borderRadius: BorderRadius.circular(999),
+                        ),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Icon(
+                              _reminderSet ? Icons.notifications_active_rounded : Icons.notifications_none_rounded,
+                              size: 14,
+                              color: Colors.white,
+                            ),
+                            const SizedBox(width: 4),
+                            Text(
+                              _reminderSet ? 'Reminded' : 'Remind me',
+                              style: const TextStyle(color: Colors.white, fontSize: 11, fontWeight: FontWeight.w800),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 14),
+
+              // Host Live Title Row
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        const Text.rich(
+                          TextSpan(
+                            style: TextStyle(fontSize: 19, fontWeight: FontWeight.w800),
+                            children: [
+                              TextSpan(
+                                text: 'Host ',
+                                style: TextStyle(color: AppColors.primaryPlum),
+                              ),
+                              TextSpan(
+                                text: 'Live',
+                                style: TextStyle(color: AppColors.onlineGreen),
+                              ),
+                            ],
+                          ),
+                        ),
+                        const SizedBox(height: 2),
+                        Text(
+                          '${appState.rates.freeVibeCheckSeconds}s free preview · Audio 2 coins/sec · Video 5 coins/sec',
+                          style: const TextStyle(fontSize: 11.5, color: AppColors.textMuted),
+                        ),
+                      ],
+                    ),
+                  ),
+                  InkWell(
+                    borderRadius: BorderRadius.circular(999),
+                    onTap: _openLanguagePicker,
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
+                      decoration: BoxDecoration(
+                        color: Colors.white,
+                        borderRadius: BorderRadius.circular(999),
+                        border: Border.all(color: AppColors.border),
+                      ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          const Icon(Icons.language_rounded, size: 14, color: AppColors.accentViolet),
+                          const SizedBox(width: 4),
+                          Text(
+                            selectedLangLabel,
+                            style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700, color: AppColors.primaryPlum),
+                          ),
+                          const Icon(Icons.keyboard_arrow_down_rounded, size: 16, color: AppColors.textMuted),
+                        ],
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 14),
+
+              if (hosts.isEmpty)
+                Container(
+                  padding: const EdgeInsets.all(24),
+                  decoration: BoxDecoration(
+                    color: Colors.white,
+                    borderRadius: BorderRadius.circular(20),
+                    border: Border.all(color: AppColors.border),
+                  ),
+                  child: Column(
+                    children: [
+                      Text(
+                        activeLang == 'ALL'
+                            ? 'No verified hosts matching right now. Pull down to refresh!'
+                            : 'No $selectedLangLabel hosts online right now.',
+                        textAlign: TextAlign.center,
+                        style: const TextStyle(color: AppColors.textMuted, fontWeight: FontWeight.w600),
+                      ),
+                      if (activeLang != 'ALL') ...[
+                        const SizedBox(height: 10),
+                        TextButton(
+                          onPressed: () => setState(() => appState.selectedLanguage = 'ALL'),
+                          child: const Text('Show all languages'),
+                        ),
+                      ],
+                    ],
+                  ),
+                )
+              else
+                ...hosts.map((h) {
+                  final isFav = favIds.contains(h.id);
+                  final isFemale = me.isFemale;
+                  final playingIntro = _playingIntroId == h.id;
+
+                  return Container(
+                    margin: const EdgeInsets.only(bottom: 14),
+                    padding: const EdgeInsets.all(16),
+                    decoration: BoxDecoration(
+                      gradient: LinearGradient(
+                        begin: Alignment.topLeft,
+                        end: Alignment.bottomRight,
+                        colors: h.isOnline && !h.isBusy
+                            ? [Colors.white, const Color(0xFFF6FDF9)]
+                            : [Colors.white, const Color(0xFFFBFAFE)],
+                      ),
+                      borderRadius: BorderRadius.circular(24),
+                      border: Border.all(
+                        color: h.isOnline && !h.isBusy
+                            ? AppColors.onlineGreen.withValues(alpha: 0.42)
+                            : AppColors.border,
+                        width: h.isOnline && !h.isBusy ? 1.5 : 1.2,
+                      ),
+                      boxShadow: [
+                        BoxShadow(
+                          color: (h.isOnline && !h.isBusy ? AppColors.onlineGreen : AppColors.primaryPlum)
+                              .withValues(alpha: 0.07),
+                          blurRadius: 18,
+                          offset: const Offset(0, 6),
+                        ),
+                      ],
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Row(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            // Avatar Ring + Live Pill
+                            Column(
+                              children: [
+                                Stack(
+                                  children: [
+                                    Container(
+                                      padding: const EdgeInsets.all(2.5),
+                                      decoration: BoxDecoration(
+                                        shape: BoxShape.circle,
+                                        border: Border.all(
+                                          color: !h.isOnline
+                                              ? AppColors.border
+                                              : h.isBusy
+                                                  ? Colors.amber
+                                                  : AppColors.onlineGreen,
+                                          width: 2,
+                                        ),
+                                      ),
+                                      child: AvatarArt(avatarId: h.avatarId, nickname: h.nickname, size: 48),
+                                    ),
+                                    Positioned(
+                                      right: 1,
+                                      bottom: 1,
+                                      child: Container(
+                                        width: 13,
+                                        height: 13,
+                                        decoration: BoxDecoration(
+                                          color: !h.isOnline
+                                              ? Colors.grey
+                                              : h.isBusy
+                                                  ? Colors.amber
+                                                  : AppColors.onlineGreen,
+                                          shape: BoxShape.circle,
+                                          border: Border.all(color: Colors.white, width: 2),
+                                        ),
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                                const SizedBox(height: 6),
+                                Container(
+                                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2.5),
+                                  decoration: BoxDecoration(
+                                    color: !h.isOnline
+                                        ? AppColors.background
+                                        : h.isBusy
+                                            ? Colors.amber.shade50
+                                            : AppColors.mintBg,
+                                    borderRadius: BorderRadius.circular(999),
+                                    border: Border.all(
+                                      color: !h.isOnline
+                                          ? AppColors.border
+                                          : h.isBusy
+                                              ? Colors.amber.shade200
+                                              : AppColors.onlineGreen.withValues(alpha: 0.35),
+                                    ),
+                                  ),
+                                  child: Text(
+                                    !h.isOnline ? 'Offline' : (h.isBusy ? 'Busy' : '● Live'),
+                                    style: TextStyle(
+                                      fontSize: 9.5,
+                                      fontWeight: FontWeight.w800,
+                                      color: !h.isOnline
+                                          ? AppColors.textMuted
+                                          : h.isBusy
+                                              ? Colors.amber.shade900
+                                              : AppColors.mintDark,
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                            const SizedBox(width: 12),
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  const SizedBox(height: 2),
+                                  Row(
+                                    children: [
+                                      Flexible(
+                                        child: Text(
+                                          h.nickname,
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
+                                          style: const TextStyle(
+                                            fontWeight: FontWeight.w800,
+                                            fontSize: 16,
+                                            color: AppColors.primaryPlum,
+                                          ),
+                                        ),
+                                      ),
+                                      if (h.isVerifiedHost)
+                                        const Padding(
+                                          padding: EdgeInsets.only(left: 5),
+                                          child: Icon(Icons.verified_rounded, size: 16, color: AppColors.mint),
+                                        ),
+                                    ],
+                                  ),
+                                  const SizedBox(height: 5),
+                                  Text(
+                                    h.bio.isNotEmpty ? h.bio : 'Friendly listener for relaxed everyday talks.',
+                                    maxLines: 2,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: const TextStyle(fontSize: 12.5, color: AppColors.textMuted, height: 1.38),
+                                  ),
+                                ],
+                              ),
+                            ),
+                            const SizedBox(width: 8),
+                            InkWell(
+                              borderRadius: BorderRadius.circular(12),
+                              onTap: () => _toggleFav(h),
+                              child: Container(
+                                width: 36,
+                                height: 36,
+                                decoration: BoxDecoration(
+                                  color: isFav
+                                      ? (isFemale ? AppColors.softViolet : AppColors.coralBg)
+                                      : AppColors.background,
+                                  borderRadius: BorderRadius.circular(12),
+                                  border: Border.all(
+                                    color: isFav
+                                        ? (isFemale
+                                            ? AppColors.accentViolet.withValues(alpha: 0.35)
+                                            : AppColors.coral.withValues(alpha: 0.35))
+                                        : AppColors.border,
+                                  ),
+                                ),
+                                child: Icon(
+                                  isFemale
+                                      ? (isFav ? Icons.push_pin_rounded : Icons.push_pin_outlined)
+                                      : (isFav ? Icons.favorite_rounded : Icons.favorite_border_rounded),
+                                  size: 18,
+                                  color: isFav
+                                      ? (isFemale ? AppColors.accentViolet : AppColors.coral)
+                                      : AppColors.textMuted,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 12),
+
+                        // 15s Voice Intro Preview Bar (PDF Page 2 Screen 2 & Page 3 Section 3)
+                        InkWell(
+                          borderRadius: BorderRadius.circular(14),
+                          onTap: () => _toggleIntro(h.id),
+                          child: Container(
+                            padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 9),
+                            decoration: BoxDecoration(
+                              color: playingIntro ? AppColors.softViolet : AppColors.background,
+                              borderRadius: BorderRadius.circular(14),
+                              border: Border.all(
+                                color: playingIntro
+                                    ? AppColors.accentViolet
+                                    : AppColors.border.withValues(alpha: 0.9),
+                              ),
+                            ),
+                            child: Row(
+                              children: [
+                                Icon(
+                                  playingIntro ? Icons.pause_circle_filled_rounded : Icons.play_circle_fill_rounded,
+                                  size: 22,
+                                  color: AppColors.accentViolet,
+                                ),
+                                const SizedBox(width: 8),
+                                Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  crossAxisAlignment: CrossAxisAlignment.center,
+                                  children: [
+                                    for (final barH in const [7.0, 13.0, 9.0, 15.0, 8.0])
+                                      Container(
+                                        width: 2.5,
+                                        height: barH,
+                                        margin: const EdgeInsets.only(right: 2),
+                                        decoration: BoxDecoration(
+                                          color: AppColors.accentViolet.withValues(alpha: playingIntro ? 1.0 : 0.7),
+                                          borderRadius: BorderRadius.circular(99),
+                                        ),
+                                      ),
+                                  ],
+                                ),
+                                const SizedBox(width: 8),
+                                Expanded(
+                                  child: Text(
+                                    playingIntro ? 'Playing voice intro...' : 'Hear real voice intro',
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: const TextStyle(
+                                      fontSize: 12,
+                                      fontWeight: FontWeight.w700,
+                                      color: AppColors.primaryPlum,
+                                    ),
+                                  ),
+                                ),
+                                Container(
+                                  padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+                                  decoration: BoxDecoration(
+                                    color: Colors.white,
+                                    borderRadius: BorderRadius.circular(999),
+                                    border: Border.all(color: AppColors.border),
+                                  ),
+                                  child: const Text(
+                                    '0:15',
+                                    style: TextStyle(
+                                      fontSize: 10.5,
+                                      fontWeight: FontWeight.w800,
+                                      color: AppColors.textMuted,
+                                      fontFeatures: AppColors.tabularFigures,
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                        const SizedBox(height: 12),
+
+                        // Call Now CTA Row
+                        if (h.isBusy)
+                          SizedBox(
+                            width: double.infinity,
+                            child: OutlinedButton.icon(
+                              onPressed: _watchingBusy.contains(h.id) || appState.token == null
+                                  ? null
+                                  : () async {
+                                      await appState.callRepo.watchBusyHost(appState.token!, h.id);
+                                      setState(() => _watchingBusy.add(h.id));
+                                      appState.showNotice('Will notify when ${h.nickname} is free!');
+                                    },
+                              icon: const Icon(Icons.notifications_none_rounded, size: 17),
+                              label: Text(_watchingBusy.contains(h.id) ? 'Alert set' : 'Notify when free'),
+                            ),
+                          )
+                        else
+                            Row(
+                              children: [
+                                Expanded(
+                                  child: ElevatedButton(
+                                    onPressed: () => _dialHost(h, 'AUDIO'),
+                                    style: ElevatedButton.styleFrom(
+                                      minimumSize: const Size(0, 48),
+                                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                                    ),
+                                    child: const Row(
+                                      mainAxisAlignment: MainAxisAlignment.center,
+                                      children: [
+                                        Icon(Icons.call_rounded, size: 17),
+                                        SizedBox(width: 6),
+                                        Column(
+                                          mainAxisSize: MainAxisSize.min,
+                                          crossAxisAlignment: CrossAxisAlignment.start,
+                                          children: [
+                                            Text(
+                                              'Audio',
+                                              style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w800, height: 1.1),
+                                            ),
+                                            Text(
+                                              '2 coins/sec',
+                                              style: TextStyle(
+                                                fontSize: 9.5,
+                                                fontWeight: FontWeight.w600,
+                                                color: Color(0xFFE9D5FF),
+                                                height: 1.15,
+                                                fontFeatures: AppColors.tabularFigures,
+                                              ),
+                                            ),
+                                          ],
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                ),
+                                const SizedBox(width: 8),
+                                Expanded(
+                                  child: OutlinedButton(
+                                    onPressed: () => _dialHost(h, 'VIDEO'),
+                                    style: OutlinedButton.styleFrom(
+                                      minimumSize: const Size(0, 48),
+                                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                                      backgroundColor: AppColors.softViolet,
+                                      foregroundColor: AppColors.accentViolet,
+                                      side: const BorderSide(color: AppColors.accentViolet, width: 1),
+                                    ),
+                                    child: const Row(
+                                      mainAxisAlignment: MainAxisAlignment.center,
+                                      children: [
+                                        Icon(Icons.videocam_rounded, size: 18),
+                                        SizedBox(width: 6),
+                                        Flexible(
+                                          child: Column(
+                                            mainAxisSize: MainAxisSize.min,
+                                            crossAxisAlignment: CrossAxisAlignment.start,
+                                            children: [
+                                              Text(
+                                                'Video Call',
+                                                maxLines: 1,
+                                                overflow: TextOverflow.ellipsis,
+                                                style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w800, height: 1.1),
+                                              ),
+                                              Text(
+                                                '5 coins/sec',
+                                                maxLines: 1,
+                                                overflow: TextOverflow.ellipsis,
+                                                style: TextStyle(
+                                                  fontSize: 9.5,
+                                                  fontWeight: FontWeight.w700,
+                                                  color: AppColors.accentVioletDark,
+                                                  height: 1.15,
+                                                  fontFeatures: AppColors.tabularFigures,
+                                                ),
+                                              ),
+                                            ],
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                      ],
+                    ),
+                  );
+                }),
+            ],
+          ),
+
+          // Dismissible Bottom Starter Pack Offer for Boys (leaves right space for Random Audio/Video buttons)
+          if (me.isMale && !_hideOfferBanner && appState.packs.isNotEmpty)
+            Positioned(
+              left: 12,
+              right: 132,
+              bottom: 10,
+              child: Container(
+                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+                decoration: BoxDecoration(
+                  color: AppColors.darkCallBg,
+                  borderRadius: BorderRadius.circular(18),
+                  boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.22), blurRadius: 12)],
+                ),
+                child: Row(
+                  children: [
+                    Container(
+                      width: 28,
+                      height: 28,
+                      decoration: BoxDecoration(
+                        color: AppColors.mint.withValues(alpha: 0.2),
+                        shape: BoxShape.circle,
+                      ),
+                      child: const Icon(Icons.currency_rupee_rounded, color: AppColors.mint, size: 16),
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Text(
+                            '${appState.packs.first.title} · ₹${appState.packs.first.priceInr}',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(
+                              color: Colors.white,
+                              fontWeight: FontWeight.w800,
+                              fontSize: 11,
+                              fontFeatures: AppColors.tabularFigures,
+                            ),
+                          ),
+                          Text(
+                            '${appState.packs.first.totalCoins} coins',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(color: Color(0xFFD6CEEB), fontSize: 10),
+                          ),
+                        ],
+                      ),
+                    ),
+                    TextButton(
+                      onPressed: widget.onOpenWalletTab,
+                      style: TextButton.styleFrom(
+                        foregroundColor: AppColors.mint,
+                        minimumSize: Size.zero,
+                        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
+                        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                      ),
+                      child: const Text('Top up', style: TextStyle(fontSize: 11, fontWeight: FontWeight.w800)),
+                    ),
+                    InkWell(
+                      onTap: () => setState(() => _hideOfferBanner = true),
+                      child: const Padding(
+                        padding: EdgeInsets.all(4),
+                        child: Icon(Icons.close, color: Colors.white70, size: 16),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+
+          // Bottom-Right Floating Random Audio & Video Quick-Call Dock (just above bottom navbar)
+          Positioned(
+            right: 12,
+            bottom: 10,
+            child: Container(
+              padding: const EdgeInsets.all(5),
+              decoration: BoxDecoration(
+                color: Colors.white,
+                borderRadius: BorderRadius.circular(999),
+                border: Border.all(color: AppColors.border),
+                boxShadow: [
+                  BoxShadow(
+                    color: AppColors.primaryPlum.withValues(alpha: 0.16),
+                    blurRadius: 16,
+                    offset: const Offset(0, 6),
+                  ),
+                ],
+              ),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Tooltip(
+                    message: 'Random Audio Call',
+                    child: InkWell(
+                      customBorder: const CircleBorder(),
+                      onTap: () => _startRandomHostCall('AUDIO'),
+                      child: Container(
+                        width: 46,
+                        height: 46,
+                        decoration: const BoxDecoration(
+                          gradient: LinearGradient(
+                            begin: Alignment.topLeft,
+                            end: Alignment.bottomRight,
+                            colors: [AppColors.accentViolet, AppColors.accentVioletDark],
+                          ),
+                          shape: BoxShape.circle,
+                        ),
+                        child: const Icon(
+                          Icons.call_rounded,
+                          color: Colors.white,
+                          size: 21,
+                        ),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 6),
+                  Tooltip(
+                    message: 'Random Video Call',
+                    child: InkWell(
+                      customBorder: const CircleBorder(),
+                      onTap: () => _startRandomHostCall('VIDEO'),
+                      child: Container(
+                        width: 46,
+                        height: 46,
+                        decoration: const BoxDecoration(
+                          gradient: LinearGradient(
+                            begin: Alignment.topLeft,
+                            end: Alignment.bottomRight,
+                            colors: [AppColors.coral, Color(0xFFE11D48)],
+                          ),
+                          shape: BoxShape.circle,
+                        ),
+                        child: const Icon(
+                          Icons.videocam_rounded,
+                          color: Colors.white,
+                          size: 22,
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}

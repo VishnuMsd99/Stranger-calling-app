@@ -1,0 +1,302 @@
+import 'package:flutter/material.dart';
+
+import '../../../app/app_state.dart';
+import '../../../app/theme.dart';
+import '../../../data/models/call_models.dart';
+import '../../core/avatar_art.dart';
+import '../../core/widgets.dart';
+
+class AgainTab extends StatelessWidget {
+  const AgainTab({super.key, required this.appState});
+
+  final AppState appState;
+
+  @override
+  Widget build(BuildContext context) {
+    final isFemale = appState.me?.isFemale ?? false;
+    final favIds = appState.favorites.map((f) => f.id).toSet();
+
+    return RefreshIndicator(
+      onRefresh: () => appState.refreshAll(),
+      child: ListView(
+        padding: const EdgeInsets.fromLTRB(16, 16, 16, 28),
+        children: [
+          Row(
+            children: [
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const Text(
+                      'Recent Call History',
+                      style: TextStyle(fontSize: 22, fontWeight: FontWeight.w800, color: AppColors.primaryPlum),
+                    ),
+                    const SizedBox(height: 3),
+                    Text(
+                      isFemale
+                          ? 'Call back recent callers, pin profiles, or accept 24h invites.'
+                          : 'Recent calls & 24-hour mutual alias reconnects.',
+                      style: const TextStyle(fontSize: 12.5, color: AppColors.textMuted),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(width: 8),
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                decoration: BoxDecoration(
+                  color: AppColors.softViolet,
+                  borderRadius: BorderRadius.circular(999),
+                ),
+                child: Text(
+                  '${appState.recentCalls.length} calls',
+                  style: const TextStyle(
+                    fontSize: 11.5,
+                    fontWeight: FontWeight.w800,
+                    color: AppColors.accentViolet,
+                    fontFeatures: AppColors.tabularFigures,
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 18),
+
+          if (appState.reconnects.isNotEmpty) ...[
+            const Text(
+              '24h Mutual Invites',
+              style: TextStyle(fontWeight: FontWeight.w800, fontSize: 15, color: AppColors.primaryPlum),
+            ),
+            const SizedBox(height: 10),
+            ...appState.reconnects.map(
+              (inv) => Container(
+                margin: const EdgeInsets.only(bottom: 12),
+                padding: const EdgeInsets.all(14),
+                decoration: BoxDecoration(
+                  color: Colors.white,
+                  borderRadius: BorderRadius.circular(20),
+                  border: Border.all(color: AppColors.border),
+                ),
+                child: Row(
+                  children: [
+                    AvatarArt(avatarId: inv.peer.avatarId, nickname: inv.peer.nickname, size: 46),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            inv.peer.nickname,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 14.5, color: AppColors.primaryPlum),
+                          ),
+                          const SizedBox(height: 2),
+                          Text(
+                            '${inv.topic} · ${inv.status}',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(fontSize: 12, color: AppColors.textMuted),
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    if (inv.status == 'MUTUAL') ...[
+                      ElevatedButton(
+                        onPressed: () => appState.startDirectCall(inv.peer.id, 'AUDIO', topic: inv.topic),
+                        style: ElevatedButton.styleFrom(
+                          minimumSize: const Size(64, 38),
+                          padding: const EdgeInsets.symmetric(horizontal: 14),
+                        ),
+                        child: const Text('Call', style: TextStyle(fontSize: 12.5)),
+                      ),
+                      const SizedBox(width: 4),
+                    ],
+                    IconButton(
+                      icon: const Icon(Icons.close_rounded, size: 19, color: AppColors.textMuted),
+                      onPressed: () async {
+                        if (appState.token != null) {
+                          await appState.callRepo.removeReconnect(appState.token!, inv.inviteId);
+                          await appState.refreshAll();
+                        }
+                      },
+                    ),
+                  ],
+                ),
+              ),
+            ),
+            const SizedBox(height: 8),
+          ],
+
+          const SectionHeader(title: 'Recent Sessions'),
+          const SizedBox(height: 10),
+          if (appState.recentCalls.isEmpty)
+            Container(
+              padding: const EdgeInsets.symmetric(vertical: 34, horizontal: 20),
+              decoration: BoxDecoration(
+                color: Colors.white,
+                borderRadius: BorderRadius.circular(22),
+                border: Border.all(color: AppColors.border),
+              ),
+              child: const Column(
+                children: [
+                  Icon(Icons.history_rounded, size: 40, color: AppColors.textMuted),
+                  SizedBox(height: 10),
+                  Text('No recent calls yet.', style: TextStyle(fontWeight: FontWeight.w800, color: AppColors.primaryPlum)),
+                  SizedBox(height: 4),
+                  Text(
+                    'Your completed voice & video sessions appear here.',
+                    textAlign: TextAlign.center,
+                    style: TextStyle(fontSize: 12, color: AppColors.textMuted),
+                  ),
+                ],
+              ),
+            )
+          else
+            ...appState.recentCalls.map((item) => _buildRecentCard(item, isFemale, favIds.contains(item.peer.id))),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildRecentCard(RecentCallItem item, bool isFemale, bool isFav) {
+    final mm = (item.durationSeconds ~/ 60).toString().padLeft(2, '0');
+    final ss = (item.durationSeconds % 60).toString().padLeft(2, '0');
+    final isOnline = item.peer.isOnline;
+
+    return Container(
+      margin: const EdgeInsets.only(bottom: 12),
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(20),
+        border: Border.all(color: AppColors.border),
+      ),
+      child: Column(
+        children: [
+          Row(
+            children: [
+              Stack(
+                children: [
+                  AvatarArt(avatarId: item.peer.avatarId, nickname: item.peer.nickname, size: 46),
+                  if (isOnline)
+                    Positioned(
+                      right: 0,
+                      bottom: 0,
+                      child: Container(
+                        width: 12,
+                        height: 12,
+                        decoration: BoxDecoration(
+                          color: AppColors.onlineGreen,
+                          shape: BoxShape.circle,
+                          border: Border.all(color: Colors.white, width: 2),
+                        ),
+                      ),
+                    ),
+                ],
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        Flexible(
+                          child: Text(
+                            item.peer.nickname,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 14.5, color: AppColors.primaryPlum),
+                          ),
+                        ),
+                        const SizedBox(width: 6),
+                        if (isOnline)
+                          const Text(
+                            '● Online',
+                            style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: AppColors.mint),
+                          ),
+                      ],
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      isFemale
+                          ? '${item.startedAt} · +₹${(item.hostEarnedPaise / 100).toStringAsFixed(2)}'
+                          : item.startedAt,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        fontSize: 11,
+                        color: AppColors.textMuted,
+                        fontFeatures: AppColors.tabularFigures,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                decoration: BoxDecoration(
+                  color: AppColors.softViolet,
+                  borderRadius: BorderRadius.circular(8),
+                ),
+                child: Text(
+                  '${item.callType} $mm:$ss',
+                  style: const TextStyle(
+                    fontSize: 10.5,
+                    fontWeight: FontWeight.w800,
+                    color: AppColors.accentViolet,
+                    fontFeatures: AppColors.tabularFigures,
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 12),
+          Row(
+            children: [
+              SizedBox(
+                width: 48,
+                height: 44,
+                child: OutlinedButton(
+                  onPressed: () => appState.toggleFavorite(item.peer.id),
+                  style: OutlinedButton.styleFrom(
+                    padding: EdgeInsets.zero,
+                    backgroundColor: isFav ? AppColors.softViolet : Colors.white,
+                    side: BorderSide(color: isFav ? AppColors.accentViolet : AppColors.border),
+                  ),
+                  child: Icon(
+                    isFemale
+                        ? (isFav ? Icons.push_pin_rounded : Icons.push_pin_outlined)
+                        : (isFav ? Icons.favorite_rounded : Icons.favorite_border_rounded),
+                    size: 18,
+                    color: isFav ? (isFemale ? AppColors.accentViolet : AppColors.coral) : AppColors.textMuted,
+                  ),
+                ),
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: ElevatedButton.icon(
+                  onPressed: () => appState.startDirectCall(item.peer.id, 'AUDIO'),
+                  icon: const Icon(Icons.call_rounded, size: 16),
+                  label: const Text('Audio'),
+                  style: ElevatedButton.styleFrom(minimumSize: const Size(0, 44)),
+                ),
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: OutlinedButton.icon(
+                  onPressed: () => appState.startDirectCall(item.peer.id, 'VIDEO'),
+                  icon: const Icon(Icons.videocam_outlined, size: 17),
+                  label: const Text('Video'),
+                  style: OutlinedButton.styleFrom(minimumSize: const Size(0, 44)),
+                ),
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+}

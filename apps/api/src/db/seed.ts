@@ -3,7 +3,7 @@ import { AppDatabase } from './adapter';
 
 export const DEFAULT_SETTINGS: Record<string, string> = {
   audio_coins_per_min: '120', // 2 coins/sec
-  video_coins_per_min: '120', // 2 coins/sec
+  video_coins_per_min: '300', // 5 coins/sec
   gender_filter_coins: '5',
   free_vibe_check_seconds: '15',
   trial_bonus_coins: '30',

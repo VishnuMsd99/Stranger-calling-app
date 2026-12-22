@@ -1,0 +1,17 @@
+{
+  "@@locale": "en",
+  "appTitle": "Webtooliner",
+  "@appTitle": {
+    "description": "Application title"
+  },
+  "tagline": "Private Voice & Mutual-Reveal Video",
+  "tabMeet": "Meet",
+  "tabAgain": "Again",
+  "tabPin": "Pin",
+  "tabFavorites": "Favorites",
+  "tabCoins": "Coins",
+  "tabStudio": "Studio",
+  "tabMe": "Me",
+  "endCall": "End",
+  "answerCall": "Answer call"
+}
