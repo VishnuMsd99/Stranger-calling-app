@@ -103,10 +103,10 @@ class _HomeShellState extends State<HomeShell> {
                     child: Container(
                       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
                       decoration: BoxDecoration(
-                        color: me.isOnline ? AppColors.mintBg : AppColors.background,
+                        color: Colors.white,
                         borderRadius: BorderRadius.circular(999),
                         border: Border.all(
-                          color: me.isOnline ? AppColors.mint.withValues(alpha: 0.4) : AppColors.border,
+                          color: me.isOnline ? AppColors.onlineGreen.withValues(alpha: 0.45) : AppColors.border,
                         ),
                       ),
                       child: Row(
@@ -116,7 +116,7 @@ class _HomeShellState extends State<HomeShell> {
                             width: 7,
                             height: 7,
                             decoration: BoxDecoration(
-                              color: me.isOnline ? AppColors.mint : AppColors.textMuted,
+                              color: me.isOnline ? AppColors.onlineGreen : AppColors.textMuted,
                               shape: BoxShape.circle,
                             ),
                           ),
@@ -126,7 +126,7 @@ class _HomeShellState extends State<HomeShell> {
                             style: TextStyle(
                               fontSize: 11.5,
                               fontWeight: FontWeight.w800,
-                              color: me.isOnline ? AppColors.mintDark : AppColors.textMuted,
+                              color: me.isOnline ? AppColors.primaryPlum : AppColors.textMuted,
                             ),
                           ),
                         ],
@@ -190,11 +190,11 @@ class _HomeShellState extends State<HomeShell> {
                 if (appState.bannerNotice != null)
                   Container(
                     width: double.infinity,
-                    color: AppColors.mintBg,
+                    color: AppColors.softViolet,
                     padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
                     child: Row(
                       children: [
-                        const Icon(Icons.notifications_active_rounded, size: 16, color: AppColors.mintDark),
+                        const Icon(Icons.notifications_active_rounded, size: 16, color: AppColors.accentViolet),
                         const SizedBox(width: 8),
                         Expanded(
                           child: Text(
@@ -202,7 +202,7 @@ class _HomeShellState extends State<HomeShell> {
                             style: const TextStyle(
                               fontSize: 12,
                               fontWeight: FontWeight.w700,
-                              color: AppColors.mintDark,
+                              color: AppColors.accentVioletDark,
                             ),
                           ),
                         ),

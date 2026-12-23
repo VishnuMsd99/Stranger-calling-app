@@ -114,7 +114,7 @@ class _LanguageOnboardingScreenState extends State<LanguageOnboardingScreen> {
                         Container(
                           padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
                           decoration: BoxDecoration(
-                            color: AppColors.mintBg,
+                            color: AppColors.coralBg,
                             borderRadius: BorderRadius.circular(999),
                           ),
                           child: Text(
@@ -122,7 +122,7 @@ class _LanguageOnboardingScreenState extends State<LanguageOnboardingScreen> {
                             style: const TextStyle(
                               fontSize: 11,
                               fontWeight: FontWeight.w800,
-                              color: AppColors.mint,
+                              color: AppColors.coral,
                             ),
                           ),
                         ),

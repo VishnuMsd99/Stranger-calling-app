@@ -2,20 +2,20 @@ import 'package:flutter/material.dart';
 
 class AppColors {
   // PDF Design System Tokens (Stranger Calling — UI/UX Screens, Features & Checks)
-  static const Color background = Color(0xFFF8F7FC); // Soft lavender-white canvas
+  static const Color background = Color(0xFFF9F8FC); // Clean whisper off-white canvas
   static const Color surface = Colors.white;
-  static const Color primaryPlum = Color(0xFF18122B);
-  static const Color accentViolet = Color(0xFF6D28D9); // Electric Violet
+  static const Color primaryPlum = Color(0xFF161224); // Deep CareNlove Indigo-Ink
+  static const Color accentViolet = Color(0xFF6D28D9); // CareNlove Brand Violet
   static const Color accentVioletDark = Color(0xFF5B21B6);
-  static const Color softViolet = Color(0xFFF1EBFF);
-  static const Color border = Color(0xFFE5E1EE);
-  static const Color textMuted = Color(0xFF6E6881);
-  static const Color mint = Color(0xFF10B981); // Emerald Green (Wallet / Success)
+  static const Color softViolet = Color(0xFFF3EEFF);
+  static const Color border = Color(0xFFE9E5F2);
+  static const Color textMuted = Color(0xFF6B657D);
+  static const Color mint = Color(0xFF10B981); // Reserved strictly for Online dot / Verified / Answer CTA
   static const Color mintDark = Color(0xFF059669);
   static const Color mintBg = Color(0xFFECFDF5);
   static const Color onlineGreen = Color(0xFF10B981);
-  static const Color coral = Color(0xFFF43F5E); // Coral Red (Brand / Live Accent)
-  static const Color coralBg = Color(0xFFFFF1F2);
+  static const Color coral = Color(0xFFF43F5E); // CareNlove Brand Coral-Rose
+  static const Color coralBg = Color(0xFFFFF1F4);
   static const Color darkCallBg = Color(0xFF0F0A1E); // Deep midnight plum for Active Call
   static const Color darkCallSurface = Color(0xFF1C1533);
   static const Color darkCallBorder = Color(0xFF2E254D);

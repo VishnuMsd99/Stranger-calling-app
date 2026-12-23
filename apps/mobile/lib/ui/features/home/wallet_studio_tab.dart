@@ -326,19 +326,19 @@ class _WalletStudioTabState extends State<WalletStudioTab> {
                             Container(
                               padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
                               decoration: BoxDecoration(
-                                color: AppColors.mint.withValues(alpha: 0.18),
+                                color: Colors.white.withValues(alpha: 0.14),
                                 borderRadius: BorderRadius.circular(999),
-                                border: Border.all(color: AppColors.mint.withValues(alpha: 0.35)),
+                                border: Border.all(color: Colors.white.withValues(alpha: 0.2)),
                               ),
                               child: const Row(
                                 mainAxisSize: MainAxisSize.min,
                                 children: [
-                                  Icon(Icons.verified_user_rounded, size: 11, color: AppColors.mint),
+                                  Icon(Icons.verified_user_rounded, size: 11, color: AppColors.onlineGreen),
                                   SizedBox(width: 4),
                                   Text(
                                     'UPI Secured',
                                     style: TextStyle(
-                                      color: Color(0xFFD1FAE5),
+                                      color: Colors.white,
                                       fontSize: 10,
                                       fontWeight: FontWeight.w800,
                                     ),
@@ -414,7 +414,7 @@ class _WalletStudioTabState extends State<WalletStudioTab> {
                                 ),
                                 child: Row(
                                   children: [
-                                    const Icon(Icons.call_rounded, size: 13, color: AppColors.mint),
+                                    const Icon(Icons.call_rounded, size: 13, color: Color(0xFFC4B5FD)),
                                     const SizedBox(width: 5),
                                     Flexible(
                                       child: Text(
@@ -443,7 +443,7 @@ class _WalletStudioTabState extends State<WalletStudioTab> {
                                 ),
                                 child: Row(
                                   children: [
-                                    const Icon(Icons.videocam_rounded, size: 14, color: Color(0xFFC4B5FD)),
+                                    const Icon(Icons.videocam_rounded, size: 14, color: Color(0xFFFDA4AF)),
                                     const SizedBox(width: 5),
                                     Flexible(
                                       child: Text(
@@ -472,10 +472,10 @@ class _WalletStudioTabState extends State<WalletStudioTab> {
                             child: ElevatedButton.icon(
                               onPressed: (summary!.dailyCheckin!.claimedToday || _busy) ? null : _claimCheckin,
                               style: ElevatedButton.styleFrom(
-                                backgroundColor: AppColors.mint,
-                                foregroundColor: Colors.white,
+                                backgroundColor: Colors.white,
+                                foregroundColor: AppColors.primaryPlum,
                                 disabledBackgroundColor: Colors.white.withValues(alpha: 0.14),
-                                disabledForegroundColor: const Color(0xFFD1FAE5),
+                                disabledForegroundColor: const Color(0xFFE9E2FF),
                                 shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
                               ),
                               icon: Icon(
@@ -826,7 +826,7 @@ class _WalletStudioTabState extends State<WalletStudioTab> {
                               height: 104,
                               decoration: BoxDecoration(
                                 shape: BoxShape.circle,
-                                color: AppColors.mint.withValues(alpha: 0.14),
+                                color: AppColors.coral.withValues(alpha: 0.16),
                               ),
                             ),
                           ),
@@ -886,7 +886,7 @@ class _WalletStudioTabState extends State<WalletStudioTab> {
                                       padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
                                       decoration: BoxDecoration(
                                         color: remainingForMin == 0
-                                            ? AppColors.mint.withValues(alpha: 0.22)
+                                            ? AppColors.coral.withValues(alpha: 0.25)
                                             : Colors.white.withValues(alpha: 0.14),
                                         borderRadius: BorderRadius.circular(10),
                                       ),
@@ -911,7 +911,7 @@ class _WalletStudioTabState extends State<WalletStudioTab> {
                                     minHeight: 6,
                                     backgroundColor: Colors.white.withValues(alpha: 0.16),
                                     valueColor: AlwaysStoppedAnimation<Color>(
-                                      remainingForMin == 0 ? AppColors.mint : const Color(0xFFC4B5FD),
+                                      remainingForMin == 0 ? AppColors.coral : const Color(0xFFC4B5FD),
                                     ),
                                   ),
                                 ),
@@ -1050,7 +1050,7 @@ class _WalletStudioTabState extends State<WalletStudioTab> {
                                       width: 30,
                                       height: 30,
                                       decoration: BoxDecoration(
-                                        color: const Color(0xFFFFF7ED),
+                                        color: AppColors.coralBg,
                                         borderRadius: BorderRadius.circular(9),
                                       ),
                                       child: const Icon(Icons.local_fire_department_rounded, color: AppColors.coral, size: 18),
@@ -1071,7 +1071,7 @@ class _WalletStudioTabState extends State<WalletStudioTab> {
                               Container(
                                 padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
                                 decoration: BoxDecoration(
-                                  color: const Color(0xFFFFF7ED),
+                                  color: AppColors.coralBg,
                                   borderRadius: BorderRadius.circular(999),
                                   border: Border.all(color: AppColors.coral.withValues(alpha: 0.25)),
                                 ),
@@ -1080,7 +1080,7 @@ class _WalletStudioTabState extends State<WalletStudioTab> {
                                   style: const TextStyle(
                                     fontSize: 11,
                                     fontWeight: FontWeight.w800,
-                                    color: Color(0xFFEA580C),
+                                    color: AppColors.coral,
                                     fontFeatures: AppColors.tabularFigures,
                                   ),
                                 ),
@@ -1098,8 +1098,8 @@ class _WalletStudioTabState extends State<WalletStudioTab> {
                             child: LinearProgressIndicator(
                               value: streakRatio,
                               minHeight: 10,
-                              backgroundColor: AppColors.mintBg,
-                              valueColor: const AlwaysStoppedAnimation<Color>(AppColors.mint),
+                              backgroundColor: AppColors.coralBg,
+                              valueColor: const AlwaysStoppedAnimation<Color>(AppColors.coral),
                             ),
                           ),
                           const SizedBox(height: 8),
@@ -1118,7 +1118,7 @@ class _WalletStudioTabState extends State<WalletStudioTab> {
                                   style: TextStyle(
                                     fontSize: 11,
                                     fontWeight: FontWeight.w700,
-                                    color: streakToday >= streakTarget ? AppColors.mintDark : AppColors.textMuted,
+                                    color: streakToday >= streakTarget ? AppColors.accentVioletDark : AppColors.textMuted,
                                   ),
                                 ),
                               ),
@@ -1126,12 +1126,12 @@ class _WalletStudioTabState extends State<WalletStudioTab> {
                               Container(
                                 padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
                                 decoration: BoxDecoration(
-                                  color: AppColors.mintBg,
+                                  color: AppColors.softViolet,
                                   borderRadius: BorderRadius.circular(6),
                                 ),
                                 child: Text(
                                   '+₹$streakBonusInr',
-                                  style: const TextStyle(fontSize: 10.5, fontWeight: FontWeight.w800, color: AppColors.mintDark),
+                                  style: const TextStyle(fontSize: 10.5, fontWeight: FontWeight.w800, color: AppColors.accentVioletDark),
                                 ),
                               ),
                             ],
@@ -1142,7 +1142,6 @@ class _WalletStudioTabState extends State<WalletStudioTab> {
                               width: double.infinity,
                               child: ElevatedButton(
                                 onPressed: _busy ? null : _claimStreak,
-                                style: ElevatedButton.styleFrom(backgroundColor: AppColors.mint),
                                 child: Text('Claim +₹$streakBonusInr Streak Bonus'),
                               ),
                             ),
@@ -1292,12 +1291,12 @@ class _WalletStudioTabState extends State<WalletStudioTab> {
                                       ? AppColors.mintDark
                                       : p.status == 'REJECTED'
                                           ? AppColors.danger
-                                          : const Color(0xFFB45309);
+                                          : AppColors.accentVioletDark;
                                   final statusBg = p.status == 'PAID'
                                       ? AppColors.mintBg
                                       : p.status == 'REJECTED'
                                           ? AppColors.coralBg
-                                          : const Color(0xFFFEF3C7);
+                                          : AppColors.softViolet;
                                   return Row(
                                     children: [
                                       Expanded(

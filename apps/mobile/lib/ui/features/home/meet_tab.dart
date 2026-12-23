@@ -218,14 +218,14 @@ class _MeetTabState extends State<MeetTab> {
                             child: Container(
                               padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
                               decoration: BoxDecoration(
-                                color: AppColors.mint.withValues(alpha: 0.18),
+                                color: AppColors.coral.withValues(alpha: 0.16),
                                 borderRadius: BorderRadius.circular(999),
-                                border: Border.all(color: AppColors.mint.withValues(alpha: 0.4)),
+                                border: Border.all(color: AppColors.coral.withValues(alpha: 0.35)),
                               ),
                               child: const Row(
                                 mainAxisSize: MainAxisSize.min,
                                 children: [
-                                  Icon(Icons.account_balance_wallet_rounded, size: 13, color: AppColors.mint),
+                                  Icon(Icons.favorite_rounded, size: 13, color: AppColors.coral),
                                   SizedBox(width: 5),
                                   Flexible(
                                     child: Text(
@@ -233,7 +233,7 @@ class _MeetTabState extends State<MeetTab> {
                                       maxLines: 1,
                                       overflow: TextOverflow.ellipsis,
                                       style: TextStyle(
-                                        color: Color(0xFFA7F3D0),
+                                        color: Color(0xFFFFD6DF),
                                         fontSize: 11,
                                         fontWeight: FontWeight.w800,
                                       ),
@@ -250,17 +250,17 @@ class _MeetTabState extends State<MeetTab> {
                             child: Container(
                               padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
                               decoration: BoxDecoration(
-                                color: AppColors.mint,
+                                color: Colors.white,
                                 borderRadius: BorderRadius.circular(999),
                               ),
                               child: const Row(
                                 mainAxisSize: MainAxisSize.min,
                                 children: [
-                                  Icon(Icons.add_rounded, size: 15, color: Colors.white),
+                                  Icon(Icons.add_rounded, size: 15, color: AppColors.primaryPlum),
                                   SizedBox(width: 3),
                                   Text(
                                     'Recharge',
-                                    style: TextStyle(color: Colors.white, fontSize: 11.5, fontWeight: FontWeight.w800),
+                                    style: TextStyle(color: AppColors.primaryPlum, fontSize: 11.5, fontWeight: FontWeight.w800),
                                   ),
                                 ],
                               ),
@@ -302,8 +302,8 @@ class _MeetTabState extends State<MeetTab> {
                           children: [
                             // Slide 1: Tea Break Evening Calls Reminder
                             _CompactPromoSlide(
-                              gradientColors: const [Color(0xFFFFF1F2), Color(0xFFF3ECFF)],
-                              borderColor: AppColors.coral.withValues(alpha: 0.22),
+                              gradientColors: const [Colors.white, Colors.white],
+                              borderColor: AppColors.border,
                               badgeText: '8 PM',
                               badgeColor: AppColors.coral,
                               title: 'Tea break · Evening calls',
@@ -318,7 +318,7 @@ class _MeetTabState extends State<MeetTab> {
                                 child: Container(
                                   padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 7),
                                   decoration: BoxDecoration(
-                                    color: _reminderSet ? AppColors.mint : AppColors.accentViolet,
+                                    color: _reminderSet ? AppColors.primaryPlum : AppColors.accentViolet,
                                     borderRadius: BorderRadius.circular(999),
                                   ),
                                   child: Row(
@@ -341,29 +341,29 @@ class _MeetTabState extends State<MeetTab> {
                             ),
                             // Slide 2: Free Vibe Check Preview Info
                             _CompactPromoSlide(
-                              gradientColors: const [Color(0xFFECFDF5), Color(0xFFF0EDFF)],
-                              borderColor: AppColors.mint.withValues(alpha: 0.28),
+                              gradientColors: const [Colors.white, Colors.white],
+                              borderColor: AppColors.border,
                               badgeText: '${freeSec}s Free',
-                              badgeColor: AppColors.mintDark,
+                              badgeColor: AppColors.accentViolet,
                               title: '${freeSec}s free preview on every call',
                               trailing: Container(
                                 padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
                                 decoration: BoxDecoration(
-                                  color: AppColors.mintDark,
+                                  color: AppColors.softViolet,
                                   borderRadius: BorderRadius.circular(999),
                                 ),
                                 child: const Text(
                                   'Free Intro',
-                                  style: TextStyle(color: Colors.white, fontSize: 10.5, fontWeight: FontWeight.w800),
+                                  style: TextStyle(color: AppColors.accentVioletDark, fontSize: 10.5, fontWeight: FontWeight.w800),
                                 ),
                               ),
                             ),
                             // Slide 3: Audio & Video Call Coin Rates
                             _CompactPromoSlide(
-                              gradientColors: const [Color(0xFFF5F3FF), Color(0xFFEDE9FE)],
-                              borderColor: AppColors.accentViolet.withValues(alpha: 0.24),
+                              gradientColors: const [Colors.white, Colors.white],
+                              borderColor: AppColors.border,
                               badgeText: 'Rates',
-                              badgeColor: AppColors.accentViolet,
+                              badgeColor: AppColors.coral,
                               title: 'Audio $audioPerSec · Video $videoPerSec hearts/sec',
                               trailing: InkWell(
                                 borderRadius: BorderRadius.circular(999),
@@ -371,7 +371,7 @@ class _MeetTabState extends State<MeetTab> {
                                 child: Container(
                                   padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
                                   decoration: BoxDecoration(
-                                    color: AppColors.primaryPlum,
+                                    color: AppColors.accentViolet,
                                     borderRadius: BorderRadius.circular(999),
                                   ),
                                   child: const Text(
@@ -493,26 +493,14 @@ class _MeetTabState extends State<MeetTab> {
                     margin: const EdgeInsets.only(bottom: 14),
                     padding: const EdgeInsets.all(16),
                     decoration: BoxDecoration(
-                      gradient: LinearGradient(
-                        begin: Alignment.topLeft,
-                        end: Alignment.bottomRight,
-                        colors: h.isOnline && !h.isBusy
-                            ? [Colors.white, const Color(0xFFF6FDF9)]
-                            : [Colors.white, const Color(0xFFFBFAFE)],
-                      ),
+                      color: Colors.white,
                       borderRadius: BorderRadius.circular(24),
-                      border: Border.all(
-                        color: h.isOnline && !h.isBusy
-                            ? AppColors.onlineGreen.withValues(alpha: 0.42)
-                            : AppColors.border,
-                        width: h.isOnline && !h.isBusy ? 1.5 : 1.2,
-                      ),
+                      border: Border.all(color: AppColors.border, width: 1.2),
                       boxShadow: [
                         BoxShadow(
-                          color: (h.isOnline && !h.isBusy ? AppColors.onlineGreen : AppColors.primaryPlum)
-                              .withValues(alpha: 0.07),
-                          blurRadius: 18,
-                          offset: const Offset(0, 6),
+                          color: AppColors.primaryPlum.withValues(alpha: 0.04),
+                          blurRadius: 16,
+                          offset: const Offset(0, 5),
                         ),
                       ],
                     ),
@@ -535,7 +523,7 @@ class _MeetTabState extends State<MeetTab> {
                                           color: !h.isOnline
                                               ? AppColors.border
                                               : h.isBusy
-                                                  ? Colors.amber
+                                                  ? AppColors.coral
                                                   : AppColors.onlineGreen,
                                           width: 2,
                                         ),
@@ -550,9 +538,9 @@ class _MeetTabState extends State<MeetTab> {
                                         height: 13,
                                         decoration: BoxDecoration(
                                           color: !h.isOnline
-                                              ? Colors.grey
+                                              ? AppColors.textMuted
                                               : h.isBusy
-                                                  ? Colors.amber
+                                                  ? AppColors.coral
                                                   : AppColors.onlineGreen,
                                           shape: BoxShape.circle,
                                           border: Border.all(color: Colors.white, width: 2),
@@ -568,14 +556,14 @@ class _MeetTabState extends State<MeetTab> {
                                     color: !h.isOnline
                                         ? AppColors.background
                                         : h.isBusy
-                                            ? Colors.amber.shade50
+                                            ? AppColors.coralBg
                                             : AppColors.mintBg,
                                     borderRadius: BorderRadius.circular(999),
                                     border: Border.all(
                                       color: !h.isOnline
                                           ? AppColors.border
                                           : h.isBusy
-                                              ? Colors.amber.shade200
+                                              ? AppColors.coral.withValues(alpha: 0.3)
                                               : AppColors.onlineGreen.withValues(alpha: 0.35),
                                     ),
                                   ),
@@ -587,7 +575,7 @@ class _MeetTabState extends State<MeetTab> {
                                       color: !h.isOnline
                                           ? AppColors.textMuted
                                           : h.isBusy
-                                              ? Colors.amber.shade900
+                                              ? AppColors.coral
                                               : AppColors.mintDark,
                                     ),
                                   ),
@@ -870,10 +858,10 @@ class _MeetTabState extends State<MeetTab> {
                       width: 28,
                       height: 28,
                       decoration: BoxDecoration(
-                        color: AppColors.mint.withValues(alpha: 0.2),
+                        color: AppColors.coral.withValues(alpha: 0.18),
                         shape: BoxShape.circle,
                       ),
-                      child: const Icon(Icons.currency_rupee_rounded, color: AppColors.mint, size: 16),
+                      child: const Icon(Icons.favorite_rounded, color: AppColors.coral, size: 15),
                     ),
                     const SizedBox(width: 8),
                     Expanded(
@@ -904,7 +892,7 @@ class _MeetTabState extends State<MeetTab> {
                     TextButton(
                       onPressed: widget.onOpenWalletTab,
                       style: TextButton.styleFrom(
-                        foregroundColor: AppColors.mint,
+                        foregroundColor: Colors.white,
                         minimumSize: Size.zero,
                         padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
                         tapTargetSize: MaterialTapTargetSize.shrinkWrap,

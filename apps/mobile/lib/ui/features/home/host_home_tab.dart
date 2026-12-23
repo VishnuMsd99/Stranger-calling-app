@@ -91,13 +91,13 @@ class HostHomeTab extends StatelessWidget {
                 begin: Alignment.topLeft,
                 end: Alignment.bottomRight,
                 colors: isLive
-                    ? const [Color(0xFF065F46), Color(0xFF059669)]
+                    ? const [Color(0xFF221442), AppColors.accentVioletDark]
                     : const [AppColors.darkCallBg, Color(0xFF281952)],
               ),
               borderRadius: BorderRadius.circular(22),
               boxShadow: [
                 BoxShadow(
-                  color: (isLive ? AppColors.mint : AppColors.primaryPlum).withValues(alpha: 0.2),
+                  color: AppColors.primaryPlum.withValues(alpha: 0.18),
                   blurRadius: 18,
                   offset: const Offset(0, 8),
                 ),
@@ -123,7 +123,7 @@ class HostHomeTab extends StatelessWidget {
                               width: 8,
                               height: 8,
                               decoration: BoxDecoration(
-                                color: isLive ? const Color(0xFF6EE7B7) : const Color(0xFFC4B5FD),
+                                color: isLive ? AppColors.onlineGreen : const Color(0xFFC4B5FD),
                                 shape: BoxShape.circle,
                               ),
                             ),
@@ -174,7 +174,7 @@ class HostHomeTab extends StatelessWidget {
                     onPressed: () => appState.toggleOnlinePresence(),
                     style: ElevatedButton.styleFrom(
                       backgroundColor: Colors.white,
-                      foregroundColor: isLive ? AppColors.mintDark : AppColors.accentVioletDark,
+                      foregroundColor: AppColors.primaryPlum,
                       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
                     ),
                     icon: Icon(isLive ? Icons.pause_circle_outline_rounded : Icons.podcasts_rounded, size: 20),
@@ -208,7 +208,7 @@ class HostHomeTab extends StatelessWidget {
                       children: [
                         const Row(
                           children: [
-                            Icon(Icons.currency_rupee_rounded, size: 16, color: AppColors.mintDark),
+                            Icon(Icons.currency_rupee_rounded, size: 16, color: AppColors.accentViolet),
                             SizedBox(width: 4),
                             Flexible(
                               child: Text(
@@ -721,7 +721,7 @@ class _HostToppersCard extends StatelessWidget {
               const Expanded(
                 child: Row(
                   children: [
-                    Icon(Icons.emoji_events_rounded, size: 18, color: Color(0xFFD97706)),
+                    Icon(Icons.emoji_events_rounded, size: 18, color: AppColors.coral),
                     SizedBox(width: 6),
                     Flexible(
                       child: Text(
@@ -893,10 +893,10 @@ class _LeaderboardHostTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final rankColors = switch (entry.rank) {
-      1 => (const Color(0xFFFEF3C7), const Color(0xFFB45309)),
-      2 => (const Color(0xFFF1F5F9), const Color(0xFF475569)),
-      3 => (const Color(0xFFFFEDD5), const Color(0xFFC2410C)),
-      _ => (AppColors.softViolet, AppColors.accentViolet),
+      1 => (AppColors.coralBg, AppColors.coral),
+      2 => (AppColors.softViolet, AppColors.accentVioletDark),
+      3 => (AppColors.background, AppColors.primaryPlum),
+      _ => (AppColors.background, AppColors.textMuted),
     };
 
     return Container(

@@ -237,8 +237,8 @@ class _AuthScreenState extends State<AuthScreen> with TickerProviderStateMixin {
                             subtitle: 'Host · Earn per minute',
                             icon: Icons.mic_rounded,
                             selected: pickedGender == 'FEMALE',
-                            accent: AppColors.mint,
-                            softBg: AppColors.mintBg,
+                            accent: AppColors.coral,
+                            softBg: AppColors.coralBg,
                             onTap: verifying
                                 ? null
                                 : () => setSheetState(() => pickedGender = 'FEMALE'),
@@ -256,10 +256,10 @@ class _AuthScreenState extends State<AuthScreen> with TickerProviderStateMixin {
                         duration: const Duration(milliseconds: 160),
                         padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
                         decoration: BoxDecoration(
-                          color: is18Plus ? AppColors.mintBg : AppColors.background,
+                          color: is18Plus ? AppColors.softViolet : AppColors.background,
                           borderRadius: BorderRadius.circular(14),
                           border: Border.all(
-                            color: is18Plus ? AppColors.mint : AppColors.border,
+                            color: is18Plus ? AppColors.accentViolet : AppColors.border,
                             width: is18Plus ? 1.4 : 1,
                           ),
                         ),
@@ -270,7 +270,7 @@ class _AuthScreenState extends State<AuthScreen> with TickerProviderStateMixin {
                                   ? Icons.check_circle_rounded
                                   : Icons.radio_button_unchecked_rounded,
                               size: 20,
-                              color: is18Plus ? AppColors.mint : AppColors.textMuted,
+                              color: is18Plus ? AppColors.accentViolet : AppColors.textMuted,
                             ),
                             const SizedBox(width: 10),
                             const Expanded(
@@ -464,13 +464,13 @@ class _AuthScreenState extends State<AuthScreen> with TickerProviderStateMixin {
                       ),
                     ),
 
-                    // Left floating pink buddy badge
+                    // Left floating coral buddy badge
                     Positioned(
                       left: 26,
                       top: 32 + dy1,
-                      child: const _FloatingBuddyChip(
-                        color: Color(0xFFFFE4EC),
-                        borderColor: Color(0xFFFDA4AF),
+                      child: _FloatingBuddyChip(
+                        color: AppColors.coralBg,
+                        borderColor: AppColors.coral.withValues(alpha: 0.35),
                         icon: Icons.headphones_rounded,
                         iconColor: AppColors.coral,
                       ),
@@ -480,34 +480,34 @@ class _AuthScreenState extends State<AuthScreen> with TickerProviderStateMixin {
                     Positioned(
                       left: 72,
                       top: 6 + dy3,
-                      child: _MiniSparkBadge(
+                      child: const _MiniSparkBadge(
                         icon: Icons.chat_bubble_rounded,
-                        color: AppColors.accentViolet.withValues(alpha: 0.16),
+                        color: AppColors.softViolet,
                         iconColor: AppColors.accentViolet,
                       ),
                     ),
 
-                    // Right top blue buddy badge
+                    // Right top violet buddy badge
                     Positioned(
                       right: 34,
                       top: 8 + dy2,
-                      child: const _FloatingBuddyChip(
-                        color: Color(0xFFE0F2FE),
-                        borderColor: Color(0xFF7DD3FC),
+                      child: _FloatingBuddyChip(
+                        color: AppColors.softViolet,
+                        borderColor: AppColors.accentViolet.withValues(alpha: 0.28),
                         icon: Icons.mic_rounded,
-                        iconColor: Color(0xFF0284C7),
+                        iconColor: AppColors.accentViolet,
                       ),
                     ),
 
-                    // Right bottom warm peach buddy badge
+                    // Right bottom soft rose voicewave badge
                     Positioned(
                       right: 18,
                       bottom: 10 + dy1,
-                      child: const _FloatingBuddyChip(
-                        color: Color(0xFFFEF3C7),
-                        borderColor: Color(0xFFFCD34D),
+                      child: _FloatingBuddyChip(
+                        color: AppColors.coralBg,
+                        borderColor: AppColors.coral.withValues(alpha: 0.28),
                         icon: Icons.graphic_eq_rounded,
-                        iconColor: Color(0xFFD97706),
+                        iconColor: AppColors.coral,
                         size: 36,
                       ),
                     ),
@@ -520,12 +520,12 @@ class _AuthScreenState extends State<AuthScreen> with TickerProviderStateMixin {
                         gradient: const LinearGradient(
                           begin: Alignment.topLeft,
                           end: Alignment.bottomRight,
-                          colors: [AppColors.coral, Color(0xFFE11D48)],
+                          colors: [AppColors.accentViolet, AppColors.coral],
                         ),
                         shape: BoxShape.circle,
                         boxShadow: [
                           BoxShadow(
-                            color: AppColors.coral.withValues(alpha: 0.30),
+                            color: AppColors.accentViolet.withValues(alpha: 0.24),
                             blurRadius: 18,
                             offset: const Offset(0, 7),
                           ),
@@ -600,7 +600,7 @@ class _AuthScreenState extends State<AuthScreen> with TickerProviderStateMixin {
             begin: Alignment.topCenter,
             end: Alignment.bottomCenter,
             colors: [
-              Color(0xFFF3EEFF),
+              Color(0xFFF6F2FF),
               AppColors.background,
               Colors.white,
             ],
@@ -950,8 +950,8 @@ class _AuthScreenState extends State<AuthScreen> with TickerProviderStateMixin {
                                     onPressed: _submitting ? null : () => _tryDemoLogin('user-host-ml-1'),
                                     style: FilledButton.styleFrom(
                                       minimumSize: const Size(0, 38),
-                                      backgroundColor: AppColors.mintBg,
-                                      foregroundColor: AppColors.mintDark,
+                                      backgroundColor: AppColors.coralBg,
+                                      foregroundColor: AppColors.coral,
                                       padding: const EdgeInsets.symmetric(vertical: 9),
                                       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
                                     ),
@@ -970,21 +970,21 @@ class _AuthScreenState extends State<AuthScreen> with TickerProviderStateMixin {
                         child: Container(
                           padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
                           decoration: BoxDecoration(
-                            color: AppColors.mintBg,
+                            color: Colors.white,
                             borderRadius: BorderRadius.circular(10),
-                            border: Border.all(color: AppColors.mint.withValues(alpha: 0.25)),
+                            border: Border.all(color: AppColors.border),
                           ),
                           child: const Row(
                             mainAxisSize: MainAxisSize.min,
                             children: [
-                              Icon(Icons.verified_user_outlined, size: 14, color: AppColors.mintDark),
+                              Icon(Icons.verified_user_outlined, size: 14, color: AppColors.onlineGreen),
                               SizedBox(width: 6),
                               Flexible(
                                 child: Text(
                                   '100% Private · Verified Hosts · Trust Protected',
                                   maxLines: 1,
                                   overflow: TextOverflow.ellipsis,
-                                  style: TextStyle(fontSize: 11, fontWeight: FontWeight.w800, color: AppColors.mintDark),
+                                  style: TextStyle(fontSize: 11, fontWeight: FontWeight.w800, color: AppColors.primaryPlum),
                                 ),
                               ),
                             ],
@@ -1102,8 +1102,8 @@ class _AuthScreenState extends State<AuthScreen> with TickerProviderStateMixin {
                             const SizedBox(height: 12),
                             _ModernFeatureTile(
                               icon: Icons.timer_outlined,
-                              iconBg: AppColors.mintBg,
-                              iconColor: AppColors.mintDark,
+                              iconBg: AppColors.softViolet,
+                              iconColor: AppColors.accentViolet,
                               title: '${appState.rates.freeVibeCheckSeconds}s Free Vibe Check',
                               description: '0 hearts charged in first ${appState.rates.freeVibeCheckSeconds}s; ${appState.rates.audioCoinsPerMin} hearts/min after.',
                             ),
@@ -1118,8 +1118,8 @@ class _AuthScreenState extends State<AuthScreen> with TickerProviderStateMixin {
                             const SizedBox(height: 8),
                             const _ModernFeatureTile(
                               icon: Icons.verified_outlined,
-                              iconBg: Color(0xFFFEF3C7),
-                              iconColor: Color(0xFFD97706),
+                              iconBg: AppColors.coralBg,
+                              iconColor: AppColors.coral,
                               title: 'Hosts Earn Safely',
                               description: 'Women join free & verified hosts earn INR rewards per call.',
                             ),

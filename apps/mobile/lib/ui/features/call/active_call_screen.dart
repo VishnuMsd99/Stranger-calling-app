@@ -1225,9 +1225,9 @@ class _ActiveCallScreenState extends State<ActiveCallScreen>
                       Container(
                         padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 6),
                         decoration: BoxDecoration(
-                          color: AppColors.mint.withValues(alpha: 0.16),
+                          color: AppColors.darkCallSurface,
                           borderRadius: BorderRadius.circular(999),
-                          border: Border.all(color: AppColors.mint.withValues(alpha: 0.35)),
+                          border: Border.all(color: AppColors.darkCallBorder),
                         ),
                         child: Row(
                           mainAxisSize: MainAxisSize.min,
@@ -1235,14 +1235,14 @@ class _ActiveCallScreenState extends State<ActiveCallScreen>
                             Icon(
                               _activeCallType == 'VIDEO' ? Icons.videocam_rounded : Icons.graphic_eq_rounded,
                               size: 14,
-                              color: AppColors.mint,
+                              color: _callAccepted ? AppColors.onlineGreen : const Color(0xFFC4B5FD),
                             ),
                             const SizedBox(width: 5),
                             Text(
                               !_callAccepted
                                   ? (_activeCallType == 'VIDEO' ? 'Calling Video' : 'Calling Voice')
                                   : (_activeCallType == 'VIDEO' ? 'Video Call · Private' : 'HD Audio · Private'),
-                              style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w800, color: AppColors.mint),
+                              style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w800, color: Colors.white),
                             ),
                           ],
                         ),
@@ -1259,7 +1259,7 @@ class _ActiveCallScreenState extends State<ActiveCallScreen>
                               shape: BoxShape.circle,
                               border: Border.all(color: AppColors.darkCallBorder),
                             ),
-                            child: const Icon(Icons.auto_awesome_outlined, size: 16, color: Color(0xFFFDE68A)),
+                            child: const Icon(Icons.auto_awesome_outlined, size: 16, color: Color(0xFFE9D5FF)),
                           ),
                         ),
                         const SizedBox(width: 8),
@@ -1272,11 +1272,11 @@ class _ActiveCallScreenState extends State<ActiveCallScreen>
                           border: Border.all(color: AppColors.darkCallBorder),
                         ),
                         child: Text(
-                          isMale ? '🪙 $_remainingCoins' : '+₹${(_hostEarnedPaise / 100).toStringAsFixed(2)}',
-                          style: const TextStyle(
+                          isMale ? '♥ $_remainingCoins' : '+₹${(_hostEarnedPaise / 100).toStringAsFixed(2)}',
+                          style: TextStyle(
                             fontSize: 12,
                             fontWeight: FontWeight.w800,
-                            color: AppColors.mint,
+                            color: isMale ? const Color(0xFFFDA4AF) : const Color(0xFF6EE7B7),
                             fontFeatures: AppColors.tabularFigures,
                           ),
                         ),
@@ -1430,16 +1430,16 @@ class _ActiveCallScreenState extends State<ActiveCallScreen>
                                     Container(
                                       padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 7),
                                       decoration: BoxDecoration(
-                                        color: Colors.amber.withValues(alpha: 0.14),
+                                        color: AppColors.darkCallSurface,
                                         borderRadius: BorderRadius.circular(999),
-                                        border: Border.all(color: Colors.amber.withValues(alpha: 0.3)),
+                                        border: Border.all(color: AppColors.darkCallBorder),
                                       ),
                                       child: Text(
                                         'First ${widget.session.freeVibeCheckSeconds}s free once answered',
                                         style: const TextStyle(
                                           fontSize: 11.5,
                                           fontWeight: FontWeight.w700,
-                                          color: Color(0xFFFDE68A),
+                                          color: Color(0xFFE9D5FF),
                                         ),
                                       ),
                                     ),

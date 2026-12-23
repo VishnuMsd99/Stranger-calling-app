@@ -228,7 +228,7 @@ class _PreCallMatchingScreenState extends State<PreCallMatchingScreen> with Sing
                               Icon(
                                 isVideo ? Icons.videocam_rounded : Icons.call_rounded,
                                 size: 14,
-                                color: isVideo ? AppColors.coral : AppColors.mint,
+                                color: isVideo ? AppColors.coral : const Color(0xFFC4B5FD),
                               ),
                               const SizedBox(width: 6),
                               Flexible(
@@ -251,13 +251,14 @@ class _PreCallMatchingScreenState extends State<PreCallMatchingScreen> with Sing
                       Container(
                         padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
                         decoration: BoxDecoration(
-                          color: AppColors.mint.withValues(alpha: 0.16),
+                          color: Colors.white.withValues(alpha: 0.10),
                           borderRadius: BorderRadius.circular(999),
+                          border: Border.all(color: AppColors.darkCallBorder),
                         ),
                         child: Text(
                           'First ${freeSec}s free',
                           style: const TextStyle(
-                            color: AppColors.mint,
+                            color: Color(0xFFE9D5FF),
                             fontSize: 11,
                             fontWeight: FontWeight.w800,
                           ),
@@ -379,7 +380,8 @@ class _PreCallMatchingScreenState extends State<PreCallMatchingScreen> with Sing
                                 decoration: BoxDecoration(
                                   shape: BoxShape.circle,
                                   border: Border.all(
-                                    color: AppColors.mint.withValues(alpha: (1 - v) * 0.6),
+                                    color: (isVideo ? AppColors.coral : AppColors.accentViolet)
+                                        .withValues(alpha: (1 - v) * 0.55),
                                     width: 2,
                                   ),
                                 ),
@@ -393,7 +395,10 @@ class _PreCallMatchingScreenState extends State<PreCallMatchingScreen> with Sing
                                 padding: const EdgeInsets.all(4),
                                 decoration: BoxDecoration(
                                   shape: BoxShape.circle,
-                                  border: Border.all(color: AppColors.mint, width: 2.5),
+                                  border: Border.all(
+                                    color: isVideo ? AppColors.coral : AppColors.accentViolet,
+                                    width: 2.5,
+                                  ),
                                 ),
                                 child: AvatarArt(
                                   avatarId: _matchedHost!.avatarId,

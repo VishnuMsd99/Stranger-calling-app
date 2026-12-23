@@ -143,7 +143,7 @@ class _ProfileTabState extends State<ProfileTab> {
                     icon: Icon(
                       Icons.star_rounded,
                       size: 32,
-                      color: rating >= n ? Colors.amber : AppColors.border,
+                      color: rating >= n ? AppColors.coral : AppColors.border,
                     ),
                   );
                 }).toList(),
@@ -304,13 +304,13 @@ class _ProfileTabState extends State<ProfileTab> {
                           Container(
                             padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 3),
                             decoration: BoxDecoration(
-                              color: AppColors.mintBg,
+                              color: AppColors.softViolet,
                               borderRadius: BorderRadius.circular(999),
                             ),
                             child: Row(
                               mainAxisSize: MainAxisSize.min,
                               children: [
-                                const Icon(Icons.verified_rounded, size: 13, color: AppColors.mint),
+                                const Icon(Icons.verified_rounded, size: 13, color: AppColors.onlineGreen),
                                 const SizedBox(width: 4),
                                 Flexible(
                                   child: Text(
@@ -319,7 +319,7 @@ class _ProfileTabState extends State<ProfileTab> {
                                     style: const TextStyle(
                                       fontSize: 11,
                                       fontWeight: FontWeight.w800,
-                                      color: AppColors.mintDark,
+                                      color: AppColors.accentVioletDark,
                                       fontFeatures: AppColors.tabularFigures,
                                     ),
                                   ),
@@ -393,10 +393,14 @@ class _ProfileTabState extends State<ProfileTab> {
                   width: 42,
                   height: 42,
                   decoration: BoxDecoration(
-                    color: AppColors.mint.withValues(alpha: 0.2),
+                    color: (isFemale ? AppColors.accentViolet : AppColors.coral).withValues(alpha: 0.2),
                     borderRadius: BorderRadius.circular(14),
                   ),
-                  child: const Icon(Icons.currency_rupee_rounded, color: AppColors.mint, size: 22),
+                  child: Icon(
+                    isFemale ? Icons.currency_rupee_rounded : Icons.favorite_rounded,
+                    color: isFemale ? const Color(0xFFC4B5FD) : AppColors.coral,
+                    size: 21,
+                  ),
                 ),
                 const SizedBox(width: 12),
                 Expanded(
@@ -425,8 +429,8 @@ class _ProfileTabState extends State<ProfileTab> {
                 ElevatedButton(
                   onPressed: widget.onOpenWalletTab,
                   style: ElevatedButton.styleFrom(
-                    backgroundColor: AppColors.mint,
-                    foregroundColor: Colors.white,
+                    backgroundColor: Colors.white,
+                    foregroundColor: AppColors.primaryPlum,
                     minimumSize: const Size(98, 42),
                     padding: const EdgeInsets.symmetric(horizontal: 14),
                     shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(999)),
@@ -609,8 +613,8 @@ class _ProfileTabState extends State<ProfileTab> {
                 const Divider(height: 1, indent: 60, color: AppColors.border),
                 _ProfileMenuTile(
                   icon: Icons.history_rounded,
-                  iconBg: const Color(0xFFE0F2FE),
-                  iconColor: const Color(0xFF0284C7),
+                  iconBg: AppColors.softViolet,
+                  iconColor: AppColors.accentViolet,
                   title: 'Recent Call History',
                   subtitle: '${appState.recentCalls.length} recent sessions',
                   onTap: widget.onOpenAgainTab ?? () {},
@@ -618,8 +622,8 @@ class _ProfileTabState extends State<ProfileTab> {
                 const Divider(height: 1, indent: 60, color: AppColors.border),
                 _ProfileMenuTile(
                   icon: Icons.account_balance_wallet_rounded,
-                  iconBg: AppColors.mintBg,
-                  iconColor: AppColors.mintDark,
+                  iconBg: AppColors.coralBg,
+                  iconColor: AppColors.coral,
                   title: isFemale ? 'Earnings & UPI Payout' : 'Wallet & Add Hearts',
                   subtitle: isFemale ? 'Payout balance, daily streak & KYC' : 'Balance, coin packs & transactions',
                   onTap: widget.onOpenWalletTab ?? () {},
@@ -627,8 +631,8 @@ class _ProfileTabState extends State<ProfileTab> {
                 const Divider(height: 1, indent: 60, color: AppColors.border),
                 _ProfileMenuTile(
                   icon: Icons.translate_rounded,
-                  iconBg: const Color(0xFFFEF3C7),
-                  iconColor: const Color(0xFFD97706),
+                  iconBg: AppColors.softViolet,
+                  iconColor: AppColors.accentViolet,
                   title: 'Change Language',
                   subtitle: '${langOption.label} (${langOption.nativeName})',
                   onTap: _openLanguageSheet,
@@ -636,7 +640,7 @@ class _ProfileTabState extends State<ProfileTab> {
                 const Divider(height: 1, indent: 60, color: AppColors.border),
                 _ProfileMenuTile(
                   icon: Icons.settings_rounded,
-                  iconBg: const Color(0xFFF3F4F6),
+                  iconBg: AppColors.background,
                   iconColor: AppColors.primaryPlum,
                   title: 'Account Settings',
                   subtitle: 'App language, blocked & delete account',

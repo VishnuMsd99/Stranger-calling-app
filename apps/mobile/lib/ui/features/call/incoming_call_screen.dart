@@ -74,9 +74,9 @@ class _IncomingCallScreenState extends State<IncomingCallScreen> with SingleTick
                 Container(
                   padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 7),
                   decoration: BoxDecoration(
-                    color: AppColors.mint.withValues(alpha: 0.16),
+                    color: Colors.white.withValues(alpha: 0.10),
                     borderRadius: BorderRadius.circular(999),
-                    border: Border.all(color: AppColors.mint.withValues(alpha: 0.35)),
+                    border: Border.all(color: AppColors.darkCallBorder),
                   ),
                   child: Row(
                     mainAxisSize: MainAxisSize.min,
@@ -84,7 +84,7 @@ class _IncomingCallScreenState extends State<IncomingCallScreen> with SingleTick
                       Icon(
                         isVideo ? Icons.videocam_rounded : Icons.call_received_rounded,
                         size: 15,
-                        color: AppColors.mint,
+                        color: isVideo ? AppColors.coral : AppColors.onlineGreen,
                       ),
                       const SizedBox(width: 7),
                       Flexible(
@@ -93,7 +93,7 @@ class _IncomingCallScreenState extends State<IncomingCallScreen> with SingleTick
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                           style: const TextStyle(
-                            color: Color(0xFFD1FAE5),
+                            color: Colors.white,
                             fontSize: 12.5,
                             fontWeight: FontWeight.w800,
                           ),
@@ -121,7 +121,7 @@ class _IncomingCallScreenState extends State<IncomingCallScreen> with SingleTick
                             height: 148 + (v * 34),
                             decoration: BoxDecoration(
                               shape: BoxShape.circle,
-                              color: AppColors.mint.withValues(alpha: (1 - v) * 0.18),
+                              color: AppColors.accentViolet.withValues(alpha: (1 - v) * 0.22),
                             ),
                           ),
                           Container(
@@ -130,7 +130,7 @@ class _IncomingCallScreenState extends State<IncomingCallScreen> with SingleTick
                             decoration: BoxDecoration(
                               shape: BoxShape.circle,
                               border: Border.all(
-                                color: AppColors.accentViolet.withValues(alpha: (1 - v) * 0.55),
+                                color: AppColors.coral.withValues(alpha: (1 - v) * 0.45),
                                 width: 2,
                               ),
                             ),
@@ -143,7 +143,7 @@ class _IncomingCallScreenState extends State<IncomingCallScreen> with SingleTick
                       padding: const EdgeInsets.all(4),
                       decoration: BoxDecoration(
                         shape: BoxShape.circle,
-                        border: Border.all(color: AppColors.mint.withValues(alpha: 0.7), width: 2.5),
+                        border: Border.all(color: AppColors.accentViolet.withValues(alpha: 0.75), width: 2.5),
                       ),
                       child: AvatarArt(
                         avatarId: call.peer.avatarId,

@@ -200,19 +200,19 @@ class _PostCallScreenState extends State<PostCallScreen> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        // Emerald-accent Midnight Plum Host Settlement Hero Card
+        // CareNlove Midnight-Plum Host Settlement Hero Card
         Container(
           clipBehavior: Clip.antiAlias,
           decoration: BoxDecoration(
             gradient: const LinearGradient(
               begin: Alignment.topLeft,
               end: Alignment.bottomRight,
-              colors: [Color(0xFF152925), Color(0xFF1B3A32), Color(0xFF107758)],
+              colors: [Color(0xFF161224), Color(0xFF2B1B54), Color(0xFF4C1D95)],
             ),
             borderRadius: BorderRadius.circular(24),
             boxShadow: [
               BoxShadow(
-                color: AppColors.mintDark.withValues(alpha: 0.2),
+                color: AppColors.accentVioletDark.withValues(alpha: 0.2),
                 blurRadius: 18,
                 offset: const Offset(0, 8),
               ),
@@ -259,7 +259,7 @@ class _PostCallScreenState extends State<PostCallScreen> {
                                 '${widget.summary.callType} · ${widget.summary.topic}',
                                 maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
-                                style: const TextStyle(color: Color(0xFFC6F6E5), fontSize: 11.5, fontWeight: FontWeight.w600),
+                                style: const TextStyle(color: Color(0xFFDDD6FE), fontSize: 11.5, fontWeight: FontWeight.w600),
                               ),
                             ],
                           ),
@@ -293,7 +293,7 @@ class _PostCallScreenState extends State<PostCallScreen> {
                     const SizedBox(height: 16),
                     const Text(
                       'Session Reward Earned',
-                      style: TextStyle(color: Color(0xFFA7F3D0), fontSize: 11.5, fontWeight: FontWeight.w700),
+                      style: TextStyle(color: Color(0xFFDDD6FE), fontSize: 11.5, fontWeight: FontWeight.w700),
                     ),
                     const SizedBox(height: 4),
                     Row(
@@ -467,7 +467,7 @@ class _PostCallScreenState extends State<PostCallScreen> {
         ElevatedButton.icon(
           onPressed: widget.appState.dismissReceipt,
           style: ElevatedButton.styleFrom(
-            backgroundColor: AppColors.mintDark,
+            backgroundColor: AppColors.accentViolet,
             foregroundColor: Colors.white,
             minimumSize: const Size(0, 50),
           ),
@@ -724,7 +724,7 @@ class _PostCallScreenState extends State<PostCallScreen> {
                 icon: Icon(
                   Icons.star_rounded,
                   size: 32,
-                  color: _stars >= n ? Colors.amber : AppColors.border,
+                  color: _stars >= n ? AppColors.coral : AppColors.border,
                 ),
               );
             }).toList(),
