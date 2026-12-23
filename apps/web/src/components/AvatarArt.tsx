@@ -135,6 +135,24 @@ export function WaveMarkLogo({ size = 34 }: { size?: number }) {
   );
 }
 
+export function BrandWordmark({
+  appName = 'CareNlove',
+  className = 'text-lg',
+}: {
+  appName?: string;
+  className?: string;
+}) {
+  if (appName.toLowerCase() === 'carenlove') {
+    return (
+      <span className={`font-brand font-extrabold tracking-tight ${className}`}>
+        <span className="text-[#161224]">Care</span>
+        <span className="text-[#f43f5e]">Nlove</span>
+      </span>
+    );
+  }
+  return <span className={`font-brand font-extrabold tracking-tight text-[#161224] ${className}`}>{appName}</span>;
+}
+
 export function BuddyPairIllustration({ className = '' }: { className?: string }) {
   return (
     <svg viewBox="0 0 316 145" className={`animate-float-gentle ${className}`} aria-label="Two smiling headphone buddies">

@@ -38,7 +38,7 @@ import {
   X,
 } from 'lucide-react';
 import { io, Socket } from 'socket.io-client';
-import { AvatarArt, BuddyPairIllustration, resizeProfilePhoto, VoiceWave, WaveMarkLogo } from '@/components/AvatarArt';
+import { AvatarArt, BrandWordmark, BuddyPairIllustration, resizeProfilePhoto, VoiceWave, WaveMarkLogo } from '@/components/AvatarArt';
 const ActiveCallStage = dynamic(() => import('@/components/ActiveCallStage'), {
   ssr: false,
   loading: () => (
@@ -261,6 +261,7 @@ export default function HomePage() {
   const [devOtpHint, setDevOtpHint] = useState<string | null>(null);
   const [nickname, setNickname] = useState('');
   const [gender, setGender] = useState<'MALE' | 'FEMALE'>('MALE');
+  const [confirm18Plus, setConfirm18Plus] = useState(true);
   const [savedAccounts, setSavedAccounts] = useState<SavedAccount[]>([]);
   const [truecallerBusy, setTruecallerBusy] = useState(false);
   const [legalModalTab, setLegalModalTab] = useState<'terms' | 'privacy' | null>(null);
@@ -946,7 +947,7 @@ export default function HomePage() {
           gender,
           languages: [selectedLang, 'en'],
           acceptTerms: true,
-          confirm18Plus: true,
+          confirm18Plus,
         }),
       });
       localStorage.setItem('app_auth_token', res.token);
@@ -1755,46 +1756,49 @@ export default function HomePage() {
     return (
       <div className="min-h-screen">
         <header className="mx-auto flex max-w-6xl items-center justify-between px-4 py-4 sm:px-6 sm:py-5">
-          <div className="flex items-center gap-2.5 text-lg font-extrabold tracking-tight text-[#242035]">
+          <div className="flex items-center gap-2.5 text-lg font-extrabold tracking-tight text-[#161224]">
             <WaveMarkLogo size={34} />
-            <span className="font-brand">{appName}</span>
+            <BrandWordmark appName={appName} />
           </div>
           <nav className="flex items-center gap-2.5 text-xs font-bold">
             <Link
               href="/delete-account"
-              className="hidden rounded-full border border-[#e7e4ed] bg-white px-3.5 py-2 text-[#706b80] hover:text-[#242035] sm:inline-block"
+              className="hidden rounded-full border border-[#e9e5f2] bg-white px-3.5 py-2 text-[#6b657d] hover:text-[#161224] sm:inline-block"
             >
               Account deletion
             </Link>
             <Link
               href="/admin"
-              className="rounded-full border border-[#e7e4ed] bg-white px-3.5 py-2 text-[#242035] hover:bg-[#f0edff] hover:text-[#6845d7]"
+              className="rounded-full border border-[#e9e5f2] bg-white px-3.5 py-2 text-[#161224] hover:bg-[#f3eeff] hover:text-[#6d28d9]"
             >
               Staff desk
             </Link>
           </nav>
         </header>
 
-        <main className="animate-page-enter mx-auto flex max-w-2xl flex-col items-center gap-6 px-4 pb-12 pt-3 sm:px-6 sm:pb-16 sm:pt-6">
-          {/* 18+ Private Voice & Consent Video Pill */}
-          <div className="flex justify-center">
-            <span className="inline-flex items-center gap-2 rounded-full bg-[#f0edff] px-4 py-1.5 text-xs font-bold text-[#6845d7]">
-              <Lock className="h-3.5 w-3.5" />
-              18+ Private Voice & Consent Video
-            </span>
+        <main className="animate-page-enter mx-auto flex max-w-2xl flex-col items-center gap-5 px-4 pb-12 pt-2 sm:px-6 sm:pb-16 sm:pt-4">
+          {/* Centered CareNlove Brand Hero */}
+          <div className="flex flex-col items-center text-center">
+            <WaveMarkLogo size={58} />
+            <h1 className="mt-3 text-3xl font-extrabold tracking-tight sm:text-4xl">
+              <BrandWordmark appName={appName} className="text-3xl sm:text-4xl" />
+            </h1>
+            <p className="mt-1 text-xs font-semibold text-[#6b657d]">
+              Private voice &amp; video talks in your language
+            </p>
           </div>
 
-          {/* Login / Mobile Number & Quick Login Card ON TOP */}
+          {/* Clean Login / Sign Up Card */}
           <section className="w-full max-w-md">
-            <div className="card-interactive rounded-[26px] border border-[#e7e4ed] bg-white p-6 shadow-sm sm:p-7">
+            <div className="card-interactive rounded-[24px] border border-[#e9e5f2] bg-white p-6 shadow-sm sm:p-7">
               <div className="flex items-center justify-between gap-2">
-                <h2 className="text-2xl font-bold tracking-tight text-[#242035]">Quick login</h2>
-                <span className="rounded-full bg-[#f0edff] px-2.5 py-1 text-[11px] font-bold text-[#6845d7]">
+                <h2 className="text-xl font-bold tracking-tight text-[#161224]">Log in or Sign up</h2>
+                <span className="rounded-full bg-[#f3eeff] px-2.5 py-1 text-[11px] font-bold text-[#6d28d9]">
                   18+ Safe
                 </span>
               </div>
-              <p className="mt-1 text-xs leading-relaxed text-[#706b80]">
-                Your mobile number stays private for verification only — strangers see your alias.
+              <p className="mt-1 text-xs leading-relaxed text-[#6b657d]">
+                Enter your phone number to get started — strangers only see your alias.
               </p>
 
               {/* One-Tap Connected Accounts (Truecaller / Saved Verified Numbers on this device) */}
@@ -1835,27 +1839,12 @@ export default function HomePage() {
                 </div>
               )}
 
-              {/* Truecaller 1-Tap Login */}
-              {!otpSent && (
-                <div className="mt-4">
-                  <button
-                    type="button"
-                    disabled={truecallerBusy}
-                    onClick={handleTruecallerLogin}
-                    className="flex min-h-[46px] w-full items-center justify-center gap-2 rounded-2xl border border-[#0087FF]/30 bg-[#eef7ff] px-4 py-2.5 text-xs font-bold text-[#0066cc] transition hover:bg-[#e1f1ff] disabled:opacity-60"
-                  >
-                    <PhoneCall className="h-4 w-4" />
-                    {truecallerBusy ? 'Verifying with Truecaller...' : '1-Tap Login with Truecaller'}
-                  </button>
-                </div>
-              )}
-
               {!otpSent ? (
                 <form onSubmit={handleSendOtp} className="mt-4 space-y-3.5">
                   <div>
-                    <label className="block text-xs font-bold text-[#242035]">Enter mobile number</label>
-                    <div className="mt-1.5 flex items-center overflow-hidden rounded-2xl border border-[#e7e4ed] bg-[#fbfaf8] focus-within:border-[#6845d7]">
-                      <span className="border-r border-[#e7e4ed] bg-white px-3 py-3 text-xs font-bold text-[#242035]">
+                    <label className="block text-xs font-bold text-[#161224]">Mobile number</label>
+                    <div className="mt-1.5 flex items-center overflow-hidden rounded-2xl border border-[#e9e5f2] bg-[#f9f8fc] focus-within:border-[#6d28d9]">
+                      <span className="border-r border-[#e9e5f2] bg-white px-3 py-3 text-xs font-bold text-[#161224]">
                         +91
                       </span>
                       <input
@@ -1867,64 +1856,18 @@ export default function HomePage() {
                         maxLength={10}
                         value={phone}
                         onChange={(e) => setPhone(cleanLocalPhoneInput(e.target.value))}
-                        placeholder="98765 43210"
-                        className="w-full bg-transparent px-3.5 py-3 text-sm font-bold tracking-wide text-[#242035] outline-none"
+                        placeholder="Enter your phone number"
+                        className="w-full bg-transparent px-3.5 py-3 text-sm font-bold tracking-wide text-[#161224] outline-none"
                       />
-                    </div>
-                  </div>
-
-                  <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
-                    <div>
-                      <div className="flex items-center justify-between">
-                        <label className="block text-xs font-bold text-[#242035]">Alias (Optional)</label>
-                        <button
-                          type="button"
-                          onClick={pickRandomAlias}
-                          className="inline-flex items-center gap-1 text-[11px] font-bold text-[#6845d7] hover:underline"
-                        >
-                          <Shuffle className="h-3 w-3" />
-                          Random
-                        </button>
-                      </div>
-                      <input
-                        value={nickname}
-                        onChange={(e) => setNickname(e.target.value)}
-                        placeholder="e.g. Violet Fox"
-                        className="mt-1 w-full rounded-2xl border border-[#e7e4ed] bg-[#fbfaf8] px-3 py-2.5 text-xs font-medium text-[#242035] outline-none focus:border-[#6845d7]"
-                      />
-                    </div>
-
-                    <div>
-                      <label className="block text-xs font-bold text-[#242035]">Joining as</label>
-                      <div className="mt-1 grid grid-cols-2 gap-1 rounded-2xl bg-[#edeaf1] p-1">
-                        <button
-                          type="button"
-                          onClick={() => setGender('MALE')}
-                          className={`rounded-xl py-2 text-[11px] font-bold transition ${
-                            gender === 'MALE' ? 'bg-white text-[#6845d7] shadow-sm' : 'text-[#706b80]'
-                          }`}
-                        >
-                          Boy / Male
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => setGender('FEMALE')}
-                          className={`rounded-xl py-2 text-[11px] font-bold transition ${
-                            gender === 'FEMALE' ? 'bg-white text-[#107758] shadow-sm' : 'text-[#706b80]'
-                          }`}
-                        >
-                          Girl / Free
-                        </button>
-                      </div>
                     </div>
                   </div>
 
                   <button
                     type="submit"
                     disabled={sendingOtp}
-                    className="btn-press min-h-[48px] w-full rounded-2xl bg-[#6845d7] py-3 text-sm font-bold text-white transition hover:brightness-95 disabled:opacity-60"
+                    className="btn-press min-h-[48px] w-full rounded-2xl bg-[#6d28d9] py-3 text-sm font-bold text-white transition hover:brightness-95 disabled:opacity-60"
                   >
-                    {sendingOtp ? 'Sending OTP...' : 'Get OTP'}
+                    {sendingOtp ? 'Sending OTP...' : 'Get OTP →'}
                   </button>
                 </form>
               ) : (
@@ -2007,14 +1950,69 @@ export default function HomePage() {
                     </div>
                   </div>
 
+                  <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+                    <div>
+                      <div className="flex items-center justify-between">
+                        <label className="block text-xs font-bold text-[#161224]">Alias (Optional)</label>
+                        <button
+                          type="button"
+                          onClick={pickRandomAlias}
+                          className="inline-flex items-center gap-1 text-[11px] font-bold text-[#6d28d9] hover:underline"
+                        >
+                          <Shuffle className="h-3 w-3" />
+                          Random
+                        </button>
+                      </div>
+                      <input
+                        value={nickname}
+                        onChange={(e) => setNickname(e.target.value)}
+                        placeholder="e.g. Violet Fox"
+                        className="mt-1 w-full rounded-2xl border border-[#e9e5f2] bg-[#f9f8fc] px-3 py-2 text-xs font-medium text-[#161224] outline-none focus:border-[#6d28d9]"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-xs font-bold text-[#161224]">Joining as (Boy / Girl)</label>
+                      <div className="mt-1 grid grid-cols-2 gap-1 rounded-2xl bg-[#f3eeff] p-1">
+                        <button
+                          type="button"
+                          onClick={() => setGender('MALE')}
+                          className={`rounded-xl py-1.5 text-[11px] font-bold transition ${
+                            gender === 'MALE' ? 'bg-white text-[#6d28d9] shadow-sm' : 'text-[#6b657d]'
+                          }`}
+                        >
+                          Boy / Male
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setGender('FEMALE')}
+                          className={`rounded-xl py-1.5 text-[11px] font-bold transition ${
+                            gender === 'FEMALE' ? 'bg-white text-[#f43f5e] shadow-sm' : 'text-[#6b657d]'
+                          }`}
+                        >
+                          Girl / Free
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+
+                  <label className="flex cursor-pointer items-center gap-2.5 rounded-2xl border border-[#e9e5f2] bg-[#f9f8fc] px-3.5 py-2.5 text-xs font-bold text-[#161224]">
+                    <input
+                      type="checkbox"
+                      checked={confirm18Plus}
+                      onChange={(e) => setConfirm18Plus(e.target.checked)}
+                      className="h-4 w-4 accent-[#6d28d9]"
+                    />
+                    <span>I confirm I am 18+ years old</span>
+                  </label>
+
                   {otpError && (
-                    <p className="rounded-xl bg-[#ffebed] px-3 py-2 text-xs font-bold text-[#b62f3d]">{otpError}</p>
+                    <p className="rounded-xl bg-[#fff1f4] px-3 py-2 text-xs font-bold text-[#f43f5e]">{otpError}</p>
                   )}
 
                   <button
                     type="submit"
-                    disabled={verifyingOtp || otpCode.length < 4}
-                    className="btn-press min-h-[48px] w-full rounded-2xl bg-[#6845d7] py-3 text-sm font-bold text-white transition hover:brightness-95 disabled:opacity-50"
+                    disabled={verifyingOtp || otpCode.length < 4 || !confirm18Plus}
+                    className="btn-press min-h-[48px] w-full rounded-2xl bg-[#6d28d9] py-3 text-sm font-bold text-white transition hover:brightness-95 disabled:opacity-50"
                   >
                     {verifyingOtp ? 'Verifying...' : 'Verify & Enter'}
                   </button>
@@ -2042,14 +2040,14 @@ export default function HomePage() {
                   <button
                     type="button"
                     onClick={() => quickDemoLogin('user-caller-1')}
-                    className="rounded-2xl border border-[#e7e4ed] bg-[#fbfaf8] px-3 py-2.5 text-xs font-bold text-[#242035] hover:bg-[#f0edff] hover:text-[#6845d7]"
+                    className="rounded-2xl border border-[#e9e5f2] bg-[#f9f8fc] px-3 py-2.5 text-xs font-bold text-[#161224] hover:bg-[#f3eeff] hover:text-[#6d28d9]"
                   >
                     Arjun_99 (Boy Demo)
                   </button>
                   <button
                     type="button"
                     onClick={() => quickDemoLogin('user-host-ml-1')}
-                    className="rounded-2xl border border-[#e7e4ed] bg-[#ecf8f1] px-3 py-2.5 text-xs font-bold text-[#107758] hover:brightness-95"
+                    className="rounded-2xl border border-[#f43f5e]/20 bg-[#fff1f4] px-3 py-2.5 text-xs font-bold text-[#f43f5e] hover:brightness-95"
                   >
                     Nila_M (Girl Demo)
                   </button>
@@ -2057,10 +2055,10 @@ export default function HomePage() {
               </div>
 
               {/* Trust Badge + Terms of Use & Privacy Policy */}
-              <div className="mt-5 space-y-2 border-t border-[#e7e4ed] pt-4 text-center">
-                <div className="inline-flex items-center justify-center gap-1.5 rounded-full bg-[#ecf8f1] px-3 py-1 text-[11px] font-bold text-[#107758]">
-                  <ShieldCheck className="h-3.5 w-3.5 shrink-0" />
-                  All your details are 100% safe and secure
+              <div className="mt-5 space-y-2 border-t border-[#e9e5f2] pt-4 text-center">
+                <div className="inline-flex items-center justify-center gap-1.5 rounded-full border border-[#e9e5f2] bg-white px-3 py-1 text-[11px] font-bold text-[#161224]">
+                  <ShieldCheck className="h-3.5 w-3.5 shrink-0 text-[#10b981]" />
+                  100% Private · Verified Hosts · Trust Protected
                 </div>
                 <p className="text-[11px] leading-relaxed text-[#706b80]">
                   By tapping, you confirm you are 18+ and agree to our{' '}
@@ -2315,8 +2313,9 @@ export default function HomePage() {
 
   // LOGGED-IN 5-TAB APP SHELL
   const isFemaleUser = me.gender === 'FEMALE';
+  const firstTabLabel = isFemaleUser ? 'Go Live' : 'Host Live';
   const thirdTabLabel = isFemaleUser ? 'Pin' : 'Favorites';
-  const fourthTabLabel = me.gender === 'MALE' ? 'Hearts' : 'Studio';
+  const fourthTabLabel = isFemaleUser ? 'Earnings' : 'Wallet';
 
   return (
     <div
@@ -2329,11 +2328,9 @@ export default function HomePage() {
       {/* Top Bar */}
       <header className="sticky top-0 z-30 border-b border-[#e7e4ed] bg-[#fbfaf8]/90 backdrop-blur-lg">
         <div className="mx-auto flex max-w-5xl items-center justify-between gap-2 px-3.5 py-2.5 sm:gap-3 sm:px-6 sm:py-3">
-          <div className="flex min-w-0 items-center gap-2 text-base font-extrabold tracking-tight text-[#242035]">
+          <div className="flex min-w-0 items-center gap-2 text-base font-extrabold tracking-tight text-[#161224]">
             <WaveMarkLogo size={32} />
-            <span translate="no" className="font-brand truncate">
-              {appName}
-            </span>
+            <BrandWordmark appName={appName} className="truncate" />
             <span
               className={`ml-1 hidden items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-bold sm:inline-flex ${
                 socketConnected ? 'bg-[#ecf8f1] text-[#107758]' : 'bg-amber-50 text-amber-800'
@@ -2352,7 +2349,7 @@ export default function HomePage() {
           {/* Desktop 5-tab pill bar */}
           <nav className="hidden items-center gap-1 rounded-full border border-[#e7e4ed] bg-white p-1 md:flex">
             {[
-              { key: 'meet', label: 'Host Live' },
+              { key: 'meet', label: firstTabLabel },
               { key: 'again', label: 'Calls' },
               { key: 'favorites', label: thirdTabLabel },
               { key: 'wallet', label: fourthTabLabel },
@@ -2534,67 +2531,288 @@ export default function HomePage() {
         </div>
       )}
 
-      {/* TAB 1: HOST LIVE (Compact Sliding Banner + Live Hosts List) */}
-      {tab === 'meet' && (
-        <main key="meet" className="animate-page-enter mx-auto max-w-5xl space-y-4 px-3.5 pt-3 sm:space-y-5 sm:px-6 sm:pt-4">
-          {isFemaleUser && (
-            <section className="rounded-[22px] border border-[#e7e4ed] bg-white p-4">
-              <div className="flex flex-wrap items-center justify-between gap-3">
-                <div>
-                  <div className="flex items-center gap-2">
-                    <h2 className="text-sm font-bold text-[#242035]">Incoming Call Modes</h2>
-                    <span className="rounded-full bg-[#f0edff] px-2.5 py-0.5 text-[11px] font-bold text-[#5833c6]">
-                      {me.acceptsAudio !== false && me.acceptsVideo !== false
-                        ? 'Audio & Video'
-                        : me.acceptsVideo !== false
-                          ? 'Video Only'
-                          : 'Audio Only'}
-                    </span>
+      {/* TAB 1: GIRLS GO LIVE HOME vs BOYS HOST LIVE */}
+      {tab === 'meet' && isFemaleUser && (
+        <main key="meet-girl" className="animate-page-enter mx-auto max-w-4xl space-y-4 px-3.5 pt-4 sm:space-y-5 sm:px-6">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h1 className="text-xl font-extrabold tracking-tight text-[#161224] sm:text-2xl">
+                Welcome, {me.nickname}
+              </h1>
+              <p className="text-xs font-semibold text-[#6b657d]">{me.publicHandle} · Verified Host Desk</p>
+            </div>
+            <span
+              className={`rounded-full px-3 py-1 text-xs font-bold ${
+                me.kycStatus === 'APPROVED' ? 'bg-[#ecfdf5] text-[#059669]' : 'bg-[#f3eeff] text-[#6d28d9]'
+              }`}
+            >
+              {me.kycStatus === 'APPROVED' ? 'KYC Verified' : `KYC: ${me.kycStatus}`}
+            </span>
+          </div>
+
+          {/* CareNlove Go Live / Go Offline Hero Card */}
+          <section className="rounded-[24px] bg-gradient-to-br from-[#161224] via-[#281952] to-[#5b21b6] p-5 text-white shadow-sm sm:p-6">
+            <div className="flex items-center justify-between gap-3">
+              <span className="inline-flex items-center gap-2 rounded-full bg-white/15 px-3 py-1 text-xs font-bold">
+                <span className={`h-2 w-2 rounded-full ${me.isOnline ? 'bg-[#10b981]' : 'bg-[#c4b5fd]'}`} />
+                {me.isOnline ? 'Online · Receiving Calls' : 'Offline Mode'}
+              </span>
+              <Mic className="h-5 w-5 text-white/75" />
+            </div>
+            <h2 className="mt-4 text-xl font-extrabold sm:text-2xl">
+              {me.isOnline ? `You are live on ${appName}` : 'Go live to start receiving calls'}
+            </h2>
+            <p className="mt-1 text-xs leading-relaxed text-[#e9e2ff]">
+              {me.isOnline
+                ? `Callers in ${me.languages.map((c) => c.toUpperCase()).join(', ')} can ring you now. First ${rates.freeVibeCheckSeconds}s are free intro.`
+                : 'Toggle online whenever you are free to chat. Decline or report any call anytime.'}
+            </p>
+            <button
+              type="button"
+              onClick={toggleHostPresence}
+              className="btn-press mt-4 flex min-h-[46px] w-full items-center justify-center gap-2 rounded-2xl bg-white py-2.5 text-sm font-extrabold text-[#161224] transition hover:brightness-95"
+            >
+              <Mic className="h-4 w-4" />
+              {me.isOnline ? 'Go Offline' : 'Go Online Now'}
+            </button>
+          </section>
+
+          {/* Incoming Call Modes Card */}
+          <section className="rounded-[22px] border border-[#e9e5f2] bg-white p-5">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <h2 className="text-sm font-extrabold text-[#161224]">Incoming Call Modes</h2>
+                <p className="mt-0.5 text-xs text-[#6b657d]">
+                  Choose which calls boys see &amp; can ring right now.
+                </p>
+              </div>
+              <span
+                className={`rounded-full px-3 py-1 text-[11px] font-bold ${
+                  me.acceptsAudio === false || me.acceptsVideo === false
+                    ? 'bg-[#fff1f4] text-[#f43f5e]'
+                    : 'bg-[#f3eeff] text-[#6d28d9]'
+                }`}
+              >
+                {me.acceptsAudio !== false && me.acceptsVideo !== false
+                  ? 'Audio & Video'
+                  : me.acceptsVideo !== false
+                    ? 'Video Only'
+                    : 'Audio Only'}
+              </span>
+            </div>
+            <div className="mt-3 grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+              <button
+                type="button"
+                onClick={() => updateHostCallModes({ acceptsAudio: me.acceptsAudio === false })}
+                className={`flex items-center justify-between rounded-2xl border p-3.5 text-left transition ${
+                  me.acceptsAudio !== false
+                    ? 'border-[#6d28d9]/30 bg-[#f9f8fc]'
+                    : 'border-[#e9e5f2] bg-[#f9f8fc] opacity-75'
+                }`}
+              >
+                <div className="flex items-center gap-2.5">
+                  <span
+                    className={`flex h-9 w-9 items-center justify-center rounded-xl ${
+                      me.acceptsAudio !== false ? 'bg-[#f3eeff] text-[#6d28d9]' : 'bg-white text-[#6b657d]'
+                    }`}
+                  >
+                    <PhoneCall className="h-4 w-4" />
+                  </span>
+                  <div>
+                    <p className="text-xs font-extrabold text-[#161224]">Audio Calls</p>
+                    <p className="text-[11px] text-[#6b657d]">
+                      {me.acceptsAudio !== false ? 'Visible & open for voice' : 'Hidden from callers'}
+                    </p>
                   </div>
-                  <p className="mt-0.5 text-xs text-[#6e6782]">
-                    Turn Audio or Video ON/OFF anytime — callers only see & ring enabled modes.
-                  </p>
                 </div>
-                <div className="flex flex-wrap items-center gap-2">
-                  <button
-                    type="button"
-                    onClick={() => updateHostCallModes({ acceptsAudio: me.acceptsAudio === false })}
-                    className={`btn-press inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-bold transition ${
-                      me.acceptsAudio !== false
-                        ? 'bg-[#6845d7] text-white'
-                        : 'border border-[#e7e4ed] bg-[#fbfaf8] text-[#6e6782]'
+                <span
+                  className={`rounded-full px-2.5 py-1 text-[11px] font-bold ${
+                    me.acceptsAudio !== false ? 'bg-[#6d28d9] text-white' : 'bg-white text-[#6b657d] ring-1 ring-[#e9e5f2]'
+                  }`}
+                >
+                  {me.acceptsAudio !== false ? 'ON' : 'OFF'}
+                </span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => updateHostCallModes({ acceptsVideo: me.acceptsVideo === false })}
+                className={`flex items-center justify-between rounded-2xl border p-3.5 text-left transition ${
+                  me.acceptsVideo !== false
+                    ? 'border-[#f43f5e]/30 bg-[#f9f8fc]'
+                    : 'border-[#e9e5f2] bg-[#f9f8fc] opacity-75'
+                }`}
+              >
+                <div className="flex items-center gap-2.5">
+                  <span
+                    className={`flex h-9 w-9 items-center justify-center rounded-xl ${
+                      me.acceptsVideo !== false ? 'bg-[#fff1f4] text-[#f43f5e]' : 'bg-white text-[#6b657d]'
                     }`}
                   >
-                    <PhoneCall className="h-3.5 w-3.5" />
-                    Audio: {me.acceptsAudio !== false ? 'ON' : 'OFF'}
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => updateHostCallModes({ acceptsVideo: me.acceptsVideo === false })}
-                    className={`btn-press inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-bold transition ${
-                      me.acceptsVideo !== false
-                        ? 'bg-[#fc6149] text-white'
-                        : 'border border-[#e7e4ed] bg-[#fbfaf8] text-[#6e6782]'
-                    }`}
-                  >
-                    <Video className="h-3.5 w-3.5" />
-                    Video: {me.acceptsVideo !== false ? 'ON' : 'OFF'}
-                  </button>
-                  <button
-                    type="button"
-                    onClick={toggleHostPresence}
-                    className={`btn-press inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-bold transition ${
-                      me.isOnline ? 'bg-[#242035] text-white' : 'border border-[#e7e4ed] bg-[#fbfaf8] text-[#242035]'
-                    }`}
-                  >
-                    {me.isOnline ? 'Online' : 'Offline'}
-                  </button>
+                    <Video className="h-4 w-4" />
+                  </span>
+                  <div>
+                    <p className="text-xs font-extrabold text-[#161224]">Video Calls</p>
+                    <p className="text-[11px] text-[#6b657d]">
+                      {me.acceptsVideo !== false ? 'Visible · Mutual reveal' : 'Hidden from callers'}
+                    </p>
+                  </div>
                 </div>
+                <span
+                  className={`rounded-full px-2.5 py-1 text-[11px] font-bold ${
+                    me.acceptsVideo !== false ? 'bg-[#f43f5e] text-white' : 'bg-white text-[#6b657d] ring-1 ring-[#e9e5f2]'
+                  }`}
+                >
+                  {me.acceptsVideo !== false ? 'ON' : 'OFF'}
+                </span>
+              </button>
+            </div>
+          </section>
+
+          {/* Payout Balance + Daily Bonus Row */}
+          <section className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+            <button
+              type="button"
+              onClick={() => setTab('wallet')}
+              className="rounded-[20px] border border-[#e9e5f2] bg-white p-4 text-left transition hover:border-[#6d28d9]/30"
+            >
+              <p className="text-xs font-bold text-[#6b657d]">Payout Balance</p>
+              <p className="mt-1 text-2xl font-extrabold text-[#161224] tabular-nums">
+                ₹{(me.hostEarningsPaise / 100).toFixed(2)}
+              </p>
+              <p className="mt-1 text-[11px] font-bold text-[#6d28d9]">Tap to withdraw UPI →</p>
+            </button>
+            <button
+              type="button"
+              onClick={() => setTab('wallet')}
+              className="rounded-[20px] border border-[#e9e5f2] bg-white p-4 text-left transition hover:border-[#6d28d9]/30"
+            >
+              <p className="text-xs font-bold text-[#6b657d]">Daily Bonus</p>
+              <p className="mt-1 text-2xl font-extrabold text-[#161224] tabular-nums">
+                {walletSummary?.dailyStreak?.todayMinutes ?? 0} / {walletSummary?.dailyStreak?.targetMinutes ?? 30}m
+              </p>
+              <p className="mt-1 text-[11px] font-bold text-[#f43f5e]">
+                {walletSummary?.dailyStreak?.claimedToday ? 'Claimed today ✓' : 'Track streak in Earnings →'}
+              </p>
+            </button>
+          </section>
+
+          {/* Your Caller Card Preview */}
+          <section className="rounded-[22px] border border-[#e9e5f2] bg-white p-5">
+            <div className="flex items-center justify-between">
+              <h2 className="text-sm font-extrabold text-[#161224]">Your Caller Card Preview</h2>
+              <button
+                type="button"
+                onClick={() => setTab('me')}
+                className="text-xs font-bold text-[#6d28d9] hover:underline"
+              >
+                Edit Profile
+              </button>
+            </div>
+            <div className="mt-3 flex items-center gap-3">
+              <AvatarArt avatarId={me.avatarId} nickname={me.nickname} size={52} />
+              <div className="min-w-0 flex-1">
+                <p className="truncate text-sm font-extrabold text-[#161224]">{me.nickname}</p>
+                <p className="line-clamp-2 text-xs text-[#6b657d]">
+                  {me.bio || 'Add a friendly bio in Edit Profile to attract more calls.'}
+                </p>
+              </div>
+            </div>
+            <div className="mt-3 flex flex-wrap items-center gap-2 text-[11px] font-bold">
+              <span className="text-[#6b657d]">Boys see:</span>
+              {me.acceptsAudio !== false && (
+                <span className="inline-flex items-center gap-1 rounded-full bg-[#6d28d9] px-3 py-1 text-white">
+                  <PhoneCall className="h-3 w-3" /> Audio
+                </span>
+              )}
+              {me.acceptsVideo !== false && (
+                <span className="inline-flex items-center gap-1 rounded-full border border-[#6d28d9]/30 bg-[#f3eeff] px-3 py-1 text-[#5b21b6]">
+                  <Video className="h-3 w-3" /> Video Call
+                </span>
+              )}
+            </div>
+          </section>
+
+          {/* Pinned Callers Online */}
+          <section className="rounded-[22px] border border-[#e9e5f2] bg-white p-5">
+            <div className="flex items-center justify-between">
+              <h2 className="text-sm font-extrabold text-[#161224]">Pinned Callers Online</h2>
+              <button
+                type="button"
+                onClick={() => setTab('favorites')}
+                className="text-xs font-bold text-[#6d28d9] hover:underline"
+              >
+                See all ({favorites.length})
+              </button>
+            </div>
+            {favorites.filter((f) => f.isOnline).length === 0 ? (
+              <p className="mt-2 text-xs text-[#6b657d]">
+                Pin favorite callers from Calls or after any call to see them online here.
+              </p>
+            ) : (
+              <div className="mt-3 flex flex-wrap gap-2">
+                {favorites
+                  .filter((f) => f.isOnline)
+                  .slice(0, 6)
+                  .map((f) => (
+                    <button
+                      key={f.id}
+                      type="button"
+                      onClick={() => startDirectCall(f.id, 'AUDIO', f.moods?.[0])}
+                      className="btn-press inline-flex items-center gap-2 rounded-2xl border border-[#e9e5f2] bg-[#f9f8fc] px-3 py-2 text-xs font-bold text-[#161224] hover:border-[#6d28d9]/40"
+                    >
+                      <AvatarArt avatarId={f.avatarId} nickname={f.nickname} size={28} />
+                      <span>{f.nickname}</span>
+                      <span className="h-2 w-2 rounded-full bg-[#10b981]" />
+                    </button>
+                  ))}
+              </div>
+            )}
+          </section>
+
+          {/* App Top Performers Leaderboard */}
+          {leaderboard.length > 0 && (
+            <section className="rounded-[22px] border border-[#e9e5f2] bg-white p-5">
+              <div className="flex items-center justify-between">
+                <h2 className="text-sm font-extrabold text-[#161224]">App Top Performers</h2>
+                <span className="text-[11px] font-semibold text-[#6b657d]">Verified &amp; Alias-Only</span>
+              </div>
+              <div className="mt-3 grid grid-cols-1 gap-2 sm:grid-cols-2">
+                {leaderboard.slice(0, 5).map((entry) => (
+                  <div
+                    key={entry.id}
+                    className="flex items-center justify-between gap-2 rounded-2xl border border-[#e9e5f2] bg-[#f9f8fc] px-3 py-2.5"
+                  >
+                    <div className="flex min-w-0 items-center gap-2.5">
+                      <span
+                        className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-lg text-[11px] font-extrabold ${
+                          entry.rank === 1
+                            ? 'bg-[#fff1f4] text-[#f43f5e]'
+                            : entry.rank === 2
+                              ? 'bg-[#f3eeff] text-[#5b21b6]'
+                              : 'bg-white text-[#6b657d]'
+                        }`}
+                      >
+                        #{entry.rank}
+                      </span>
+                      <AvatarArt avatarId={entry.avatarId} nickname={entry.nickname} size={32} />
+                      <div className="min-w-0">
+                        <p className="truncate text-xs font-bold text-[#161224]">{entry.nickname}</p>
+                        <p className="truncate text-[10px] text-[#6b657d]">{entry.badge}</p>
+                      </div>
+                    </div>
+                    <span className="text-xs font-extrabold text-[#161224] tabular-nums">{entry.weeklyMinutes}m</span>
+                  </div>
+                ))}
               </div>
             </section>
           )}
+        </main>
+      )}
 
-          {/* Compact Top Sliding Banner */}
+      {/* TAB 1: BOYS HOST LIVE (Compact Sliding Banner + Live Hosts List) */}
+      {tab === 'meet' && !isFemaleUser && (
+        <main key="meet" className="animate-page-enter mx-auto max-w-5xl space-y-4 px-3.5 pt-3 sm:space-y-5 sm:px-6 sm:pt-4">
           <section className="space-y-2">
             {bannerSlide === 0 && (
               <div key="slide-0" className="animate-page-enter hero-banner rounded-[20px] p-3.5 text-white sm:rounded-[24px] sm:p-5">
@@ -4185,7 +4403,75 @@ export default function HomePage() {
 
           {meTabSection === 'profile' ? (
             <>
-              <form onSubmit={handleSaveProfile} className="space-y-4 rounded-[22px] border border-[#e7e4ed] bg-white p-6">
+              {/* Wallet / Payout Summary Card */}
+              <div className="flex items-center justify-between gap-3 rounded-[22px] bg-gradient-to-br from-[#161224] to-[#281a52] p-5 text-white">
+                <div className="flex items-center gap-3">
+                  <span
+                    className={`flex h-11 w-11 items-center justify-center rounded-2xl ${
+                      isFemaleUser ? 'bg-[#6d28d9]/30 text-[#c4b5fd]' : 'bg-[#f43f5e]/20 text-[#f43f5e]'
+                    }`}
+                  >
+                    {isFemaleUser ? <Wallet className="h-5 w-5" /> : <Heart className="h-5 w-5 fill-current" />}
+                  </span>
+                  <div>
+                    <p className="text-[11px] font-semibold text-[#d6ceeb]">
+                      {isFemaleUser ? 'Host Payout Wallet' : 'Wallet Balance'}
+                    </p>
+                    <p className="text-xl font-extrabold tabular-nums">
+                      {isFemaleUser ? `₹${(me.hostEarningsPaise / 100).toFixed(2)}` : `${me.coinBalance} Hearts`}
+                    </p>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setTab('wallet')}
+                  className="btn-press rounded-full bg-white px-4 py-2 text-xs font-extrabold text-[#161224]"
+                >
+                  {isFemaleUser ? 'Earnings' : '+ Add Hearts'}
+                </button>
+              </div>
+
+              {/* Quick Navigation Shortcuts */}
+              <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4">
+                <button
+                  type="button"
+                  onClick={() => setTab('again')}
+                  className="flex items-center gap-2 rounded-2xl border border-[#e9e5f2] bg-white px-3 py-2.5 text-left text-xs font-bold text-[#161224] hover:border-[#6d28d9]/30"
+                >
+                  <RotateCcw className="h-4 w-4 text-[#6d28d9]" />
+                  <span>Recent Calls</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setTab('favorites')}
+                  className="flex items-center gap-2 rounded-2xl border border-[#e9e5f2] bg-white px-3 py-2.5 text-left text-xs font-bold text-[#161224] hover:border-[#6d28d9]/30"
+                >
+                  {isFemaleUser ? (
+                    <Pin className="h-4 w-4 rotate-45 text-[#6d28d9]" />
+                  ) : (
+                    <Heart className="h-4 w-4 text-[#f43f5e]" />
+                  )}
+                  <span>{thirdTabLabel}</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setLangModalOpen(true)}
+                  className="flex items-center gap-2 rounded-2xl border border-[#e9e5f2] bg-white px-3 py-2.5 text-left text-xs font-bold text-[#161224] hover:border-[#6d28d9]/30"
+                >
+                  <Languages className="h-4 w-4 text-[#6d28d9]" />
+                  <span>Language</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setMeTabSection('safety')}
+                  className="flex items-center gap-2 rounded-2xl border border-[#e9e5f2] bg-white px-3 py-2.5 text-left text-xs font-bold text-[#161224] hover:border-[#6d28d9]/30"
+                >
+                  <Shield className="h-4 w-4 text-[#f43f5e]" />
+                  <span>Safety &amp; Help</span>
+                </button>
+              </div>
+
+              <form onSubmit={handleSaveProfile} className="space-y-4 rounded-[22px] border border-[#e9e5f2] bg-white p-6">
               <div className="flex flex-wrap items-center justify-between gap-3.5">
                 <div className="flex items-center gap-3.5">
                   <AvatarArt avatarId={editAvatar} nickname={editNickname || me.nickname} size={64} />
@@ -4387,6 +4673,16 @@ export default function HomePage() {
                   </form>
                 )}
               </section>
+
+              {/* Prominent Log out button on Profile */}
+              <button
+                type="button"
+                onClick={logout}
+                className="btn-press flex min-h-[48px] w-full items-center justify-center gap-2 rounded-2xl border border-[#f43f5e]/25 bg-[#fff1f4] py-3 text-sm font-extrabold text-[#f43f5e] transition hover:brightness-95"
+              >
+                <LogOut className="h-4 w-4" />
+                Log out
+              </button>
             </>
           ) : (
             <section className="space-y-4 rounded-[22px] border border-[#e7e4ed] bg-white p-6">
@@ -4540,10 +4836,10 @@ export default function HomePage() {
               <div className="flex flex-wrap gap-2.5 pt-2">
                 <button
                   onClick={logout}
-                  className="btn-press inline-flex items-center gap-1.5 rounded-2xl bg-[#f0edff] px-4 py-2.5 text-xs font-bold text-[#5833c6]"
+                  className="btn-press inline-flex items-center gap-1.5 rounded-2xl bg-[#f3eeff] px-4 py-2.5 text-xs font-bold text-[#6d28d9]"
                 >
                   <LogOut className="h-3.5 w-3.5" />
-                  Switch account
+                  Log out
                 </button>
                 <button
                   onClick={handleDeleteOwnAccount}
@@ -4653,7 +4949,7 @@ export default function HomePage() {
                     ))}
                   </div>
                   <div className="flex items-center gap-2 text-[10px]">
-                    <span className="font-semibold text-[#6e6782] tabular-nums">Bal {me.coinBalance}c</span>
+                    <span className="font-semibold text-[#6b657d] tabular-nums">Bal {me.coinBalance} ♥</span>
                     <button
                       type="button"
                       onClick={() => setTab('wallet')}
@@ -4672,10 +4968,10 @@ export default function HomePage() {
       <nav className="fixed bottom-0 left-0 right-0 z-30 border-t border-[#e7e4ed] bg-[#fffeff]/95 pb-[env(safe-area-inset-bottom)] backdrop-blur-lg md:hidden">
         <div className="mx-auto grid max-w-md grid-cols-5 py-2">
           {[
-            { key: 'meet', label: 'Host Live', Icon: Phone },
+            { key: 'meet', label: firstTabLabel, Icon: isFemaleUser ? Mic : Phone },
             { key: 'again', label: 'Calls', Icon: RotateCcw },
             { key: 'favorites', label: thirdTabLabel, Icon: isFemaleUser ? Pin : Heart },
-            { key: 'wallet', label: fourthTabLabel, Icon: me.gender === 'MALE' ? Heart : BarChart3 },
+            { key: 'wallet', label: fourthTabLabel, Icon: me.gender === 'MALE' ? Wallet : BarChart3 },
             { key: 'me', label: 'Me', Icon: User },
           ].map(({ key, label, Icon }) => (
             <button
