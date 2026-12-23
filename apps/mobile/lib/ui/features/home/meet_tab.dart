@@ -229,7 +229,7 @@ class _MeetTabState extends State<MeetTab> {
                                   SizedBox(width: 5),
                                   Flexible(
                                     child: Text(
-                                      'Total Remaining Coins',
+                                      'Total Remaining Hearts',
                                       maxLines: 1,
                                       overflow: TextOverflow.ellipsis,
                                       style: TextStyle(
@@ -270,7 +270,7 @@ class _MeetTabState extends State<MeetTab> {
                       ),
                       const SizedBox(height: 12),
                       Text(
-                        '🪙 ${me.coinBalance} Coins',
+                        '❤️ ${me.coinBalance} Hearts',
                         style: const TextStyle(
                           color: Colors.white,
                           fontSize: 28,
@@ -364,7 +364,7 @@ class _MeetTabState extends State<MeetTab> {
                               borderColor: AppColors.accentViolet.withValues(alpha: 0.24),
                               badgeText: 'Rates',
                               badgeColor: AppColors.accentViolet,
-                              title: 'Audio $audioPerSec · Video $videoPerSec coins/sec',
+                              title: 'Audio $audioPerSec · Video $videoPerSec hearts/sec',
                               trailing: InkWell(
                                 borderRadius: BorderRadius.circular(999),
                                 onTap: widget.onOpenWalletTab,
@@ -375,7 +375,7 @@ class _MeetTabState extends State<MeetTab> {
                                     borderRadius: BorderRadius.circular(999),
                                   ),
                                   child: const Text(
-                                    'Add Coins',
+                                    'Add Hearts',
                                     style: TextStyle(color: Colors.white, fontSize: 10.5, fontWeight: FontWeight.w800),
                                   ),
                                 ),
@@ -781,7 +781,7 @@ class _MeetTabState extends State<MeetTab> {
                                               style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w800, height: 1.1),
                                             ),
                                             Text(
-                                              '2 coins/sec',
+                                              '2 hearts/sec',
                                               style: TextStyle(
                                                 fontSize: 9.5,
                                                 fontWeight: FontWeight.w600,
@@ -824,7 +824,7 @@ class _MeetTabState extends State<MeetTab> {
                                                 style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w800, height: 1.1),
                                               ),
                                               Text(
-                                                '5 coins/sec',
+                                                '5 hearts/sec',
                                                 maxLines: 1,
                                                 overflow: TextOverflow.ellipsis,
                                                 style: TextStyle(
@@ -893,7 +893,7 @@ class _MeetTabState extends State<MeetTab> {
                             ),
                           ),
                           Text(
-                            '${appState.packs.first.totalCoins} coins',
+                            '${appState.packs.first.totalCoins} hearts',
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
                             style: const TextStyle(color: Color(0xFFD6CEEB), fontSize: 10),

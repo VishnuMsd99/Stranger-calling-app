@@ -26,6 +26,10 @@ body {
   -webkit-font-smoothing: antialiased;
 }
 
+.font-brand {
+  font-family: var(--font-display), var(--font-dm), sans-serif;
+}
+
 button,
 a,
 [role="button"],
@@ -36,7 +40,11 @@ textarea {
   -webkit-tap-highlight-color: transparent;
 }
 
-:where(button, a, input, select, textarea):focus-visible {
+:where(.font-brand {
+  font-family: var(--font-display), var(--font-dm), sans-serif;
+}
+
+button, a, input, select, textarea):focus-visible {
   outline: 2px solid var(--violet);
   outline-offset: 2px;
 }

@@ -213,7 +213,7 @@ interface AdminOverview {
 type AdminTab = 'live' | 'users' | 'kyc' | 'safety' | 'payouts' | 'packs' | 'settings';
 type UserFilter = 'all' | 'online' | 'hosts' | 'callers' | 'suspended';
 
-const DEFAULT_APP_NAME = process.env.NEXT_PUBLIC_APP_NAME || 'Webtooliner';
+const DEFAULT_APP_NAME = process.env.NEXT_PUBLIC_APP_NAME || 'CareNlove';
 
 function formatInr(paise: number): string {
   return `₹${(Number(paise || 0) / 100).toLocaleString('en-IN', { maximumFractionDigits: 0 })}`;

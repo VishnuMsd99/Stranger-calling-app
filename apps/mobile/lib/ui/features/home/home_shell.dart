@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../../app/app_state.dart';
 import '../../../app/theme.dart';
 import '../../core/avatar_art.dart';
+import '../../core/widgets.dart';
 import '../call/incoming_call_screen.dart';
 import 'again_tab.dart';
 import 'host_home_tab.dart';
@@ -91,39 +92,7 @@ class _HomeShellState extends State<HomeShell> {
               preferredSize: Size.fromHeight(1),
               child: Divider(height: 1, color: AppColors.border),
             ),
-            title: Row(
-              children: [
-                // Modern Coral-to-Violet brand soundwave mark
-                Container(
-                  width: 34,
-                  height: 34,
-                  decoration: const BoxDecoration(
-                    gradient: LinearGradient(
-                      begin: Alignment.topLeft,
-                      end: Alignment.bottomRight,
-                      colors: [AppColors.coral, AppColors.accentViolet],
-                    ),
-                    shape: BoxShape.circle,
-                  ),
-                  alignment: Alignment.center,
-                  child: const Icon(Icons.graphic_eq_rounded, color: Colors.white, size: 19),
-                ),
-                const SizedBox(width: 9),
-                const Flexible(
-                  child: Text(
-                    'Webtooliner',
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      fontSize: 16.5,
-                      fontWeight: FontWeight.w800,
-                      letterSpacing: -0.2,
-                      color: AppColors.primaryPlum,
-                    ),
-                  ),
-                ),
-              ],
-            ),
+            title: const CareNloveBrandHeader(iconSize: 34, fontSize: 18),
             actions: [
               if (isFemale)
                 Padding(

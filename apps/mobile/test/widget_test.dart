@@ -541,14 +541,14 @@ void main() {
       ),
     );
 
-    expect(find.text('Total Remaining Coins'), findsOneWidget);
-    expect(find.text('🪙 500 Coins'), findsOneWidget);
+    expect(find.text('Total Remaining Hearts'), findsOneWidget);
+    expect(find.text('❤️ 500 Hearts'), findsOneWidget);
     expect(find.textContaining('Indian Rupees:'), findsNothing);
 
     state.addCoinsLocally(900);
     await tester.pump();
 
-    expect(find.text('🪙 1400 Coins'), findsOneWidget);
+    expect(find.text('❤️ 1400 Hearts'), findsOneWidget);
     expect(find.byTooltip('Random Audio Call'), findsOneWidget);
     expect(find.byTooltip('Random Video Call'), findsOneWidget);
     expect(find.text('Tea break · Evening calls'), findsOneWidget);
@@ -556,14 +556,14 @@ void main() {
     expect(find.text('15s free preview · Audio 2 coins/sec · Video 5 coins/sec'), findsNothing);
     expect(find.byIcon(Icons.currency_rupee_rounded), findsWidgets);
 
-    // Swipe slider to verify 15s free preview & Audio/Video coin rates slides
+    // Swipe slider to verify 15s free preview & Audio/Video heart rates slides
     await tester.drag(find.byType(PageView), const Offset(-350, 0));
     await tester.pumpAndSettle();
     expect(find.textContaining('15s free preview'), findsOneWidget);
 
     await tester.drag(find.byType(PageView), const Offset(-350, 0));
     await tester.pumpAndSettle();
-    expect(find.text('Audio 2 · Video 5 coins/sec'), findsOneWidget);
+    expect(find.text('Audio 2 · Video 5 hearts/sec'), findsOneWidget);
   });
 
   testWidgets('ProfileTab shows modern Profile sections and EditProfilePage rejects under-18 DOB', (tester) async {
@@ -644,6 +644,8 @@ void main() {
     await tester.pumpAndSettle();
 
     await tester.scrollUntilVisible(find.text('Account Settings'), 200);
+    await tester.ensureVisible(find.text('Account Settings'));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('Account Settings'));
     await tester.pumpAndSettle();
 
@@ -680,7 +682,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('Available Balance'), findsOneWidget);
-    expect(find.text('Add Coins'), findsOneWidget);
+    expect(find.text('Add Hearts'), findsOneWidget);
     expect(find.text('Pay ₹199'), findsOneWidget);
     await tester.tap(find.text('₹99'));
     await tester.pump();
@@ -1206,6 +1208,7 @@ void main() {
     expect(find.text('Back to Go Live'), findsOneWidget);
     expect(find.text('Call Back Caller'), findsOneWidget);
     expect(find.text('Coins Used'), findsNothing);
+    expect(find.text('Hearts Used'), findsNothing);
 
     // 2) Male Caller End Screen
     final boyState = AppState()
@@ -1234,8 +1237,8 @@ void main() {
     );
 
     expect(find.text('Call Receipt'), findsOneWidget);
-    expect(find.text('Coins Used'), findsOneWidget);
-    expect(find.text('240c'), findsOneWidget);
+    expect(find.text('Hearts Used'), findsOneWidget);
+    expect(find.text('240 ♥'), findsOneWidget);
     expect(find.text('02:15'), findsOneWidget);
     expect(find.text('Call Again'), findsOneWidget);
     expect(find.text('Done'), findsOneWidget);

@@ -163,8 +163,8 @@ export function PostCallReceipt({
         <div className="card-interactive space-y-3 rounded-[21px] border border-[#e7e4ed] bg-white p-5">
           {userGender === 'MALE' ? (
             <div className="flex items-center justify-between">
-              <span className="text-sm font-medium text-[#706b80]">Coins charged</span>
-              <span className="text-2xl font-bold text-[#242035] tabular-nums">{summary.coinsSpent} Coins</span>
+              <span className="text-sm font-medium text-[#706b80]">Hearts used</span>
+              <span className="text-2xl font-bold text-[#242035] tabular-nums">{summary.coinsSpent} Hearts</span>
             </div>
           ) : (
             <div className="flex items-center justify-between">

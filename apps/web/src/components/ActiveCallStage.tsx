@@ -541,7 +541,7 @@ export default function ActiveCallStage({
       try {
         navigator.mediaSession.metadata = new MediaMetadata({
           title: `Call with ${session.peer.nickname}`,
-          artist: 'Webtooliner Private Booth',
+          artist: 'CareNlove Private Booth',
         });
         navigator.mediaSession.playbackState = 'playing';
         navigator.mediaSession.setActionHandler('play', () => ensureBackgroundAudioKeepAlive());

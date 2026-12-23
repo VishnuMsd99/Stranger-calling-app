@@ -5,7 +5,7 @@ import Link from 'next/link';
 import { FileText, ShieldCheck } from 'lucide-react';
 import { WaveMarkLogo } from '@/components/AvatarArt';
 
-const DEFAULT_APP_NAME = process.env.NEXT_PUBLIC_APP_NAME || 'Webtooliner';
+const DEFAULT_APP_NAME = process.env.NEXT_PUBLIC_APP_NAME || 'CareNlove';
 
 export default function TermsOfUsePage() {
   return (

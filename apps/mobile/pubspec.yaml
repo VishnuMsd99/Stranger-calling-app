@@ -63,7 +63,13 @@ dev_dependencies:
 flutter:
   generate: true
   uses-material-design: true
+  assets:
+    - assets/images/carenlove_icon.png
   fonts:
+    - family: BricolageGrotesque
+      fonts:
+        - asset: assets/fonts/BricolageGrotesque.ttf
+          weight: 800
     - family: DMSans
       fonts:
         - asset: assets/fonts/DMSans-Regular.ttf

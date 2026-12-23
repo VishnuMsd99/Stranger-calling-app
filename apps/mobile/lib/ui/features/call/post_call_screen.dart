@@ -132,22 +132,7 @@ class _PostCallScreenState extends State<PostCallScreen> {
         surfaceTintColor: Colors.transparent,
         title: Row(
           children: [
-            Container(
-              width: 30,
-              height: 30,
-              decoration: const BoxDecoration(color: AppColors.coral, shape: BoxShape.circle),
-              alignment: Alignment.center,
-              child: const Icon(Icons.graphic_eq_rounded, color: Colors.white, size: 17),
-            ),
-            const SizedBox(width: 8),
-            const Flexible(
-              child: Text(
-                'Webtooliner',
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(fontSize: 15, fontWeight: FontWeight.w800),
-              ),
-            ),
+            const Flexible(child: CareNloveBrandHeader(iconSize: 30, fontSize: 16.5)),
             const SizedBox(width: 8),
             Flexible(
               child: Container(
@@ -609,11 +594,11 @@ class _PostCallScreenState extends State<PostCallScreen> {
                         ),
                         const SizedBox(width: 8),
                         Expanded(
-                          child: _HeroStatChip(label: 'Coins Used', value: '${widget.summary.coinsSpent}c'),
+                          child: _HeroStatChip(label: 'Hearts Used', value: '${widget.summary.coinsSpent} ♥'),
                         ),
                         const SizedBox(width: 8),
                         Expanded(
-                          child: _HeroStatChip(label: 'Balance', value: '${meCoins}c'),
+                          child: _HeroStatChip(label: 'Balance', value: '$meCoins ♥'),
                         ),
                       ],
                     ),

@@ -151,7 +151,7 @@ class HostHomeTab extends StatelessWidget {
                 const SizedBox(height: 14),
                 Text(
                   isLive
-                      ? 'You are live on Webtooliner'
+                      ? 'You are live on CareNlove'
                       : 'Go live to start receiving calls',
                   style: const TextStyle(
                     color: Colors.white,
@@ -763,8 +763,8 @@ class _HostToppersCard extends StatelessWidget {
           const SizedBox(height: 4),
           Text(
             isDaily
-                ? 'Top hosts across Webtooliner today · Ranked by talk mins'
-                : 'Top hosts across Webtooliner over the last 7 days',
+                ? 'Top hosts across CareNlove today · Ranked by talk mins'
+                : 'Top hosts across CareNlove over the last 7 days',
             style: const TextStyle(fontSize: 11.5, color: AppColors.textMuted),
           ),
           if (myRank != null) ...[

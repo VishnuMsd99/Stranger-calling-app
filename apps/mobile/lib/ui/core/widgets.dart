@@ -118,3 +118,64 @@ class SectionHeader extends StatelessWidget {
     );
   }
 }
+
+/// Shared Pure-Round CareNlove icon + Bricolage Grotesque dual-tone wordmark.
+class CareNloveBrandHeader extends StatelessWidget {
+  const CareNloveBrandHeader({
+    super.key,
+    this.iconSize = 34,
+    this.fontSize = 18,
+  });
+
+  final double iconSize;
+  final double fontSize;
+
+  @override
+  Widget build(BuildContext context) {
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        ClipOval(
+          child: Image.asset(
+            'assets/images/carenlove_icon.png',
+            width: iconSize,
+            height: iconSize,
+            fit: BoxFit.cover,
+            errorBuilder: (_, _, _) => Container(
+              width: iconSize,
+              height: iconSize,
+              decoration: const BoxDecoration(
+                gradient: LinearGradient(
+                  colors: [AppColors.accentViolet, AppColors.coral],
+                  begin: Alignment.topLeft,
+                  end: Alignment.bottomRight,
+                ),
+                shape: BoxShape.circle,
+              ),
+              child: Icon(Icons.favorite_rounded, color: Colors.white, size: iconSize * 0.56),
+            ),
+          ),
+        ),
+        const SizedBox(width: 8),
+        Flexible(
+          child: Text.rich(
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            TextSpan(
+              style: TextStyle(
+                fontFamily: 'BricolageGrotesque',
+                fontSize: fontSize,
+                fontWeight: FontWeight.w800,
+                letterSpacing: -0.4,
+              ),
+              children: const [
+                TextSpan(text: 'Care', style: TextStyle(color: AppColors.primaryPlum)),
+                TextSpan(text: 'Nlove', style: TextStyle(color: AppColors.coral)),
+              ],
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+}

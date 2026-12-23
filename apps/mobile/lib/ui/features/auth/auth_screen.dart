@@ -352,7 +352,7 @@ class _AuthScreenState extends State<AuthScreen> with TickerProviderStateMixin {
         content: SingleChildScrollView(
           child: Text(
             isTerms
-                ? 'You must be 18+ to use Webtooliner. Zero tolerance for nudity, sexual solicitation, underage users, or sharing private phone/UPI numbers in public chat.'
+                ? 'You must be 18+ to use CareNlove. Zero tolerance for nudity, sexual solicitation, underage users, or sharing private phone/UPI numbers in public chat.'
                 : 'Your mobile number is stored strictly for OTP verification and never shared with other callers. Calls start with Voice and require two-party mutual reveal for Video.',
             style: const TextStyle(fontSize: 13, height: 1.45),
           ),
@@ -532,7 +532,15 @@ class _AuthScreenState extends State<AuthScreen> with TickerProviderStateMixin {
                         ],
                       ),
                       alignment: Alignment.center,
-                      child: const Icon(Icons.graphic_eq_rounded, color: Colors.white, size: 30),
+                      child: ClipOval(
+                        child: Image.asset(
+                          'assets/images/carenlove_icon.png',
+                          width: 64,
+                          height: 64,
+                          fit: BoxFit.cover,
+                          errorBuilder: (_, _, _) => const Icon(Icons.favorite_rounded, color: Colors.white, size: 30),
+                        ),
+                      ),
                     ),
                   ],
                 ),
@@ -547,15 +555,20 @@ class _AuthScreenState extends State<AuthScreen> with TickerProviderStateMixin {
             right: 0,
             child: Column(
               children: [
-                Text(
-                  'Webtooliner',
-                  textAlign: TextAlign.center,
-                  style: TextStyle(
-                    fontSize: 27,
-                    fontWeight: FontWeight.w800,
-                    letterSpacing: -0.5,
-                    color: AppColors.primaryPlum,
+                Text.rich(
+                  TextSpan(
+                    style: TextStyle(
+                      fontFamily: 'BricolageGrotesque',
+                      fontSize: 28,
+                      fontWeight: FontWeight.w800,
+                      letterSpacing: -0.6,
+                    ),
+                    children: [
+                      TextSpan(text: 'Care', style: TextStyle(color: AppColors.primaryPlum)),
+                      TextSpan(text: 'Nlove', style: TextStyle(color: AppColors.coral)),
+                    ],
                   ),
+                  textAlign: TextAlign.center,
                 ),
                 SizedBox(height: 3),
                 Text(
@@ -1092,7 +1105,7 @@ class _AuthScreenState extends State<AuthScreen> with TickerProviderStateMixin {
                               iconBg: AppColors.mintBg,
                               iconColor: AppColors.mintDark,
                               title: '${appState.rates.freeVibeCheckSeconds}s Free Vibe Check',
-                              description: '0 coins charged in first ${appState.rates.freeVibeCheckSeconds}s; ${appState.rates.audioCoinsPerMin}c/min after.',
+                              description: '0 hearts charged in first ${appState.rates.freeVibeCheckSeconds}s; ${appState.rates.audioCoinsPerMin} hearts/min after.',
                             ),
                             const SizedBox(height: 8),
                             const _ModernFeatureTile(

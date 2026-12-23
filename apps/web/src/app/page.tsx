@@ -196,7 +196,7 @@ declare global {
   }
 }
 
-const DEFAULT_APP_NAME = process.env.NEXT_PUBLIC_APP_NAME || 'Webtooliner';
+const DEFAULT_APP_NAME = process.env.NEXT_PUBLIC_APP_NAME || 'CareNlove';
 const AVATAR_OPTIONS = ['avatar-1', 'avatar-lotus', 'avatar-moon', 'avatar-star', 'avatar-wave', 'avatar-petal'];
 const SAVED_ACCOUNTS_KEY = 'app_saved_accounts';
 const DEFAULT_INDIAN_LANGUAGES: LanguageMeta[] = [
@@ -1233,8 +1233,8 @@ export default function HomePage() {
           key: order.razorpayKeyId,
           amount: order.amountPaise,
           currency: 'INR',
-          name: `${appName} Coins`,
-          description: `${pack.title} (${order.coinsToCredit} coins)`,
+          name: `${appName} Hearts`,
+          description: `${pack.title} (${order.coinsToCredit} Hearts)`,
           order_id: order.providerOrderId,
           handler: async (resp: { razorpay_payment_id: string; razorpay_signature: string }) => {
             const verified = await apiFetch<{ coinBalance: number; coinsAdded: number }>(
@@ -1250,7 +1250,7 @@ export default function HomePage() {
               },
               token
             );
-            notify(`Added ${verified.coinsAdded} coins`);
+            notify(`Added ${verified.coinsAdded} Hearts`);
             await refreshProfileAndData(token);
           },
         });
@@ -1270,7 +1270,7 @@ export default function HomePage() {
         },
         token
       );
-      notify(`Test Checkout: +${verified.coinsAdded} coins added`);
+      notify(`Test Checkout: +${verified.coinsAdded} Hearts added`);
       await refreshProfileAndData(token);
     } catch (err) {
       notify(err instanceof Error ? err.message : 'Checkout failed');
@@ -1719,9 +1719,9 @@ export default function HomePage() {
     return (
       <div className="min-h-screen">
         <header className="mx-auto flex max-w-6xl items-center justify-between px-4 py-4 sm:px-6 sm:py-5">
-          <div className="flex items-center gap-2.5 text-lg font-bold tracking-tight text-[#242035]">
+          <div className="flex items-center gap-2.5 text-lg font-extrabold tracking-tight text-[#242035]">
             <WaveMarkLogo size={34} />
-            <span>{appName}</span>
+            <span className="font-brand">{appName}</span>
           </div>
           <nav className="flex items-center gap-2.5 text-xs font-bold">
             <Link
@@ -2293,9 +2293,9 @@ export default function HomePage() {
       {/* Top Bar */}
       <header className="sticky top-0 z-30 border-b border-[#e7e4ed] bg-[#fbfaf8]/90 backdrop-blur-lg">
         <div className="mx-auto flex max-w-5xl items-center justify-between gap-2 px-3.5 py-2.5 sm:gap-3 sm:px-6 sm:py-3">
-          <div className="flex min-w-0 items-center gap-2 text-base font-bold tracking-tight text-[#242035]">
+          <div className="flex min-w-0 items-center gap-2 text-base font-extrabold tracking-tight text-[#242035]">
             <WaveMarkLogo size={32} />
-            <span translate="no" className="truncate">
+            <span translate="no" className="font-brand truncate">
               {appName}
             </span>
             <span

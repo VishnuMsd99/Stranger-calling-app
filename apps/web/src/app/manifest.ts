@@ -1,7 +1,7 @@
 import type { MetadataRoute } from 'next';
 
 export default function manifest(): MetadataRoute.Manifest {
-  const appName = process.env.NEXT_PUBLIC_APP_NAME || 'Webtooliner';
+  const appName = process.env.NEXT_PUBLIC_APP_NAME || 'CareNlove';
   return {
     name: `${appName} — Voice & Video Discovery`,
     short_name: appName,

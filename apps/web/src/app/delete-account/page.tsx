@@ -6,7 +6,7 @@ import { CheckCircle2, Trash2 } from 'lucide-react';
 import { WaveMarkLogo } from '@/components/AvatarArt';
 import { apiFetch } from '@/lib/api';
 
-const DEFAULT_APP_NAME = process.env.NEXT_PUBLIC_APP_NAME || 'Webtooliner';
+const DEFAULT_APP_NAME = process.env.NEXT_PUBLIC_APP_NAME || 'CareNlove';
 
 export default function DeleteAccountPublicPage() {
   const [phoneOrHandle, setPhoneOrHandle] = useState('');

@@ -35,7 +35,7 @@ class CallRepository {
     final rates = RateConfig.fromJson((res['rates'] as Map<String, dynamic>?) ?? const {});
     final ann = (res['announcement'] as Map<String, dynamic>?) ?? const {};
     return DiscoveryMeta(
-      appName: (res['appName'] as String?) ?? 'Webtooliner',
+      appName: (res['appName'] as String?) ?? 'CareNlove',
       languages: langs,
       moods: moods,
       rates: rates,

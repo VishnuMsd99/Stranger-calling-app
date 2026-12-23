@@ -388,6 +388,7 @@ class AppState extends ChangeNotifier {
         walletRepo.fetchSummary(t),
         callRepo.fetchSafetyOverview(t),
         authRepo.fetchSupportTickets(t),
+        walletRepo.fetchPacks(),
       ]);
       me = results[0] as SelfProfile;
       hosts = results[1] as List<PublicProfile>;
@@ -400,6 +401,10 @@ class AppState extends ChangeNotifier {
       safetyBlocks = (safety['blocks'] as List<dynamic>? ?? []).whereType<Map<String, dynamic>>().toList();
       final ticketRows = results[7] as List<Map<String, dynamic>>;
       supportTickets = ticketRows.map(SupportTicketItem.fromJson).toList();
+      final fetchedPacks = results[8] as List<CoinPack>;
+      if (fetchedPacks.isNotEmpty) {
+        packs = fetchedPacks;
+      }
       if (me?.isFemale ?? false) {
         await refreshHostLeaderboard(notify: false);
       }

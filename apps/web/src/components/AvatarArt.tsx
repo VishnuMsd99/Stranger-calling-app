@@ -124,15 +124,14 @@ export async function resizeProfilePhoto(file: File, targetSize = 256): Promise<
 
 export function WaveMarkLogo({ size = 34 }: { size?: number }) {
   return (
-    <span
+    <img
+      src="/carenlove-icon.png"
+      alt="CareNlove"
+      width={size}
+      height={size}
       style={{ width: size, height: size }}
-      className="inline-flex shrink-0 items-center justify-center rounded-xl bg-[#fc6149] text-white shadow-sm shadow-[#fc6149]/30 transition-transform duration-200 hover:scale-105"
-      aria-hidden="true"
-    >
-      <svg width={Math.round(size * 0.68)} height={Math.round(size * 0.68)} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round">
-        <path d="M3 10v4 M7 6v12 M12 3v18 M17 6v12 M21 10v4" />
-      </svg>
-    </span>
+      className="inline-block shrink-0 rounded-full object-cover shadow-sm transition-transform duration-200 hover:scale-105"
+    />
   );
 }
 

@@ -54,7 +54,7 @@ class _WalletStudioTabState extends State<WalletStudioTab> {
         widget.appState.addCoinsLocally(15);
         if (mounted) {
           ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(content: Text('+15 daily coins added! Balance: ${widget.appState.me?.coinBalance ?? 0}')),
+            SnackBar(content: Text('+15 daily hearts added! Balance: ${widget.appState.me?.coinBalance ?? 0}')),
           );
         }
         return;
@@ -98,7 +98,7 @@ class _WalletStudioTabState extends State<WalletStudioTab> {
           ScaffoldMessenger.of(context).showSnackBar(
             SnackBar(
               content: Text(
-                '${pack.totalCoins} coins recharged (₹${pack.priceInr})! Balance: ${widget.appState.me?.coinBalance ?? 0}',
+                '${pack.totalCoins} hearts recharged (₹${pack.priceInr})! Balance: ${widget.appState.me?.coinBalance ?? 0}',
               ),
             ),
           );
@@ -109,7 +109,7 @@ class _WalletStudioTabState extends State<WalletStudioTab> {
       if (order['provider'] == 'RAZORPAY') {
         if (mounted) {
           ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(content: Text('Complete Razorpay/Play checkout on call.webtooliner.com for live INR orders.')),
+            const SnackBar(content: Text('Complete Razorpay/Play checkout on carenlove.in for live INR orders.')),
           );
         }
         return;
@@ -127,7 +127,7 @@ class _WalletStudioTabState extends State<WalletStudioTab> {
       }
       await widget.appState.refreshAll();
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('${pack.totalCoins} coins added!')));
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('${pack.totalCoins} hearts added!')));
       }
     } catch (e) {
       if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(e.toString())));
@@ -146,7 +146,7 @@ class _WalletStudioTabState extends State<WalletStudioTab> {
         _promoCtrl.clear();
         if (mounted) {
           ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(content: Text('Promo applied (+50 coins)! Balance: ${widget.appState.me?.coinBalance ?? 0}')),
+            SnackBar(content: Text('Promo applied (+50 hearts)! Balance: ${widget.appState.me?.coinBalance ?? 0}')),
           );
         }
         return;
@@ -372,7 +372,7 @@ class _WalletStudioTabState extends State<WalletStudioTab> {
                                     ),
                                     const SizedBox(width: 6),
                                     const Text(
-                                      'Coins',
+                                      'Hearts',
                                       style: TextStyle(
                                         color: Color(0xFFD6CEEB),
                                         fontSize: 14,
@@ -487,7 +487,7 @@ class _WalletStudioTabState extends State<WalletStudioTab> {
                               label: Text(
                                 summary.dailyCheckin!.claimedToday
                                     ? 'Checked in today · Streak ${summary.dailyCheckin!.streakCount}'
-                                    : 'Claim Daily Free Coins',
+                                    : 'Claim Daily Free Hearts',
                                 style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w800),
                               ),
                             ),
@@ -505,7 +505,7 @@ class _WalletStudioTabState extends State<WalletStudioTab> {
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
                 Text(
-                  'Add Coins',
+                  'Add Hearts',
                   style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800, color: AppColors.primaryPlum),
                 ),
                 SizedBox(width: 8),
@@ -521,7 +521,31 @@ class _WalletStudioTabState extends State<WalletStudioTab> {
             ),
             const SizedBox(height: 10),
 
-            if (packs.isNotEmpty) ...[
+            if (packs.isEmpty) ...[
+              Container(
+                padding: const EdgeInsets.all(16),
+                decoration: BoxDecoration(
+                  color: Colors.white,
+                  borderRadius: BorderRadius.circular(18),
+                  border: Border.all(color: AppColors.border),
+                ),
+                child: Row(
+                  children: [
+                    const Expanded(
+                      child: Text(
+                        'Recharge packs unavailable right now.',
+                        style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600, color: AppColors.textMuted),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    OutlinedButton(
+                      onPressed: () => appState.refreshAll(),
+                      child: const Text('Reload'),
+                    ),
+                  ],
+                ),
+              ),
+            ] else ...[
               GridView.builder(
                 shrinkWrap: true,
                 physics: const NeverScrollableScrollPhysics(),
@@ -609,7 +633,7 @@ class _WalletStudioTabState extends State<WalletStudioTab> {
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
                               Text(
-                                '${pack.totalCoins} Coins',
+                                '${pack.totalCoins} Hearts',
                                 style: const TextStyle(
                                   fontSize: 13,
                                   fontWeight: FontWeight.w800,
@@ -1625,7 +1649,7 @@ class _WalletStudioTabState extends State<WalletStudioTab> {
                   mainAxisSize: MainAxisSize.min,
                   children: [
                     Text(
-                      '${selectedPack.totalCoins} Coins',
+                      '${selectedPack.totalCoins} Hearts',
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: const TextStyle(

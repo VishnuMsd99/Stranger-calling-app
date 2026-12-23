@@ -733,7 +733,7 @@ class _ActiveCallScreenState extends State<ActiveCallScreen>
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           const Text('🎁 Send a Gift', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800)),
-                          Text('🪙 $_remainingCoins coins available', style: const TextStyle(fontSize: 12, color: AppColors.accentViolet, fontWeight: FontWeight.w700)),
+                          Text('❤️ $_remainingCoins hearts available', style: const TextStyle(fontSize: 12, color: AppColors.accentViolet, fontWeight: FontWeight.w700)),
                         ],
                       ),
                       IconButton(onPressed: () => Navigator.pop(ctx), icon: const Icon(Icons.close)),
@@ -770,7 +770,7 @@ class _ActiveCallScreenState extends State<ActiveCallScreen>
                             children: [
                               Text(g.emoji, style: const TextStyle(fontSize: 24)),
                               Text(g.name, style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w700)),
-                              Text('🪙 ${g.coins}', style: const TextStyle(fontSize: 10, fontWeight: FontWeight.w800, color: AppColors.accentViolet)),
+                              Text('❤️ ${g.coins}', style: const TextStyle(fontSize: 10, fontWeight: FontWeight.w800, color: AppColors.accentViolet)),
                             ],
                           ),
                         ),

@@ -411,7 +411,7 @@ class _ProfileTabState extends State<ProfileTab> {
                       Text(
                         isFemale
                             ? '₹${(me.hostEarningsPaise / 100).toStringAsFixed(2)}'
-                            : '${me.coinBalance} Coins',
+                            : '${me.coinBalance} Hearts',
                         style: const TextStyle(
                           color: Colors.white,
                           fontSize: 20,
@@ -432,7 +432,7 @@ class _ProfileTabState extends State<ProfileTab> {
                     shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(999)),
                   ),
                   child: Text(
-                    isFemale ? 'Earnings' : '+ Add Coins',
+                    isFemale ? 'Earnings' : '+ Add Hearts',
                     style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w800),
                   ),
                 ),
@@ -620,7 +620,7 @@ class _ProfileTabState extends State<ProfileTab> {
                   icon: Icons.account_balance_wallet_rounded,
                   iconBg: AppColors.mintBg,
                   iconColor: AppColors.mintDark,
-                  title: isFemale ? 'Earnings & UPI Payout' : 'Wallet & Add Coins',
+                  title: isFemale ? 'Earnings & UPI Payout' : 'Wallet & Add Hearts',
                   subtitle: isFemale ? 'Payout balance, daily streak & KYC' : 'Balance, coin packs & transactions',
                   onTap: widget.onOpenWalletTab ?? () {},
                 ),
@@ -840,7 +840,7 @@ class _EditProfilePageState extends State<EditProfilePage> {
         _selectedDob = picked;
         _dobCtrl.text = _formatDob(picked);
         _error = _calculateAge(picked) < 18
-            ? 'You must be 18+ years old to use Webtooliner. Under-18 profiles are rejected.'
+            ? 'You must be 18+ years old to use CareNlove. Under-18 profiles are rejected.'
             : null;
       });
     }
@@ -916,7 +916,7 @@ class _EditProfilePageState extends State<EditProfilePage> {
       return;
     }
     if (dob != null && _calculateAge(dob) < 18) {
-      setState(() => _error = 'You must be 18+ years old to use Webtooliner. Under-18 profiles are rejected.');
+      setState(() => _error = 'You must be 18+ years old to use CareNlove. Under-18 profiles are rejected.');
       return;
     }
 
@@ -1506,7 +1506,7 @@ class _HelpSupportPageState extends State<_HelpSupportPage> {
                         DropdownButtonFormField<String>(
                           initialValue: _category,
                           items: const [
-                            DropdownMenuItem(value: 'Payment / Coins', child: Text('Payment / Coins')),
+                            DropdownMenuItem(value: 'Payment / Hearts', child: Text('Payment / Hearts')),
                             DropdownMenuItem(value: 'Host KYC / Payout', child: Text('Host KYC / Payout')),
                             DropdownMenuItem(value: 'Call Quality', child: Text('Call Quality')),
                             DropdownMenuItem(value: 'Account / Other', child: Text('Account / Other')),

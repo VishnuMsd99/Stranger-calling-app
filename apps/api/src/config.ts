@@ -7,7 +7,7 @@ dotenv.config();
 export const config = {
   nodeEnv: process.env.NODE_ENV || 'development',
   port: Number(process.env.PORT || 4000),
-  appName: process.env.APP_NAME || 'Webtooliner',
+  appName: process.env.APP_NAME || 'CareNlove',
   jwtSecret: process.env.JWT_SECRET || 'dev-only-secret-change-in-production-32chars',
   adminEmail: process.env.ADMIN_EMAIL || 'admin@webtooliner.com',
   adminPassword: process.env.ADMIN_PASSWORD || 'ChangeMeStrongAdminPass!123',
@@ -31,5 +31,5 @@ export const config = {
   razorpayWebhookSecret: process.env.RAZORPAY_WEBHOOK_SECRET || '',
   razorpayXAccountNumber: process.env.RAZORPAYX_ACCOUNT_NUMBER || '',
   truecallerPartnerKey: process.env.TRUECALLER_PARTNER_KEY || '',
-  googlePlayPackageName: process.env.GOOGLE_PLAY_PACKAGE_NAME || 'com.webtooliner.strangercall',
+  googlePlayPackageName: process.env.GOOGLE_PLAY_PACKAGE_NAME || 'in.carenlove.app',
 };
