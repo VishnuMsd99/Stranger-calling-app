@@ -21,6 +21,8 @@ class _WalletStudioTabState extends State<WalletStudioTab> {
   final _hoursCtrl = TextEditingController();
   String? _selectedPackId;
   int _calcMins = 60;
+  bool _estimatorVideo = false;
+  String _txFilter = 'ALL';
   bool _busy = false;
 
   @override
@@ -185,6 +187,18 @@ class _WalletStudioTabState extends State<WalletStudioTab> {
   Future<void> _requestPayout(int availablePaise) async {
     final t = widget.appState.token;
     if (t == null) return;
+    if (t == 'preview-demo-token') {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              'Preview: UPI payout request for ₹${(availablePaise / 100).toStringAsFixed(2)}',
+            ),
+          ),
+        );
+      }
+      return;
+    }
     setState(() => _busy = true);
     try {
       await widget.appState.walletRepo.requestPayout(
@@ -670,267 +684,777 @@ class _WalletStudioTabState extends State<WalletStudioTab> {
               ),
             ),
           ] else ...[
-            // PDF Screen 5: Female Host Studio
-            Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
-                const Text(
-                  'Host studio',
-                  style: TextStyle(fontSize: 22, fontWeight: FontWeight.w800, color: AppColors.primaryPlum),
-                ),
-                Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-                  decoration: BoxDecoration(
-                    color: me.kycStatus == 'APPROVED' ? AppColors.mintBg : AppColors.softViolet,
-                    borderRadius: BorderRadius.circular(999),
-                  ),
-                  child: Text(
-                    'KYC: ${me.kycStatus}',
-                    style: TextStyle(
-                      fontSize: 10.5,
-                      fontWeight: FontWeight.w800,
-                      color: me.kycStatus == 'APPROVED' ? AppColors.mintDark : AppColors.accentViolet,
-                    ),
-                  ),
-                ),
-              ],
-            ),
-            const SizedBox(height: 12),
+            // Modern Female Host Earnings Studio
+            Builder(
+              builder: (context) {
+                final minPayoutPaise = summary?.minPayoutPaise ?? 50000;
+                final payoutProgress = (me.hostEarningsPaise / (minPayoutPaise > 0 ? minPayoutPaise : 50000))
+                    .clamp(0.0, 1.0);
+                final remainingForMin = (minPayoutPaise - me.hostEarningsPaise).clamp(0, minPayoutPaise);
+                final todayEarnPaise = summary?.hostStats?.todayEarningsPaise ?? 0;
+                final weekEarnPaise = summary?.hostStats?.weeklyEarningsPaise ?? 0;
+                final todayTalkMins = summary?.hostStats?.todayMinutes ?? (summary?.dailyStreak?.todayMinutes ?? 0);
+                final weekTalkMins = summary?.hostStats?.weeklyMinutes ?? todayTalkMins;
+                final streakToday = summary?.dailyStreak?.todayMinutes ?? 0;
+                final streakTarget = summary?.dailyStreak?.targetMinutes ?? 30;
+                final streakBonusInr = ((summary?.dailyStreak?.bonusPaise ?? 5000) / 100).toStringAsFixed(0);
+                final streakRatio = (streakToday / (streakTarget > 0 ? streakTarget : 30)).clamp(0.0, 1.0);
+                final estRatePerMinInr = _estimatorVideo ? 9.0 : 3.6;
+                final estDailyInr = _calcMins * estRatePerMinInr;
+                final payouts = summary?.payouts ?? const <PayoutRequestItem>[];
 
-            // Deep Violet Payout Balance Card (PDF Screen 5)
-            Container(
-              padding: const EdgeInsets.all(20),
-              decoration: BoxDecoration(
-                gradient: const LinearGradient(
-                  begin: Alignment.topLeft,
-                  end: Alignment.bottomRight,
-                  colors: [AppColors.accentViolet, AppColors.accentVioletDark],
-                ),
-                borderRadius: BorderRadius.circular(24),
-              ),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    children: [
-                      const Text(
-                        'Available payout balance',
-                        style: TextStyle(color: Color(0xFFEDE9FE), fontSize: 12, fontWeight: FontWeight.w600),
-                      ),
-                      Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 3),
-                        decoration: BoxDecoration(
-                          color: Colors.white.withValues(alpha: 0.2),
-                          borderRadius: BorderRadius.circular(999),
+                return Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        const Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                'Earnings',
+                                style: TextStyle(fontSize: 22, fontWeight: FontWeight.w800, color: AppColors.primaryPlum),
+                              ),
+                              SizedBox(height: 1),
+                              Text(
+                                'UPI payouts & streak perks',
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w600, color: AppColors.textMuted),
+                              ),
+                            ],
+                          ),
                         ),
-                        child: Text(
-                          'Min ₹${((summary?.minPayoutPaise ?? 50000) / 100).toStringAsFixed(0)}',
-                          style: const TextStyle(color: Colors.white, fontSize: 10.5, fontWeight: FontWeight.w800),
+                        const SizedBox(width: 8),
+                        Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                          decoration: BoxDecoration(
+                            color: me.kycStatus == 'APPROVED' ? AppColors.mintBg : AppColors.softViolet,
+                            borderRadius: BorderRadius.circular(999),
+                            border: Border.all(
+                              color: (me.kycStatus == 'APPROVED' ? AppColors.mintDark : AppColors.accentViolet)
+                                  .withValues(alpha: 0.25),
+                            ),
+                          ),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Icon(
+                                me.kycStatus == 'APPROVED' ? Icons.verified_user_rounded : Icons.schedule_rounded,
+                                size: 12.5,
+                                color: me.kycStatus == 'APPROVED' ? AppColors.mintDark : AppColors.accentViolet,
+                              ),
+                              const SizedBox(width: 4),
+                              Text(
+                                'KYC: ${me.kycStatus}',
+                                style: TextStyle(
+                                  fontSize: 10.5,
+                                  fontWeight: FontWeight.w800,
+                                  color: me.kycStatus == 'APPROVED' ? AppColors.mintDark : AppColors.accentViolet,
+                                ),
+                              ),
+                            ],
+                          ),
                         ),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 6),
-                  Text(
-                    '₹${(me.hostEarningsPaise / 100).toStringAsFixed(2)}',
-                    style: const TextStyle(
-                      color: Colors.white,
-                      fontSize: 30,
-                      fontWeight: FontWeight.w800,
-                      fontFeatures: AppColors.tabularFigures,
+                      ],
                     ),
-                  ),
-                  const SizedBox(height: 6),
-                  const Text(
-                    'Before TDS / applicable deductions. Decline any call freely without ranking penalty.',
-                    style: TextStyle(color: Color(0xFFDDD6FE), fontSize: 11),
-                  ),
-                  const SizedBox(height: 12),
-                  SizedBox(
-                    width: double.infinity,
-                    child: ElevatedButton.icon(
-                      onPressed: _busy ? null : () => _requestPayout(me.hostEarningsPaise),
-                      icon: const Icon(Icons.account_balance_wallet_outlined, size: 17),
-                      label: const Text('Request UPI payout'),
-                      style: ElevatedButton.styleFrom(
-                        backgroundColor: Colors.white,
-                        foregroundColor: AppColors.accentVioletDark,
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-            const SizedBox(height: 14),
+                    const SizedBox(height: 12),
 
-            // Daily Streak Target Progress Bar (Emerald Green — PDF Screen 5)
-            Container(
-              padding: const EdgeInsets.all(16),
-              decoration: BoxDecoration(
-                color: Colors.white,
-                borderRadius: BorderRadius.circular(20),
-                border: Border.all(color: AppColors.border),
-              ),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    children: [
-                      const Row(
-                        children: [
-                          Icon(Icons.local_fire_department_rounded, color: AppColors.coral, size: 19),
-                          SizedBox(width: 6),
-                          Text(
-                            'Daily Streak Target',
-                            style: TextStyle(fontSize: 14, fontWeight: FontWeight.w800, color: AppColors.primaryPlum),
+                    // Hero Midnight-Plum & Violet Payout Vault Card
+                    Container(
+                      clipBehavior: Clip.antiAlias,
+                      decoration: BoxDecoration(
+                        gradient: const LinearGradient(
+                          begin: Alignment.topLeft,
+                          end: Alignment.bottomRight,
+                          colors: [Color(0xFF1F1538), Color(0xFF3F2786), Color(0xFF6845D7)],
+                        ),
+                        borderRadius: BorderRadius.circular(24),
+                        boxShadow: [
+                          BoxShadow(
+                            color: AppColors.accentVioletDark.withValues(alpha: 0.24),
+                            blurRadius: 18,
+                            offset: const Offset(0, 8),
                           ),
                         ],
                       ),
-                      Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                        decoration: BoxDecoration(
-                          color: const Color(0xFFFFF7ED),
-                          borderRadius: BorderRadius.circular(999),
-                        ),
-                        child: Text(
-                          '${summary?.dailyStreak?.todayMinutes ?? 0}/${summary?.dailyStreak?.targetMinutes ?? 30}m',
-                          style: const TextStyle(
-                            fontSize: 11,
-                            fontWeight: FontWeight.w800,
-                            color: Color(0xFFEA580C),
-                            fontFeatures: AppColors.tabularFigures,
+                      child: Stack(
+                        children: [
+                          Positioned(
+                            right: -34,
+                            top: -34,
+                            child: Container(
+                              width: 132,
+                              height: 132,
+                              decoration: BoxDecoration(
+                                shape: BoxShape.circle,
+                                color: Colors.white.withValues(alpha: 0.08),
+                              ),
+                            ),
                           ),
+                          Positioned(
+                            left: -24,
+                            bottom: -40,
+                            child: Container(
+                              width: 104,
+                              height: 104,
+                              decoration: BoxDecoration(
+                                shape: BoxShape.circle,
+                                color: AppColors.mint.withValues(alpha: 0.14),
+                              ),
+                            ),
+                          ),
+                          Padding(
+                            padding: const EdgeInsets.all(18),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Row(
+                                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                                  children: [
+                                    const Expanded(
+                                      child: Text(
+                                        'Available payout balance',
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: TextStyle(color: Color(0xFFE9E2FF), fontSize: 12, fontWeight: FontWeight.w600),
+                                      ),
+                                    ),
+                                    const SizedBox(width: 8),
+                                    Container(
+                                      padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 3.5),
+                                      decoration: BoxDecoration(
+                                        color: Colors.white.withValues(alpha: 0.16),
+                                        borderRadius: BorderRadius.circular(999),
+                                        border: Border.all(color: Colors.white.withValues(alpha: 0.18)),
+                                      ),
+                                      child: Text(
+                                        'Min ₹${(minPayoutPaise / 100).toStringAsFixed(0)}',
+                                        style: const TextStyle(color: Colors.white, fontSize: 10.5, fontWeight: FontWeight.w800),
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                                const SizedBox(height: 6),
+                                Row(
+                                  crossAxisAlignment: CrossAxisAlignment.center,
+                                  children: [
+                                    Expanded(
+                                      child: FittedBox(
+                                        fit: BoxFit.scaleDown,
+                                        alignment: Alignment.centerLeft,
+                                        child: Text(
+                                          '₹${(me.hostEarningsPaise / 100).toStringAsFixed(2)}',
+                                          style: const TextStyle(
+                                            color: Colors.white,
+                                            fontSize: 32,
+                                            fontWeight: FontWeight.w800,
+                                            height: 1.08,
+                                            fontFeatures: AppColors.tabularFigures,
+                                          ),
+                                        ),
+                                      ),
+                                    ),
+                                    const SizedBox(width: 8),
+                                    Container(
+                                      padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
+                                      decoration: BoxDecoration(
+                                        color: remainingForMin == 0
+                                            ? AppColors.mint.withValues(alpha: 0.22)
+                                            : Colors.white.withValues(alpha: 0.14),
+                                        borderRadius: BorderRadius.circular(10),
+                                      ),
+                                      child: Text(
+                                        remainingForMin == 0
+                                            ? 'Ready to withdraw'
+                                            : '${(payoutProgress * 100).round()}% of min',
+                                        style: const TextStyle(
+                                          color: Colors.white,
+                                          fontSize: 10.5,
+                                          fontWeight: FontWeight.w800,
+                                        ),
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                                const SizedBox(height: 10),
+                                ClipRRect(
+                                  borderRadius: BorderRadius.circular(999),
+                                  child: LinearProgressIndicator(
+                                    value: payoutProgress,
+                                    minHeight: 6,
+                                    backgroundColor: Colors.white.withValues(alpha: 0.16),
+                                    valueColor: AlwaysStoppedAnimation<Color>(
+                                      remainingForMin == 0 ? AppColors.mint : const Color(0xFFC4B5FD),
+                                    ),
+                                  ),
+                                ),
+                                const SizedBox(height: 6),
+                                Text(
+                                  remainingForMin == 0
+                                      ? 'Minimum threshold unlocked · Request direct UPI settlement anytime'
+                                      : 'Earn ₹${(remainingForMin / 100).toStringAsFixed(2)} more to unlock minimum UPI withdrawal',
+                                  style: const TextStyle(color: Color(0xFFDDD6FE), fontSize: 11, fontWeight: FontWeight.w600),
+                                ),
+                                const SizedBox(height: 12),
+                                Row(
+                                  children: [
+                                    Expanded(
+                                      child: Container(
+                                        padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 9),
+                                        decoration: BoxDecoration(
+                                          color: Colors.white.withValues(alpha: 0.11),
+                                          borderRadius: BorderRadius.circular(13),
+                                          border: Border.all(color: Colors.white.withValues(alpha: 0.12)),
+                                        ),
+                                        child: Column(
+                                          crossAxisAlignment: CrossAxisAlignment.start,
+                                          children: [
+                                            const Text(
+                                              'Today',
+                                              style: TextStyle(color: Color(0xFFD6CEEB), fontSize: 10.5, fontWeight: FontWeight.w700),
+                                            ),
+                                            const SizedBox(height: 2),
+                                            Text(
+                                              '₹${(todayEarnPaise / 100).toStringAsFixed(2)}',
+                                              maxLines: 1,
+                                              overflow: TextOverflow.ellipsis,
+                                              style: const TextStyle(
+                                                color: Colors.white,
+                                                fontSize: 15,
+                                                fontWeight: FontWeight.w800,
+                                                fontFeatures: AppColors.tabularFigures,
+                                              ),
+                                            ),
+                                            Text(
+                                              '${todayTalkMins}m talked',
+                                              maxLines: 1,
+                                              overflow: TextOverflow.ellipsis,
+                                              style: const TextStyle(color: Color(0xFFC4B5FD), fontSize: 10),
+                                            ),
+                                          ],
+                                        ),
+                                      ),
+                                    ),
+                                    const SizedBox(width: 10),
+                                    Expanded(
+                                      child: Container(
+                                        padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 9),
+                                        decoration: BoxDecoration(
+                                          color: Colors.white.withValues(alpha: 0.11),
+                                          borderRadius: BorderRadius.circular(13),
+                                          border: Border.all(color: Colors.white.withValues(alpha: 0.12)),
+                                        ),
+                                        child: Column(
+                                          crossAxisAlignment: CrossAxisAlignment.start,
+                                          children: [
+                                            const Text(
+                                              'This Week',
+                                              style: TextStyle(color: Color(0xFFD6CEEB), fontSize: 10.5, fontWeight: FontWeight.w700),
+                                            ),
+                                            const SizedBox(height: 2),
+                                            Text(
+                                              '₹${(weekEarnPaise / 100).toStringAsFixed(2)}',
+                                              maxLines: 1,
+                                              overflow: TextOverflow.ellipsis,
+                                              style: const TextStyle(
+                                                color: Colors.white,
+                                                fontSize: 15,
+                                                fontWeight: FontWeight.w800,
+                                                fontFeatures: AppColors.tabularFigures,
+                                              ),
+                                            ),
+                                            Text(
+                                              '${weekTalkMins}m talked',
+                                              maxLines: 1,
+                                              overflow: TextOverflow.ellipsis,
+                                              style: const TextStyle(color: Color(0xFFC4B5FD), fontSize: 10),
+                                            ),
+                                          ],
+                                        ),
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                                const SizedBox(height: 12),
+                                SizedBox(
+                                  width: double.infinity,
+                                  child: ElevatedButton.icon(
+                                    onPressed: _busy ? null : () => _requestPayout(me.hostEarningsPaise),
+                                    icon: const Icon(Icons.account_balance_wallet_outlined, size: 17),
+                                    label: const Text('Request UPI payout'),
+                                    style: ElevatedButton.styleFrom(
+                                      backgroundColor: Colors.white,
+                                      foregroundColor: AppColors.accentVioletDark,
+                                      minimumSize: const Size(0, 44),
+                                    ),
+                                  ),
+                                ),
+                                const SizedBox(height: 6),
+                                const Text(
+                                  'Before TDS / applicable deductions · Skip or decline calls anytime without penalty.',
+                                  style: TextStyle(color: Color(0xFFDDD6FE), fontSize: 10.5),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(height: 14),
+
+                    // Daily Streak Target Progress Card (Upgraded)
+                    Container(
+                      padding: const EdgeInsets.all(16),
+                      decoration: BoxDecoration(
+                        color: Colors.white,
+                        borderRadius: BorderRadius.circular(20),
+                        border: Border.all(color: AppColors.border),
+                      ),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Row(
+                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                            children: [
+                              Expanded(
+                                child: Row(
+                                  children: [
+                                    Container(
+                                      width: 30,
+                                      height: 30,
+                                      decoration: BoxDecoration(
+                                        color: const Color(0xFFFFF7ED),
+                                        borderRadius: BorderRadius.circular(9),
+                                      ),
+                                      child: const Icon(Icons.local_fire_department_rounded, color: AppColors.coral, size: 18),
+                                    ),
+                                    const SizedBox(width: 8),
+                                    const Flexible(
+                                      child: Text(
+                                        'Daily Streak Target',
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: TextStyle(fontSize: 14.5, fontWeight: FontWeight.w800, color: AppColors.primaryPlum),
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                              const SizedBox(width: 8),
+                              Container(
+                                padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
+                                decoration: BoxDecoration(
+                                  color: const Color(0xFFFFF7ED),
+                                  borderRadius: BorderRadius.circular(999),
+                                  border: Border.all(color: AppColors.coral.withValues(alpha: 0.25)),
+                                ),
+                                child: Text(
+                                  '$streakToday/${streakTarget}m',
+                                  style: const TextStyle(
+                                    fontSize: 11,
+                                    fontWeight: FontWeight.w800,
+                                    color: Color(0xFFEA580C),
+                                    fontFeatures: AppColors.tabularFigures,
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                          const SizedBox(height: 6),
+                          Text(
+                            'Talk $streakTarget paid mins today to earn +₹$streakBonusInr streak bonus',
+                            style: const TextStyle(fontSize: 11.5, color: AppColors.textMuted),
+                          ),
+                          const SizedBox(height: 10),
+                          ClipRRect(
+                            borderRadius: BorderRadius.circular(999),
+                            child: LinearProgressIndicator(
+                              value: streakRatio,
+                              minHeight: 10,
+                              backgroundColor: AppColors.mintBg,
+                              valueColor: const AlwaysStoppedAnimation<Color>(AppColors.mint),
+                            ),
+                          ),
+                          const SizedBox(height: 8),
+                          Row(
+                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                            children: [
+                              Expanded(
+                                child: Text(
+                                  summary?.dailyStreak?.claimedToday == true
+                                      ? '₹$streakBonusInr bonus credited today ✓'
+                                      : streakToday >= streakTarget
+                                          ? 'Target unlocked! Claim your ₹$streakBonusInr bonus'
+                                          : '${(streakTarget - streakToday).clamp(0, streakTarget)} mins left for +₹$streakBonusInr bonus',
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: TextStyle(
+                                    fontSize: 11,
+                                    fontWeight: FontWeight.w700,
+                                    color: streakToday >= streakTarget ? AppColors.mintDark : AppColors.textMuted,
+                                  ),
+                                ),
+                              ),
+                              const SizedBox(width: 8),
+                              Container(
+                                padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+                                decoration: BoxDecoration(
+                                  color: AppColors.mintBg,
+                                  borderRadius: BorderRadius.circular(6),
+                                ),
+                                child: Text(
+                                  '+₹$streakBonusInr',
+                                  style: const TextStyle(fontSize: 10.5, fontWeight: FontWeight.w800, color: AppColors.mintDark),
+                                ),
+                              ),
+                            ],
+                          ),
+                          if (summary?.dailyStreak?.canClaim == true) ...[
+                            const SizedBox(height: 10),
+                            SizedBox(
+                              width: double.infinity,
+                              child: ElevatedButton(
+                                onPressed: _busy ? null : _claimStreak,
+                                style: ElevatedButton.styleFrom(backgroundColor: AppColors.mint),
+                                child: Text('Claim +₹$streakBonusInr Streak Bonus'),
+                              ),
+                            ),
+                          ],
+                        ],
+                      ),
+                    ),
+                    const SizedBox(height: 14),
+
+                    // Interactive Earnings Estimator (Audio / Video + Daily/Weekly/Monthly Projections)
+                    Container(
+                      padding: const EdgeInsets.all(16),
+                      decoration: BoxDecoration(
+                        color: Colors.white,
+                        borderRadius: BorderRadius.circular(20),
+                        border: Border.all(color: AppColors.border),
+                      ),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Row(
+                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                            children: [
+                              const Expanded(
+                                child: Row(
+                                  children: [
+                                    Icon(Icons.calculate_rounded, size: 18, color: AppColors.accentViolet),
+                                    SizedBox(width: 6),
+                                    Flexible(
+                                      child: Text(
+                                        'Earnings Estimator',
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: TextStyle(fontWeight: FontWeight.w800, fontSize: 14.5, color: AppColors.primaryPlum),
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                              const SizedBox(width: 8),
+                              Container(
+                                padding: const EdgeInsets.all(3),
+                                decoration: BoxDecoration(
+                                  color: AppColors.background,
+                                  borderRadius: BorderRadius.circular(999),
+                                  border: Border.all(color: AppColors.border),
+                                ),
+                                child: Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    _EstimatorModeChip(
+                                      label: 'Audio',
+                                      selected: !_estimatorVideo,
+                                      onTap: () => setState(() => _estimatorVideo = false),
+                                    ),
+                                    _EstimatorModeChip(
+                                      label: 'Video',
+                                      selected: _estimatorVideo,
+                                      onTap: () => setState(() => _estimatorVideo = true),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ],
+                          ),
+                          const SizedBox(height: 6),
+                          Text(
+                            '$_calcMins paid ${_estimatorVideo ? "video" : "audio"} mins/day at ₹${estRatePerMinInr.toStringAsFixed(2)}/min',
+                            style: const TextStyle(fontSize: 12, color: AppColors.textMuted),
+                          ),
+                          Slider(
+                            value: _calcMins.toDouble(),
+                            min: 15,
+                            max: 240,
+                            divisions: 15,
+                            activeColor: AppColors.accentViolet,
+                            onChanged: (v) => setState(() => _calcMins = v.round()),
+                          ),
+                          Row(
+                            children: [
+                              Expanded(
+                                child: _EstimateBox(
+                                  label: 'Daily',
+                                  value: '₹${estDailyInr.toStringAsFixed(0)}',
+                                  highlight: false,
+                                ),
+                              ),
+                              const SizedBox(width: 8),
+                              Expanded(
+                                child: _EstimateBox(
+                                  label: 'Weekly',
+                                  value: '₹${(estDailyInr * 7).toStringAsFixed(0)}',
+                                  highlight: false,
+                                ),
+                              ),
+                              const SizedBox(width: 8),
+                              Expanded(
+                                child: _EstimateBox(
+                                  label: 'Monthly',
+                                  value: '₹${(estDailyInr * 30).toStringAsFixed(0)}',
+                                  highlight: true,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(height: 14),
+
+                    // Recent UPI Payout Requests (if any)
+                    if (payouts.isNotEmpty) ...[
+                      Container(
+                        padding: const EdgeInsets.all(16),
+                        decoration: BoxDecoration(
+                          color: Colors.white,
+                          borderRadius: BorderRadius.circular(20),
+                          border: Border.all(color: AppColors.border),
+                        ),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Row(
+                              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                              children: [
+                                const Expanded(
+                                  child: Text(
+                                    'Recent UPI Payouts',
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: TextStyle(fontWeight: FontWeight.w800, fontSize: 14.5, color: AppColors.primaryPlum),
+                                  ),
+                                ),
+                                Text(
+                                  '${payouts.length} requests',
+                                  style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: AppColors.textMuted),
+                                ),
+                              ],
+                            ),
+                            const SizedBox(height: 10),
+                            for (var i = 0; i < payouts.take(3).length; i++) ...[
+                              if (i > 0) const Divider(height: 14, color: AppColors.border),
+                              Builder(
+                                builder: (_) {
+                                  final p = payouts[i];
+                                  final statusColor = p.status == 'PAID'
+                                      ? AppColors.mintDark
+                                      : p.status == 'REJECTED'
+                                          ? AppColors.danger
+                                          : const Color(0xFFB45309);
+                                  final statusBg = p.status == 'PAID'
+                                      ? AppColors.mintBg
+                                      : p.status == 'REJECTED'
+                                          ? AppColors.coralBg
+                                          : const Color(0xFFFEF3C7);
+                                  return Row(
+                                    children: [
+                                      Expanded(
+                                        child: Column(
+                                          crossAxisAlignment: CrossAxisAlignment.start,
+                                          children: [
+                                            Text(
+                                              p.upiId.isNotEmpty ? p.upiId : 'Private UPI',
+                                              maxLines: 1,
+                                              overflow: TextOverflow.ellipsis,
+                                              style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: AppColors.primaryPlum),
+                                            ),
+                                            Text(
+                                              'Net ₹${(p.netPaise / 100).toStringAsFixed(2)} (TDS ₹${(p.tdsPaise / 100).toStringAsFixed(0)})',
+                                              maxLines: 1,
+                                              overflow: TextOverflow.ellipsis,
+                                              style: const TextStyle(fontSize: 11, color: AppColors.textMuted),
+                                            ),
+                                          ],
+                                        ),
+                                      ),
+                                      const SizedBox(width: 8),
+                                      Container(
+                                        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                                        decoration: BoxDecoration(color: statusBg, borderRadius: BorderRadius.circular(999)),
+                                        child: Text(
+                                          p.status,
+                                          style: TextStyle(fontSize: 10, fontWeight: FontWeight.w800, color: statusColor),
+                                        ),
+                                      ),
+                                    ],
+                                  );
+                                },
+                              ),
+                            ],
+                          ],
                         ),
                       ),
+                      const SizedBox(height: 14),
                     ],
-                  ),
-                  const SizedBox(height: 4),
-                  const Text(
-                    'Talk 30 paid mins today to earn +₹50 bonus',
-                    style: TextStyle(fontSize: 11.5, color: AppColors.textMuted),
-                  ),
-                  const SizedBox(height: 10),
-                  ClipRRect(
-                    borderRadius: BorderRadius.circular(999),
-                    child: LinearProgressIndicator(
-                      value: ((summary?.dailyStreak?.todayMinutes ?? 0) /
-                              (summary?.dailyStreak?.targetMinutes ?? 30))
-                          .clamp(0.0, 1.0),
-                      minHeight: 10,
-                      backgroundColor: AppColors.mintBg,
-                      valueColor: const AlwaysStoppedAnimation<Color>(AppColors.mint),
-                    ),
-                  ),
-                  if (summary?.dailyStreak?.canClaim == true) ...[
-                    const SizedBox(height: 10),
-                    SizedBox(
-                      width: double.infinity,
-                      child: ElevatedButton(
-                        onPressed: _busy ? null : _claimStreak,
-                        style: ElevatedButton.styleFrom(backgroundColor: AppColors.mint),
-                        child: const Text('Claim +₹50 Streak Bonus'),
+
+                    // Host Schedule & Private UPI KYC Card (with quick slot chips)
+                    Container(
+                      padding: const EdgeInsets.all(16),
+                      decoration: BoxDecoration(
+                        color: Colors.white,
+                        borderRadius: BorderRadius.circular(20),
+                        border: Border.all(color: AppColors.border),
+                      ),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          Row(
+                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                            children: [
+                              const Expanded(
+                                child: Text(
+                                  'Host Schedule & UPI KYC',
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: TextStyle(fontWeight: FontWeight.w800, fontSize: 14.5, color: AppColors.primaryPlum),
+                                ),
+                              ),
+                              const SizedBox(width: 8),
+                              Container(
+                                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                                decoration: BoxDecoration(
+                                  color: AppColors.softViolet,
+                                  borderRadius: BorderRadius.circular(999),
+                                ),
+                                child: const Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    Icon(Icons.lock_outline_rounded, size: 11, color: AppColors.accentViolet),
+                                    SizedBox(width: 4),
+                                    Text(
+                                      'Private',
+                                      style: TextStyle(fontSize: 10, fontWeight: FontWeight.w800, color: AppColors.accentViolet),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ],
+                          ),
+                          const SizedBox(height: 10),
+                          Wrap(
+                            spacing: 6,
+                            runSpacing: 6,
+                            children: [
+                              for (final slot in const ['8 PM – 11 PM IST', '9 PM – 1 AM IST', '2 PM – 5 PM IST'])
+                                InkWell(
+                                  borderRadius: BorderRadius.circular(999),
+                                  onTap: () => setState(() => _hoursCtrl.text = slot),
+                                  child: Container(
+                                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                                    decoration: BoxDecoration(
+                                      color: _hoursCtrl.text == slot ? AppColors.softViolet : AppColors.background,
+                                      borderRadius: BorderRadius.circular(999),
+                                      border: Border.all(
+                                        color: _hoursCtrl.text == slot ? AppColors.accentViolet : AppColors.border,
+                                      ),
+                                    ),
+                                    child: Text(
+                                      slot,
+                                      style: TextStyle(
+                                        fontSize: 11,
+                                        fontWeight: FontWeight.w700,
+                                        color: _hoursCtrl.text == slot ? AppColors.accentVioletDark : AppColors.textMuted,
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                            ],
+                          ),
+                          const SizedBox(height: 10),
+                          TextField(
+                            controller: _hoursCtrl,
+                            decoration: const InputDecoration(
+                              labelText: 'Preferred Online Hours (e.g. 8 PM - 11 PM IST)',
+                              prefixIcon: Icon(Icons.schedule_rounded, size: 18),
+                            ),
+                          ),
+                          const SizedBox(height: 10),
+                          ElevatedButton(
+                            onPressed: _busy || appState.token == null
+                                ? null
+                                : () async {
+                                    if (appState.token == 'preview-demo-token') {
+                                      ScaffoldMessenger.of(context).showSnackBar(
+                                        SnackBar(content: Text('Schedule updated: ${_hoursCtrl.text.trim()}')),
+                                      );
+                                      return;
+                                    }
+                                    await appState.authRepo.updateProfile(
+                                      appState.token!,
+                                      availabilityHours: _hoursCtrl.text.trim(),
+                                    );
+                                    await appState.refreshAll();
+                                  },
+                            child: const Text('Save Schedule'),
+                          ),
+                          const Divider(height: 26, color: AppColors.border),
+                          TextField(
+                            controller: _upiCtrl,
+                            decoration: const InputDecoration(
+                              labelText: 'Private UPI ID (never shown to callers)',
+                              prefixIcon: Icon(Icons.alternate_email_rounded, size: 18),
+                            ),
+                          ),
+                          const SizedBox(height: 12),
+                          TextField(
+                            controller: _panCtrl,
+                            decoration: const InputDecoration(
+                              labelText: 'PAN Number (for 10% TDS 194J)',
+                              prefixIcon: Icon(Icons.badge_outlined, size: 18),
+                            ),
+                          ),
+                          const SizedBox(height: 14),
+                          Row(
+                            children: [
+                              Expanded(
+                                child: OutlinedButton(
+                                  onPressed: _busy ? null : _submitKyc,
+                                  child: const Text('Submit KYC'),
+                                ),
+                              ),
+                              const SizedBox(width: 10),
+                              Expanded(
+                                child: ElevatedButton(
+                                  onPressed: _busy ? null : () => _requestPayout(me.hostEarningsPaise),
+                                  child: const Text('Request Payout'),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ],
                       ),
                     ),
                   ],
-                ],
-              ),
-            ),
-            const SizedBox(height: 14),
-            Container(
-              padding: const EdgeInsets.all(16),
-              decoration: BoxDecoration(
-                color: Colors.white,
-                borderRadius: BorderRadius.circular(20),
-                border: Border.all(color: AppColors.border),
-              ),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  const Text(
-                    'Earnings Estimator',
-                    style: TextStyle(fontWeight: FontWeight.w800, fontSize: 14.5, color: AppColors.primaryPlum),
-                  ),
-                  const SizedBox(height: 4),
-                  Text(
-                    '$_calcMins paid audio mins/day ≈ ₹${(_calcMins * 3.6).toStringAsFixed(0)}/day before withholding',
-                    style: const TextStyle(fontSize: 12, color: AppColors.textMuted),
-                  ),
-                  Slider(
-                    value: _calcMins.toDouble(),
-                    min: 15,
-                    max: 240,
-                    divisions: 15,
-                    activeColor: AppColors.accentViolet,
-                    onChanged: (v) => setState(() => _calcMins = v.round()),
-                  ),
-                ],
-              ),
-            ),
-            const SizedBox(height: 14),
-            Container(
-              padding: const EdgeInsets.all(16),
-              decoration: BoxDecoration(
-                color: Colors.white,
-                borderRadius: BorderRadius.circular(20),
-                border: Border.all(color: AppColors.border),
-              ),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  const Text(
-                    'Host Schedule & UPI KYC',
-                    style: TextStyle(fontWeight: FontWeight.w800, fontSize: 14.5, color: AppColors.primaryPlum),
-                  ),
-                  const SizedBox(height: 12),
-                  TextField(
-                    controller: _hoursCtrl,
-                    decoration: const InputDecoration(labelText: 'Preferred Online Hours (e.g. 8 PM - 11 PM IST)'),
-                  ),
-                  const SizedBox(height: 10),
-                  ElevatedButton(
-                    onPressed: _busy || appState.token == null
-                        ? null
-                        : () async {
-                            await appState.authRepo.updateProfile(
-                              appState.token!,
-                              availabilityHours: _hoursCtrl.text.trim(),
-                            );
-                            await appState.refreshAll();
-                          },
-                    child: const Text('Save Schedule'),
-                  ),
-                  const Divider(height: 26, color: AppColors.border),
-                  TextField(
-                    controller: _upiCtrl,
-                    decoration: const InputDecoration(labelText: 'Private UPI ID (never shown to callers)'),
-                  ),
-                  const SizedBox(height: 12),
-                  TextField(
-                    controller: _panCtrl,
-                    decoration: const InputDecoration(labelText: 'PAN Number (for 10% TDS 194J)'),
-                  ),
-                  const SizedBox(height: 14),
-                  Row(
-                    children: [
-                      Expanded(
-                        child: OutlinedButton(
-                          onPressed: _busy ? null : _submitKyc,
-                          child: const Text('Submit KYC'),
-                        ),
-                      ),
-                      const SizedBox(width: 10),
-                      Expanded(
-                        child: ElevatedButton(
-                          onPressed: _busy ? null : () => _requestPayout(me.hostEarningsPaise),
-                          child: const Text('Request Payout'),
-                        ),
-                      ),
-                    ],
-                  ),
-                ],
-              ),
+                );
+              },
             ),
           ],
           const SizedBox(height: 20),
@@ -943,108 +1467,132 @@ class _WalletStudioTabState extends State<WalletStudioTab> {
                     style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700, color: AppColors.textMuted),
                   ),
           ),
-          const SizedBox(height: 10),
-          if (transactions.isEmpty)
-            Container(
-              padding: const EdgeInsets.symmetric(vertical: 24, horizontal: 18),
-              decoration: BoxDecoration(
-                color: Colors.white,
-                borderRadius: BorderRadius.circular(20),
-                border: Border.all(color: AppColors.border),
-              ),
-              child: const Column(
-                children: [
-                  Icon(Icons.receipt_long_rounded, size: 30, color: AppColors.textMuted),
-                  SizedBox(height: 8),
-                  Text(
-                    'No transactions yet',
-                    style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w800, color: AppColors.primaryPlum),
-                  ),
-                  SizedBox(height: 2),
-                  Text(
-                    'Coin recharges, bonuses, and call receipts appear here.',
-                    textAlign: TextAlign.center,
-                    style: TextStyle(fontSize: 12, color: AppColors.textMuted),
-                  ),
-                ],
-              ),
-            )
-          else
-            Container(
-              decoration: BoxDecoration(
-                color: Colors.white,
-                borderRadius: BorderRadius.circular(20),
-                border: Border.all(color: AppColors.border),
-              ),
-              child: Column(
-                children: [
-                  for (var i = 0; i < transactions.take(12).length; i++) ...[
-                    if (i > 0) const Divider(height: 1, indent: 62, color: AppColors.border),
-                    Builder(
-                      builder: (_) {
-                        final tx = transactions[i];
-                        final isCredit = tx.amount >= 0;
-                        return Padding(
-                          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 13),
-                          child: Row(
-                            children: [
-                              Container(
-                                width: 36,
-                                height: 36,
-                                decoration: BoxDecoration(
-                                  color: isCredit ? AppColors.mintBg : AppColors.coralBg,
-                                  borderRadius: BorderRadius.circular(11),
-                                ),
-                                child: Icon(
-                                  isCredit ? Icons.south_west_rounded : Icons.north_east_rounded,
-                                  size: 17,
-                                  color: isCredit ? AppColors.mintDark : AppColors.coral,
-                                ),
-                              ),
-                              const SizedBox(width: 12),
-                              Expanded(
-                                child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    Text(
-                                      tx.description,
-                                      maxLines: 1,
-                                      overflow: TextOverflow.ellipsis,
-                                      style: const TextStyle(
-                                        fontSize: 13.5,
-                                        fontWeight: FontWeight.w700,
-                                        color: AppColors.primaryPlum,
-                                      ),
-                                    ),
-                                    const SizedBox(height: 2),
-                                    Text(
-                                      tx.txType,
-                                      style: const TextStyle(fontSize: 11, color: AppColors.textMuted),
-                                    ),
-                                  ],
-                                ),
-                              ),
-                              const SizedBox(width: 10),
-                              Text(
-                                tx.ledgerType == 'HOST_EARNING'
-                                    ? '₹${(tx.amount / 100).toStringAsFixed(2)}'
-                                    : '${tx.amount > 0 ? "+" : ""}${tx.amount}c',
-                                style: TextStyle(
-                                  fontSize: 13.5,
-                                  fontWeight: FontWeight.w800,
-                                  color: isCredit ? AppColors.mintDark : AppColors.danger,
-                                  fontFeatures: AppColors.tabularFigures,
-                                ),
-                              ),
-                            ],
-                          ),
-                        );
-                      },
+          if (!me.isMale && transactions.isNotEmpty) ...[
+            const SizedBox(height: 8),
+            Row(
+              children: [
+                for (final item in const [('ALL', 'All'), ('CREDITS', 'Calls & Gifts'), ('DEBITS', 'Payouts')]) ...[
+                  Padding(
+                    padding: const EdgeInsets.only(right: 6),
+                    child: _EstimatorModeChip(
+                      label: item.$2,
+                      selected: _txFilter == item.$1,
+                      onTap: () => setState(() => _txFilter = item.$1),
                     ),
-                  ],
+                  ),
                 ],
-              ),
+              ],
             ),
+          ],
+          const SizedBox(height: 10),
+          Builder(
+            builder: (_) {
+              final visibleTx = (!me.isMale && _txFilter != 'ALL')
+                  ? transactions.where((t) => _txFilter == 'CREDITS' ? t.amount >= 0 : t.amount < 0).toList()
+                  : transactions;
+              if (visibleTx.isEmpty) {
+                return Container(
+                  padding: const EdgeInsets.symmetric(vertical: 24, horizontal: 18),
+                  decoration: BoxDecoration(
+                    color: Colors.white,
+                    borderRadius: BorderRadius.circular(20),
+                    border: Border.all(color: AppColors.border),
+                  ),
+                  child: const Column(
+                    children: [
+                      Icon(Icons.receipt_long_rounded, size: 30, color: AppColors.textMuted),
+                      SizedBox(height: 8),
+                      Text(
+                        'No transactions yet',
+                        style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w800, color: AppColors.primaryPlum),
+                      ),
+                      SizedBox(height: 2),
+                      Text(
+                        'Coin recharges, bonuses, and call receipts appear here.',
+                        textAlign: TextAlign.center,
+                        style: TextStyle(fontSize: 12, color: AppColors.textMuted),
+                      ),
+                    ],
+                  ),
+                );
+              }
+              return Container(
+                decoration: BoxDecoration(
+                  color: Colors.white,
+                  borderRadius: BorderRadius.circular(20),
+                  border: Border.all(color: AppColors.border),
+                ),
+                child: Column(
+                  children: [
+                    for (var i = 0; i < visibleTx.take(12).length; i++) ...[
+                      if (i > 0) const Divider(height: 1, indent: 62, color: AppColors.border),
+                      Builder(
+                        builder: (_) {
+                          final tx = visibleTx[i];
+                          final isCredit = tx.amount >= 0;
+                          return Padding(
+                            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 13),
+                            child: Row(
+                              children: [
+                                Container(
+                                  width: 36,
+                                  height: 36,
+                                  decoration: BoxDecoration(
+                                    color: isCredit ? AppColors.mintBg : AppColors.coralBg,
+                                    borderRadius: BorderRadius.circular(11),
+                                  ),
+                                  child: Icon(
+                                    isCredit ? Icons.south_west_rounded : Icons.north_east_rounded,
+                                    size: 17,
+                                    color: isCredit ? AppColors.mintDark : AppColors.coral,
+                                  ),
+                                ),
+                                const SizedBox(width: 12),
+                                Expanded(
+                                  child: Column(
+                                    crossAxisAlignment: CrossAxisAlignment.start,
+                                    children: [
+                                      Text(
+                                        tx.description,
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: const TextStyle(
+                                          fontSize: 13.5,
+                                          fontWeight: FontWeight.w700,
+                                          color: AppColors.primaryPlum,
+                                        ),
+                                      ),
+                                      const SizedBox(height: 2),
+                                      Text(
+                                        tx.txType,
+                                        style: const TextStyle(fontSize: 11, color: AppColors.textMuted),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                                const SizedBox(width: 10),
+                                Text(
+                                  tx.ledgerType == 'HOST_EARNING'
+                                      ? '${isCredit ? "+" : "-"}₹${(tx.amount.abs() / 100).toStringAsFixed(2)}'
+                                      : '${tx.amount > 0 ? "+" : ""}${tx.amount}c',
+                                  style: TextStyle(
+                                    fontSize: 13.5,
+                                    fontWeight: FontWeight.w800,
+                                    color: isCredit ? AppColors.mintDark : AppColors.danger,
+                                    fontFeatures: AppColors.tabularFigures,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          );
+                        },
+                      ),
+                    ],
+                  ],
+                ),
+              );
+            },
+          ),
         ],
       ),
     );
@@ -1115,6 +1663,93 @@ class _WalletStudioTabState extends State<WalletStudioTab> {
           ),
         ),
       ],
+    );
+  }
+}
+
+class _EstimatorModeChip extends StatelessWidget {
+  const _EstimatorModeChip({
+    required this.label,
+    required this.selected,
+    required this.onTap,
+  });
+
+  final String label;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return GestureDetector(
+      onTap: onTap,
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 160),
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+        decoration: BoxDecoration(
+          color: selected ? AppColors.accentViolet : Colors.transparent,
+          borderRadius: BorderRadius.circular(999),
+          border: selected ? null : Border.all(color: Colors.transparent),
+        ),
+        child: Text(
+          label,
+          style: TextStyle(
+            fontSize: 11,
+            fontWeight: FontWeight.w800,
+            color: selected ? Colors.white : AppColors.textMuted,
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _EstimateBox extends StatelessWidget {
+  const _EstimateBox({
+    required this.label,
+    required this.value,
+    required this.highlight,
+  });
+
+  final String label;
+  final String value;
+  final bool highlight;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 9),
+      decoration: BoxDecoration(
+        color: highlight ? AppColors.softViolet : AppColors.background,
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: highlight ? AppColors.accentViolet.withValues(alpha: 0.25) : AppColors.border),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            label,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(
+              fontSize: 10.5,
+              fontWeight: FontWeight.w700,
+              color: highlight ? AppColors.accentViolet : AppColors.textMuted,
+            ),
+          ),
+          const SizedBox(height: 2),
+          Text(
+            value,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: const TextStyle(
+              fontSize: 14,
+              fontWeight: FontWeight.w800,
+              color: AppColors.primaryPlum,
+              fontFeatures: AppColors.tabularFigures,
+            ),
+          ),
+        ],
+      ),
     );
   }
 }

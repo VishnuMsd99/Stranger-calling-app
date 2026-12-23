@@ -53,6 +53,12 @@ class CallRepository {
         .toList();
   }
 
+  Future<LeaderboardResult> fetchLeaderboard(String token, {String period = 'daily'}) async {
+    final safePeriod = period == 'daily' ? 'daily' : 'weekly';
+    final res = await _api.getJson('/api/discovery/leaderboard?period=$safePeriod', token: token);
+    return LeaderboardResult.fromJson(res);
+  }
+
   Future<bool> setPresence(String token, bool isOnline) async {
     final res = await _api.postJson(
       '/api/discovery/presence',
@@ -179,8 +185,8 @@ class CallRepository {
     );
   }
 
-  Future<void> endCall(String token, String callId, {String reason = 'USER_ENDED'}) async {
-    await _api.postJson('/api/calls/$callId/end', token: token, body: {'reason': reason});
+  Future<Map<String, dynamic>> endCall(String token, String callId, {String reason = 'USER_ENDED'}) async {
+    return _api.postJson('/api/calls/$callId/end', token: token, body: {'reason': reason});
   }
 
   Future<void> rateCall(String token, String callId, {required int stars, required String vibeTag}) async {

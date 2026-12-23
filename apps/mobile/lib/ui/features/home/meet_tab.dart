@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 
 import '../../../app/app_state.dart';
@@ -21,6 +23,30 @@ class _MeetTabState extends State<MeetTab> {
   bool _hideOfferBanner = false;
   bool _reminderSet = false;
   final Set<String> _watchingBusy = {};
+  final PageController _promoSliderCtrl = PageController();
+  int _promoSlide = 0;
+  Timer? _promoTimer;
+
+  @override
+  void initState() {
+    super.initState();
+    _promoTimer = Timer.periodic(const Duration(seconds: 4), (_) {
+      if (!mounted || !_promoSliderCtrl.hasClients) return;
+      final next = (_promoSlide + 1) % 3;
+      _promoSliderCtrl.animateToPage(
+        next,
+        duration: const Duration(milliseconds: 350),
+        curve: Curves.easeOutCubic,
+      );
+    });
+  }
+
+  @override
+  void dispose() {
+    _promoTimer?.cancel();
+    _promoSliderCtrl.dispose();
+    super.dispose();
+  }
 
   Future<void> _dialHost(PublicProfile host, String callType) async {
     try {
@@ -259,115 +285,147 @@ class _MeetTabState extends State<MeetTab> {
                 const SizedBox(height: 12),
               ],
 
-              // Compact Tea Break Notification Strip
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
-                decoration: BoxDecoration(
-                  gradient: const LinearGradient(
-                    begin: Alignment.topLeft,
-                    end: Alignment.bottomRight,
-                    colors: [Color(0xFFFFF1F2), Color(0xFFF3ECFF)],
-                  ),
-                  borderRadius: BorderRadius.circular(16),
-                  border: Border.all(color: AppColors.coral.withValues(alpha: 0.22)),
-                ),
-                child: Row(
-                  children: [
-                    Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-                      decoration: BoxDecoration(
-                        color: AppColors.coral,
-                        borderRadius: BorderRadius.circular(999),
-                      ),
-                      child: const Text(
-                        '8 PM',
-                        style: TextStyle(
-                          color: Colors.white,
-                          fontSize: 10,
-                          fontWeight: FontWeight.w800,
-                          fontFeatures: AppColors.tabularFigures,
-                        ),
-                      ),
-                    ),
-                    const SizedBox(width: 8),
-                    const Expanded(
-                      child: Text(
-                        'Tea break · Evening calls',
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                          fontSize: 12,
-                          fontWeight: FontWeight.w800,
-                          color: AppColors.primaryPlum,
-                        ),
-                      ),
-                    ),
-                    const SizedBox(width: 8),
-                    InkWell(
-                      borderRadius: BorderRadius.circular(999),
-                      onTap: () {
-                        setState(() => _reminderSet = true);
-                        ScaffoldMessenger.of(context).showSnackBar(
-                          const SnackBar(content: Text('Tea break notification set for 8 PM IST!')),
-                        );
-                      },
-                      child: Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 7),
-                        decoration: BoxDecoration(
-                          color: _reminderSet ? AppColors.mint : AppColors.accentViolet,
-                          borderRadius: BorderRadius.circular(999),
-                        ),
-                        child: Row(
-                          mainAxisSize: MainAxisSize.min,
+              // Compact 3-Slide Feature & Reminder Strip (same compact height, swipeable + auto-advance)
+              Builder(
+                builder: (_) {
+                  final freeSec = appState.rates.freeVibeCheckSeconds;
+                  final audioPerSec = ((appState.rates.audioCoinsPerMin > 0 ? appState.rates.audioCoinsPerMin : 120) / 60).round();
+                  final videoPerSec = ((appState.rates.videoCoinsPerMin > 0 ? appState.rates.videoCoinsPerMin : 300) / 60).round();
+
+                  return Column(
+                    children: [
+                      SizedBox(
+                        height: 52,
+                        child: PageView(
+                          controller: _promoSliderCtrl,
+                          onPageChanged: (idx) => setState(() => _promoSlide = idx),
                           children: [
-                            Icon(
-                              _reminderSet ? Icons.notifications_active_rounded : Icons.notifications_none_rounded,
-                              size: 14,
-                              color: Colors.white,
+                            // Slide 1: Tea Break Evening Calls Reminder
+                            _CompactPromoSlide(
+                              gradientColors: const [Color(0xFFFFF1F2), Color(0xFFF3ECFF)],
+                              borderColor: AppColors.coral.withValues(alpha: 0.22),
+                              badgeText: '8 PM',
+                              badgeColor: AppColors.coral,
+                              title: 'Tea break · Evening calls',
+                              trailing: InkWell(
+                                borderRadius: BorderRadius.circular(999),
+                                onTap: () {
+                                  setState(() => _reminderSet = true);
+                                  ScaffoldMessenger.of(context).showSnackBar(
+                                    const SnackBar(content: Text('Tea break notification set for 8 PM IST!')),
+                                  );
+                                },
+                                child: Container(
+                                  padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 7),
+                                  decoration: BoxDecoration(
+                                    color: _reminderSet ? AppColors.mint : AppColors.accentViolet,
+                                    borderRadius: BorderRadius.circular(999),
+                                  ),
+                                  child: Row(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      Icon(
+                                        _reminderSet ? Icons.notifications_active_rounded : Icons.notifications_none_rounded,
+                                        size: 14,
+                                        color: Colors.white,
+                                      ),
+                                      const SizedBox(width: 4),
+                                      Text(
+                                        _reminderSet ? 'Reminded' : 'Remind me',
+                                        style: const TextStyle(color: Colors.white, fontSize: 11, fontWeight: FontWeight.w800),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              ),
                             ),
-                            const SizedBox(width: 4),
-                            Text(
-                              _reminderSet ? 'Reminded' : 'Remind me',
-                              style: const TextStyle(color: Colors.white, fontSize: 11, fontWeight: FontWeight.w800),
+                            // Slide 2: Free Vibe Check Preview Info
+                            _CompactPromoSlide(
+                              gradientColors: const [Color(0xFFECFDF5), Color(0xFFF0EDFF)],
+                              borderColor: AppColors.mint.withValues(alpha: 0.28),
+                              badgeText: '${freeSec}s Free',
+                              badgeColor: AppColors.mintDark,
+                              title: '${freeSec}s free preview on every call',
+                              trailing: Container(
+                                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                                decoration: BoxDecoration(
+                                  color: AppColors.mintDark,
+                                  borderRadius: BorderRadius.circular(999),
+                                ),
+                                child: const Text(
+                                  'Free Intro',
+                                  style: TextStyle(color: Colors.white, fontSize: 10.5, fontWeight: FontWeight.w800),
+                                ),
+                              ),
+                            ),
+                            // Slide 3: Audio & Video Call Coin Rates
+                            _CompactPromoSlide(
+                              gradientColors: const [Color(0xFFF5F3FF), Color(0xFFEDE9FE)],
+                              borderColor: AppColors.accentViolet.withValues(alpha: 0.24),
+                              badgeText: 'Rates',
+                              badgeColor: AppColors.accentViolet,
+                              title: 'Audio $audioPerSec · Video $videoPerSec coins/sec',
+                              trailing: InkWell(
+                                borderRadius: BorderRadius.circular(999),
+                                onTap: widget.onOpenWalletTab,
+                                child: Container(
+                                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                                  decoration: BoxDecoration(
+                                    color: AppColors.primaryPlum,
+                                    borderRadius: BorderRadius.circular(999),
+                                  ),
+                                  child: const Text(
+                                    'Add Coins',
+                                    style: TextStyle(color: Colors.white, fontSize: 10.5, fontWeight: FontWeight.w800),
+                                  ),
+                                ),
+                              ),
                             ),
                           ],
                         ),
                       ),
-                    ),
-                  ],
-                ),
+                      const SizedBox(height: 6),
+                      Row(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: List.generate(3, (i) {
+                          final active = _promoSlide == i;
+                          return AnimatedContainer(
+                            duration: const Duration(milliseconds: 200),
+                            margin: const EdgeInsets.symmetric(horizontal: 3),
+                            width: active ? 14 : 5,
+                            height: 4,
+                            decoration: BoxDecoration(
+                              color: active ? AppColors.accentViolet : AppColors.border,
+                              borderRadius: BorderRadius.circular(999),
+                            ),
+                          );
+                        }),
+                      ),
+                    ],
+                  );
+                },
               ),
-              const SizedBox(height: 14),
+              const SizedBox(height: 12),
 
               // Host Live Title Row
               Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        const Text.rich(
+                  const Expanded(
+                    child: Text.rich(
+                      TextSpan(
+                        style: TextStyle(fontSize: 19, fontWeight: FontWeight.w800),
+                        children: [
                           TextSpan(
-                            style: TextStyle(fontSize: 19, fontWeight: FontWeight.w800),
-                            children: [
-                              TextSpan(
-                                text: 'Host ',
-                                style: TextStyle(color: AppColors.primaryPlum),
-                              ),
-                              TextSpan(
-                                text: 'Live',
-                                style: TextStyle(color: AppColors.onlineGreen),
-                              ),
-                            ],
+                            text: 'Host ',
+                            style: TextStyle(color: AppColors.primaryPlum),
                           ),
-                        ),
-                        const SizedBox(height: 2),
-                        Text(
-                          '${appState.rates.freeVibeCheckSeconds}s free preview · Audio 2 coins/sec · Video 5 coins/sec',
-                          style: const TextStyle(fontSize: 11.5, color: AppColors.textMuted),
-                        ),
-                      ],
+                          TextSpan(
+                            text: 'Live',
+                            style: TextStyle(color: AppColors.onlineGreen),
+                          ),
+                        ],
+                      ),
                     ),
                   ),
                   InkWell(
@@ -939,6 +997,75 @@ class _MeetTabState extends State<MeetTab> {
               ),
             ),
           ),
+        ],
+      ),
+    );
+  }
+}
+
+class _CompactPromoSlide extends StatelessWidget {
+  const _CompactPromoSlide({
+    required this.gradientColors,
+    required this.borderColor,
+    required this.badgeText,
+    required this.badgeColor,
+    required this.title,
+    required this.trailing,
+  });
+
+  final List<Color> gradientColors;
+  final Color borderColor;
+  final String badgeText;
+  final Color badgeColor;
+  final String title;
+  final Widget trailing;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+      decoration: BoxDecoration(
+        gradient: LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: gradientColors,
+        ),
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: borderColor),
+      ),
+      child: Row(
+        children: [
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+            decoration: BoxDecoration(
+              color: badgeColor,
+              borderRadius: BorderRadius.circular(999),
+            ),
+            child: Text(
+              badgeText,
+              style: const TextStyle(
+                color: Colors.white,
+                fontSize: 10,
+                fontWeight: FontWeight.w800,
+                fontFeatures: AppColors.tabularFigures,
+              ),
+            ),
+          ),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Text(
+              title,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(
+                fontSize: 12,
+                fontWeight: FontWeight.w800,
+                color: AppColors.primaryPlum,
+              ),
+            ),
+          ),
+          const SizedBox(width: 8),
+          trailing,
         ],
       ),
     );

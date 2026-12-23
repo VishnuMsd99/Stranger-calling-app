@@ -137,6 +137,29 @@ class HostStreakState {
   }
 }
 
+class HostEarningsStats {
+  final int todayEarningsPaise;
+  final int weeklyEarningsPaise;
+  final int todayMinutes;
+  final int weeklyMinutes;
+
+  const HostEarningsStats({
+    required this.todayEarningsPaise,
+    required this.weeklyEarningsPaise,
+    required this.todayMinutes,
+    required this.weeklyMinutes,
+  });
+
+  factory HostEarningsStats.fromJson(Map<String, dynamic> json) {
+    return HostEarningsStats(
+      todayEarningsPaise: (json['todayEarningsPaise'] as num?)?.toInt() ?? 0,
+      weeklyEarningsPaise: (json['weeklyEarningsPaise'] as num?)?.toInt() ?? 0,
+      todayMinutes: (json['todayMinutes'] as num?)?.toInt() ?? 0,
+      weeklyMinutes: (json['weeklyMinutes'] as num?)?.toInt() ?? 0,
+    );
+  }
+}
+
 class WalletSummary {
   final int coinBalance;
   final int hostEarningsPaise;
@@ -144,6 +167,7 @@ class WalletSummary {
   final bool isFirstRechargeAvailable;
   final DailyCheckinState? dailyCheckin;
   final HostStreakState? dailyStreak;
+  final HostEarningsStats? hostStats;
   final List<WalletTransactionItem> transactions;
   final List<PayoutRequestItem> payouts;
 
@@ -154,6 +178,7 @@ class WalletSummary {
     required this.isFirstRechargeAvailable,
     this.dailyCheckin,
     this.dailyStreak,
+    this.hostStats,
     required this.transactions,
     required this.payouts,
   });
@@ -169,6 +194,9 @@ class WalletSummary {
           : null,
       dailyStreak: json['dailyStreak'] is Map<String, dynamic>
           ? HostStreakState.fromJson(json['dailyStreak'] as Map<String, dynamic>)
+          : null,
+      hostStats: json['hostStats'] is Map<String, dynamic>
+          ? HostEarningsStats.fromJson(json['hostStats'] as Map<String, dynamic>)
           : null,
       transactions: (json['transactions'] as List<dynamic>? ?? [])
           .whereType<Map<String, dynamic>>()

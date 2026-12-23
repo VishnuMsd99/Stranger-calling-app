@@ -15,33 +15,57 @@ export async function endCallById(
   actorUserId: string,
   rawReason = 'USER_ENDED'
 ): Promise<'OK' | 'NOT_FOUND' | 'FORBIDDEN'> {
-  const call = await db.queryOne<{ id: string; caller_id: string; callee_id: string }>(
-    'SELECT id, caller_id, callee_id FROM calls WHERE id = $1',
-    [callId]
-  );
+  const call = await db.queryOne<{
+    id: string;
+    caller_id: string;
+    callee_id: string;
+    status: string;
+    started_at: string | null;
+    duration_seconds: number;
+  }>('SELECT id, caller_id, callee_id, status, started_at, duration_seconds FROM calls WHERE id = $1', [callId]);
   if (!call) return 'NOT_FOUND';
   if (call.caller_id !== actorUserId && call.callee_id !== actorUserId) return 'FORBIDDEN';
 
   const safeReason = ['USER_ENDED', 'PEER_DISCONNECTED', 'REJECTED'].includes(rawReason)
     ? rawReason
     : 'USER_ENDED';
-  const now = new Date().toISOString();
+  const nowMs = Date.now();
+  const now = new Date(nowMs).toISOString();
+
+  let finalDurationSeconds = Number(call.duration_seconds ?? 0);
+  if (call.status === 'RINGING') {
+    finalDurationSeconds = 0;
+  } else if (call.status === 'ACTIVE' && call.started_at) {
+    const startedMs = new Date(call.started_at).getTime();
+    if (Number.isFinite(startedMs)) {
+      finalDurationSeconds = Math.max(finalDurationSeconds, Math.max(0, Math.floor((nowMs - startedMs) / 1000)));
+    }
+  }
 
   await db.withTransaction(async (tx) => {
     await tx.execute(
       `UPDATE calls
        SET status = CASE WHEN status = 'KILLED' THEN 'KILLED' ELSE 'ENDED' END,
            ended_at = COALESCE(ended_at, $1),
-           end_reason = COALESCE(end_reason, $2)
-       WHERE id = $3`,
-      [now, safeReason, call.id]
+           end_reason = COALESCE(end_reason, $2),
+           duration_seconds = GREATEST_PLACEHOLDER
+       WHERE id = $3`.replace('GREATEST_PLACEHOLDER', 'CASE WHEN duration_seconds > $4 THEN duration_seconds ELSE $4 END'),
+      [now, safeReason, call.id, finalDurationSeconds]
     );
     await tx.execute('UPDATE users SET is_busy = 0 WHERE id IN ($1, $2)', [call.caller_id, call.callee_id]);
   });
 
   const otherId = call.caller_id === actorUserId ? call.callee_id : call.caller_id;
-  emitToUser(otherId, 'call:ended', { callId: call.id, reason: 'PEER_ENDED' });
-  emitToUser(actorUserId, 'call:ended', { callId: call.id, reason: safeReason });
+  emitToUser(otherId, 'call:ended', {
+    callId: call.id,
+    reason: 'PEER_ENDED',
+    durationSeconds: finalDurationSeconds,
+  });
+  emitToUser(actorUserId, 'call:ended', {
+    callId: call.id,
+    reason: safeReason,
+    durationSeconds: finalDurationSeconds,
+  });
   broadcastHostsChanged();
   return 'OK';
 }

@@ -7,6 +7,8 @@ import { sendOtp, verifyOtpAndLogin } from '../src/services/auth';
 import { matchmakingQueue } from '../src/services/matchmaking';
 import { confirmCoinOrder, createWebCoinOrder } from '../src/services/payments';
 import { calculateHostTdsPaise } from '../src/services/payouts';
+import { buildHostLeaderboard } from '../src/routes/discovery';
+import { getHostEarningsStats } from '../src/routes/wallet';
 import { processCallHeartbeat } from '../src/services/wallet';
 import { toPublicProfile } from '../src/types';
 
@@ -215,4 +217,58 @@ test('Multi-language matchmaking matches same language and respects block list',
 
   matchmakingQueue.leave('f1');
   matchmakingQueue.leave('f2');
+});
+
+test('Host leaderboard (daily & weekly) and host earnings stats respect privacy and IST periods', async () => {
+  const database = await setupMemoryDb();
+  const now = new Date().toISOString();
+  const threeDaysAgo = new Date(Date.now() - 3 * 86_400_000).toISOString();
+
+  await database.execute(
+    `INSERT INTO calls (id, caller_id, callee_id, call_type, match_mode, language, room_name, status, started_at, ended_at, duration_seconds, billable_seconds, coins_charged, host_earned_paise)
+     VALUES ($1, 'user-caller-1', 'user-host-ml-1', 'AUDIO', 'DIRECT', 'ml', 'room_today', 'ENDED', $2, $2, 1800, 1800, 3600, 16200)`,
+    [crypto.randomUUID(), now]
+  );
+  await database.execute(
+    `INSERT INTO calls (id, caller_id, callee_id, call_type, match_mode, language, room_name, status, started_at, ended_at, duration_seconds, billable_seconds, coins_charged, host_earned_paise)
+     VALUES ($1, 'user-caller-1', 'user-host-ml-1', 'AUDIO', 'DIRECT', 'ml', 'room_week', 'ENDED', $2, $2, 2400, 2400, 4800, 21600)`,
+    [crypto.randomUUID(), threeDaysAgo]
+  );
+  await database.execute(
+    `INSERT INTO wallet_transactions (id, user_id, ledger_type, tx_type, amount, reference_id, description, created_at)
+     VALUES ($1, 'user-host-ml-1', 'HOST_EARNING', 'HOST_CALL_CREDIT', 16200, 'room_today', 'Today call', $2)`,
+    [crypto.randomUUID(), now]
+  );
+  await database.execute(
+    `INSERT INTO wallet_transactions (id, user_id, ledger_type, tx_type, amount, reference_id, description, created_at)
+     VALUES ($1, 'user-host-ml-1', 'HOST_EARNING', 'HOST_CALL_CREDIT', 21600, 'room_week', 'Weekly call', $2)`,
+    [crypto.randomUUID(), threeDaysAgo]
+  );
+
+  const stats = await getHostEarningsStats('user-host-ml-1', database);
+  assert.equal(stats.todayEarningsPaise, 16200);
+  assert.equal(stats.weeklyEarningsPaise, 37800);
+  assert.equal(stats.todayMinutes, 30);
+  assert.equal(stats.weeklyMinutes, 70);
+
+  const dailyBoard = await buildHostLeaderboard(
+    { userId: 'user-host-ml-1', userGender: 'FEMALE', period: 'daily' },
+    database
+  );
+  assert.equal(dailyBoard.period, 'daily');
+  assert.ok(dailyBoard.leaderboard.length > 0);
+  assert.equal(dailyBoard.leaderboard[0].id, 'user-host-ml-1');
+  assert.equal(dailyBoard.leaderboard[0].periodMinutes, 30);
+  assert.equal(dailyBoard.myRank?.rank, 1);
+  assert.equal((dailyBoard.leaderboard[0] as Record<string, unknown>).phone, undefined);
+  assert.equal((dailyBoard.leaderboard[0] as Record<string, unknown>).upiId, undefined);
+
+  const weeklyBoard = await buildHostLeaderboard(
+    { userId: 'user-host-ml-1', userGender: 'FEMALE', period: 'weekly' },
+    database
+  );
+  assert.equal(weeklyBoard.period, 'weekly');
+  assert.equal(weeklyBoard.leaderboard[0].periodMinutes, 70);
+
+  await database.close();
 });

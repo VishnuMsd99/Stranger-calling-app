@@ -364,9 +364,11 @@ export function PostCallReceipt({
         <button
           type="button"
           onClick={onClose}
-          className="btn-press min-h-[48px] w-full rounded-2xl bg-[#242035] py-3 text-sm font-bold text-white"
+          className={`btn-press min-h-[48px] w-full rounded-2xl py-3 text-sm font-bold text-white ${
+            userGender === 'FEMALE' ? 'bg-[#107758]' : 'bg-[#242035]'
+          }`}
         >
-          Back to Host Live
+          {userGender === 'FEMALE' ? 'Back to Go Live' : 'Back to Host Live'}
         </button>
 
         <div className="flex justify-center gap-3">

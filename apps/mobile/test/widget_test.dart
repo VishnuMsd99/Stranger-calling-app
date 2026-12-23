@@ -357,8 +357,11 @@ void main() {
         home: AuthScreen(appState: authState),
       ),
     );
+    await tester.pump(const Duration(milliseconds: 700));
 
-    // Phone entry screen has NO Boy/Girl selector yet
+    // Phone entry screen shows Log in or Sign up + tagline and NO Boy/Girl selector yet
+    expect(find.text('Log in or Sign up'), findsOneWidget);
+    expect(find.text('Enter your phone number to get started'), findsOneWidget);
     expect(find.text('Enter your phone number'), findsOneWidget);
     expect(find.text('Joining as'), findsNothing);
     expect(find.text('Boy / Male'), findsNothing);
@@ -366,18 +369,20 @@ void main() {
 
     // Enter synthetic phone & request OTP
     await tester.enterText(find.byType(TextField).first, '9900011223');
+    await tester.ensureVisible(find.text('Get OTP'));
     await tester.tap(find.text('Get OTP'));
     await tester.pump();
-    await tester.pump(const Duration(milliseconds: 200));
+    await tester.pump(const Duration(milliseconds: 300));
 
     // OTP entry step shows Continue (not instant verify with silent default)
     expect(find.text('Enter 6-digit OTP'), findsOneWidget);
     expect(find.text('Continue'), findsOneWidget);
 
     await tester.enterText(find.byType(TextField).first, '123456');
+    await tester.ensureVisible(find.text('Continue'));
     await tester.tap(find.text('Continue'));
     await tester.pump();
-    await tester.pump(const Duration(milliseconds: 350));
+    await tester.pump(const Duration(milliseconds: 400));
 
     // Post-OTP sheet prompts for Boy/Girl + explicit 18+ confirmation
     expect(find.text('Are you 18+? Choose your profile'), findsOneWidget);
@@ -548,7 +553,17 @@ void main() {
     expect(find.byTooltip('Random Video Call'), findsOneWidget);
     expect(find.text('Tea break · Evening calls'), findsOneWidget);
     expect(find.text('Remind me'), findsOneWidget);
+    expect(find.text('15s free preview · Audio 2 coins/sec · Video 5 coins/sec'), findsNothing);
     expect(find.byIcon(Icons.currency_rupee_rounded), findsWidgets);
+
+    // Swipe slider to verify 15s free preview & Audio/Video coin rates slides
+    await tester.drag(find.byType(PageView), const Offset(-350, 0));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('15s free preview'), findsOneWidget);
+
+    await tester.drag(find.byType(PageView), const Offset(-350, 0));
+    await tester.pumpAndSettle();
+    expect(find.text('Audio 2 · Video 5 coins/sec'), findsOneWidget);
   });
 
   testWidgets('ProfileTab shows modern Profile sections and EditProfilePage rejects under-18 DOB', (tester) async {
@@ -933,5 +948,298 @@ void main() {
 
     await tester.pumpWidget(const SizedBox.shrink());
     await tester.pump();
+  });
+
+  testWidgets('Female HomeShell shows Go Live, Calls, Pin, Earnings, Me tabs instead of Host Live or Wallet', (tester) async {
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.reset);
+
+    final girlState = AppState()
+      ..initialized = true
+      ..token = 'preview-demo-token'
+      ..me = _makeSelf(id: 'f-300', gender: 'FEMALE', nickname: 'Nila_M')
+      ..walletSummary = const WalletSummary(
+        coinBalance: 0,
+        hostEarningsPaise: 43200,
+        minPayoutPaise: 50000,
+        isFirstRechargeAvailable: false,
+        dailyStreak: HostStreakState(
+          todayMinutes: 22,
+          targetMinutes: 30,
+          bonusPaise: 5000,
+          claimedToday: false,
+          canClaim: false,
+        ),
+        hostStats: HostEarningsStats(
+          todayEarningsPaise: 18500,
+          weeklyEarningsPaise: 94200,
+          todayMinutes: 22,
+          weeklyMinutes: 148,
+        ),
+        transactions: [],
+        payouts: [],
+      )
+      ..dailyLeaderboard = const [
+        LeaderboardHostEntry(
+          id: 'h-top-1',
+          publicHandle: 'KD-1092',
+          nickname: 'Meera_TVM',
+          avatarId: 'av-3',
+          languages: ['ml'],
+          isOnline: true,
+          isBusy: false,
+          periodMinutes: 38,
+          ratingAvg: 4.9,
+          ratingCount: 64,
+          rank: 1,
+          badge: 'Top Voice',
+        ),
+        LeaderboardHostEntry(
+          id: 'f-300',
+          publicHandle: 'KD-2048',
+          nickname: 'Nila_M',
+          avatarId: 'av-2',
+          languages: ['ml'],
+          isOnline: true,
+          isBusy: false,
+          periodMinutes: 22,
+          ratingAvg: 4.9,
+          ratingCount: 48,
+          rank: 2,
+          badge: 'Star Host',
+        ),
+      ]
+      ..myDailyRank = const HostRankInfo(rank: 2, periodMinutes: 22, totalHosts: 10, nextRankGapMinutes: 16)
+      ..weeklyLeaderboard = const [
+        LeaderboardHostEntry(
+          id: 'h-top-2',
+          publicHandle: 'KD-3194',
+          nickname: 'Diya_Kochi',
+          avatarId: 'av-4',
+          languages: ['ml'],
+          isOnline: true,
+          isBusy: false,
+          periodMinutes: 215,
+          ratingAvg: 4.8,
+          ratingCount: 31,
+          rank: 1,
+          badge: 'Top Voice',
+        ),
+      ]
+      ..myWeeklyRank = const HostRankInfo(rank: 3, periodMinutes: 148, totalHosts: 10, nextRankGapMinutes: 26);
+
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: buildWebtoolinerTheme(),
+        home: HomeShell(appState: girlState),
+      ),
+    );
+
+    // Bottom navbar labels for Girls: Go Live, Calls, Pin, Earnings, Me
+    expect(find.text('Go Live'), findsOneWidget);
+    expect(find.text('Calls'), findsOneWidget);
+    expect(find.text('Pin'), findsOneWidget);
+    expect(find.text('Earnings'), findsOneWidget);
+    expect(find.text('Me'), findsOneWidget);
+
+    expect(find.text('Host Live'), findsNothing);
+    expect(find.text('Again'), findsNothing);
+    expect(find.text('Wallet'), findsNothing);
+    expect(find.text('Studio'), findsNothing);
+
+    // Dedicated Host Home content (Online toggle, Payout Balance, Daily Bonus)
+    expect(find.text('Welcome, Nila_M'), findsOneWidget);
+    expect(find.text('Go Offline'), findsOneWidget);
+    expect(find.text('Payout Balance'), findsOneWidget);
+
+    await tester.tap(find.text('Go Offline'));
+    await tester.pump();
+    expect(girlState.me?.isOnline, isFalse);
+    expect(find.text('Go Online Now'), findsOneWidget);
+
+    // Scroll down on Go Live to verify Daily/Weekly Earnings & App Top Performers Leaderboard
+    await tester.scrollUntilVisible(find.text('App Top Performers'), 250);
+    await tester.pumpAndSettle();
+    expect(find.text('Your Earnings Progress'), findsOneWidget);
+    expect(find.text('₹185.00'), findsOneWidget);
+    expect(find.text('₹942.00'), findsOneWidget);
+    expect(find.text('Meera_TVM'), findsOneWidget);
+
+    await tester.tap(find.text('Weekly'));
+    await tester.pumpAndSettle();
+    expect(find.text('Diya_Kochi'), findsOneWidget);
+
+    await tester.tap(find.text('Calls').last);
+    await tester.pumpAndSettle();
+    expect(find.text('Recent Sessions'), findsOneWidget);
+
+    await tester.tap(find.text('Earnings'));
+    await tester.pumpAndSettle();
+    expect(find.text('Available payout balance'), findsOneWidget);
+    expect(find.text('Request UPI payout'), findsOneWidget);
+    expect(find.text('Today'), findsOneWidget);
+    expect(find.text('This Week'), findsOneWidget);
+    expect(find.text('Daily Streak Target'), findsOneWidget);
+    expect(find.text('Earnings Estimator'), findsOneWidget);
+
+    await tester.scrollUntilVisible(
+      find.text('Earnings Estimator'),
+      200,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await tester.tap(find.text('Video'));
+    await tester.pump();
+    expect(find.text('Monthly'), findsOneWidget);
+  });
+
+  testWidgets('ActiveCallScreen timer stays monotonic and resists heartbeat jitter', (tester) async {
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.reset);
+
+    int heartbeatCalls = 0;
+    final mockHttp = MockClient((req) async {
+      if (req.url.path == '/api/calls/call-timer-1/heartbeat') {
+        heartbeatCalls += 1;
+        // Return stale 50s on first heartbeat and +1s jitter (54s) later — must never jump backward or wildly
+        final serverSec = heartbeatCalls == 1 ? 50 : 54;
+        return http.Response(
+          jsonEncode({
+            'callId': 'call-timer-1',
+            'durationSeconds': serverSec,
+            'inFreeVibeCheck': false,
+            'totalCoinsCharged': 70,
+            'callerCoinBalance': 490,
+            'hostEarnedPaiseTotal': 346,
+            'shouldTerminate': false,
+          }),
+          200,
+        );
+      }
+      if (req.url.path == '/api/calls/icebreakers') {
+        return http.Response(jsonEncode({'cards': <dynamic>[]}), 200);
+      }
+      return http.Response('{}', 200);
+    });
+
+    final boyState = AppState(
+      apiClient: ApiClient(baseUrl: 'http://127.0.0.1:0', client: mockHttp),
+    )
+      ..initialized = true
+      ..token = 'tok-timer'
+      ..me = _makeSelf(id: 'm-timer', gender: 'MALE', nickname: 'Arjun_99');
+
+    final peer = _makePeer(id: 'f-timer', gender: 'FEMALE', nickname: 'Nila_M');
+    final session = ActiveCallSession(
+      callId: 'call-timer-1',
+      roomName: 'room-timer-1',
+      callType: 'AUDIO',
+      peer: peer,
+      media: const MediaSessionInfo(mode: 'livekit', roomName: 'room-timer-1'),
+      freeVibeCheckSeconds: 15,
+      ratePerMin: 120,
+      callStatus: 'ACTIVE',
+      durationSeconds: 50,
+      isInitiator: true,
+    );
+
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: buildWebtoolinerTheme(),
+        home: ActiveCallScreen(appState: boyState, session: session),
+      ),
+    );
+
+    expect(find.text('00:50'), findsOneWidget);
+
+    await tester.pump(const Duration(seconds: 1));
+    expect(find.text('00:51'), findsOneWidget);
+
+    // Pump through 5s mark so first heartbeat (serverSec=50) fires — timer must NOT jump backward to 00:50!
+    await tester.pump(const Duration(seconds: 4));
+    await tester.pump();
+    expect(heartbeatCalls, greaterThanOrEqualTo(1));
+    expect(find.text('00:55'), findsOneWidget);
+    expect(find.text('00:50'), findsNothing);
+
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pump();
+  });
+
+  testWidgets('PostCallScreen renders distinct Girl Host vs Boy Caller end screens cleanly', (tester) async {
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.reset);
+
+    // 1) Female Host End Screen
+    final girlState = AppState()
+      ..initialized = true
+      ..token = 'preview-demo-token'
+      ..me = _makeSelf(id: 'f-end', gender: 'FEMALE', nickname: 'Nila_M');
+
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: buildWebtoolinerTheme(),
+        home: PostCallScreen(
+          appState: girlState,
+          summary: CallEndSummary(
+            callId: 'call-end-g',
+            callType: 'AUDIO',
+            topic: 'Chill Talk',
+            language: 'ml',
+            peer: _makePeer(id: 'm-end', gender: 'MALE', nickname: 'Arjun_99'),
+            durationSeconds: 135,
+            coinsSpent: 240,
+            hostEarnedPaise: 1440,
+            freeVibeCheckSeconds: 15,
+          ),
+        ),
+      ),
+    );
+
+    expect(find.text('Host Summary'), findsOneWidget);
+    expect(find.text('Session Reward Earned'), findsOneWidget);
+    expect(find.text('+₹14.40'), findsOneWidget);
+    expect(find.text('02:15'), findsWidgets);
+    expect(find.text('Pin+Note'), findsOneWidget);
+    expect(find.text('Back to Go Live'), findsOneWidget);
+    expect(find.text('Call Back Caller'), findsOneWidget);
+    expect(find.text('Coins Used'), findsNothing);
+
+    // 2) Male Caller End Screen
+    final boyState = AppState()
+      ..initialized = true
+      ..token = 'preview-demo-token'
+      ..me = _makeSelf(id: 'm-end', gender: 'MALE', nickname: 'Arjun_99');
+
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: buildWebtoolinerTheme(),
+        home: PostCallScreen(
+          appState: boyState,
+          summary: CallEndSummary(
+            callId: 'call-end-b',
+            callType: 'AUDIO',
+            topic: 'Chill Talk',
+            language: 'ml',
+            peer: _makePeer(id: 'f-end', gender: 'FEMALE', nickname: 'Nila_M'),
+            durationSeconds: 135,
+            coinsSpent: 240,
+            hostEarnedPaise: 0,
+            freeVibeCheckSeconds: 15,
+          ),
+        ),
+      ),
+    );
+
+    expect(find.text('Call Receipt'), findsOneWidget);
+    expect(find.text('Coins Used'), findsOneWidget);
+    expect(find.text('240c'), findsOneWidget);
+    expect(find.text('02:15'), findsOneWidget);
+    expect(find.text('Call Again'), findsOneWidget);
+    expect(find.text('Done'), findsOneWidget);
+    expect(find.text('Session Reward Earned'), findsNothing);
+    expect(find.text('Pin+Note'), findsNothing);
   });
 }

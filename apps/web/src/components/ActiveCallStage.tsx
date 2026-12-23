@@ -228,6 +228,9 @@ export default function ActiveCallStage({
   const endedRef = useRef(false);
   const lowBalanceWarnedRef = useRef(false);
   const elapsedRef = useRef(session.durationSeconds ?? 0);
+  const callAnchorMsRef = useRef<number | null>(
+    session.callStatus === 'ACTIVE' ? Date.now() - (session.durationSeconds ?? 0) * 1000 : null
+  );
   const coinsSpentRef = useRef(0);
   const hostEarnedRef = useRef(0);
   const onCallEndedRef = useRef(onCallEnded);
@@ -378,10 +381,39 @@ export default function ActiveCallStage({
     };
   }, [session.callId, token]);
 
+  const syncServerElapsed = useCallback((serverSec?: number, resetFromZero = false) => {
+    if (resetFromZero) {
+      if (callAnchorMsRef.current !== null && elapsedRef.current > 2) return;
+      const startSec = serverSec ?? 0;
+      callAnchorMsRef.current = Date.now() - startSec * 1000;
+      elapsedRef.current = startSec;
+      setElapsedSeconds(startSec);
+      return;
+    }
+    const nowMs = Date.now();
+    if (callAnchorMsRef.current === null) {
+      const base = Math.max(elapsedRef.current, serverSec ?? 0);
+      callAnchorMsRef.current = nowMs - base * 1000;
+      elapsedRef.current = base;
+      setElapsedSeconds(base);
+      return;
+    }
+    if (typeof serverSec === 'number') {
+      const wallSec = Math.max(elapsedRef.current, Math.floor((nowMs - callAnchorMsRef.current) / 1000));
+      // Never step backwards; only fast-forward if server is >2s ahead (e.g. after background sleep)
+      if (serverSec > wallSec + 2) {
+        callAnchorMsRef.current = nowMs - serverSec * 1000;
+        elapsedRef.current = serverSec;
+        setElapsedSeconds(serverSec);
+      }
+    }
+  }, []);
+
   const finishCall = useCallback(
-    (reason?: string) => {
+    (reason?: string, serverDurationSeconds?: number) => {
       if (endedRef.current) return;
       endedRef.current = true;
+      const finalDuration = Math.max(elapsedRef.current, serverDurationSeconds ?? 0);
       try {
         lkRoomRef.current?.disconnect();
       } catch {
@@ -402,7 +434,7 @@ export default function ActiveCallStage({
         topic: session.topic || topicDeck.topic,
         language: session.language || 'ml',
         peer: session.peer,
-        durationSeconds: elapsedRef.current,
+        durationSeconds: finalDuration,
         coinsSpent: coinsSpentRef.current,
         hostEarnedPaise: hostEarnedRef.current,
         freeVibeCheckSeconds: session.freeVibeCheckSeconds,
@@ -1060,8 +1092,7 @@ export default function ActiveCallStage({
     const onAccepted = (data: { callId: string }) => {
       if (data.callId === session.callId) {
         setCallAccepted(true);
-        elapsedRef.current = 0;
-        setElapsedSeconds(0);
+        syncServerElapsed(0, true);
       }
     };
 
@@ -1075,13 +1106,12 @@ export default function ActiveCallStage({
     }) => {
       if (data.callId !== session.callId) return;
       setCallAccepted(true);
-      elapsedRef.current = data.durationSeconds;
+      syncServerElapsed(data.durationSeconds);
       if (typeof data.totalCoinsCharged === 'number') {
         coinsSpentRef.current = data.totalCoinsCharged;
         setCoinsSpent(data.totalCoinsCharged);
       }
       hostEarnedRef.current = data.hostEarnedPaiseTotal;
-      setElapsedSeconds(data.durationSeconds);
       setInFreeVibeCheck(data.inFreeVibeCheck);
       setRemainingCoins(data.callerCoinBalance);
       setSessionEarnedPaise(data.hostEarnedPaiseTotal);
@@ -1090,9 +1120,9 @@ export default function ActiveCallStage({
       }
     };
 
-    const onEnded = (data: { callId: string; reason?: string }) => {
+    const onEnded = (data: { callId: string; reason?: string; durationSeconds?: number }) => {
       if (data.callId === session.callId) {
-        finishCall(data.reason);
+        finishCall(data.reason, data.durationSeconds);
       }
     };
 
@@ -1133,7 +1163,7 @@ export default function ActiveCallStage({
       socket.off('call:force-ended', onEnded);
       socket.off('call:rejected', onRejected);
     };
-  }, [socket, session.callId, session.peer.id, session.peer.nickname, session.isInitiator, me.gender, finishCall, triggerGiftBurst]);
+  }, [socket, session.callId, session.peer.id, session.peer.nickname, session.isInitiator, me.gender, finishCall, triggerGiftBurst, syncServerElapsed]);
 
   // Soft 60-second low-balance warning chime for paid callers
   useEffect(() => {
@@ -1191,10 +1221,9 @@ export default function ActiveCallStage({
         if (endedRef.current) return;
         if (statusRes.status === 'ACTIVE') {
           setCallAccepted(true);
-          elapsedRef.current = statusRes.durationSeconds;
-          setElapsedSeconds(statusRes.durationSeconds);
+          syncServerElapsed(statusRes.durationSeconds, callAnchorMsRef.current === null);
         } else if (statusRes.status === 'ENDED' || statusRes.status === 'KILLED') {
-          finishCall(statusRes.endReason || 'PEER_ENDED');
+          finishCall(statusRes.endReason || 'PEER_ENDED', statusRes.durationSeconds);
         }
       } catch {
         // Ignore transient network blip
@@ -1206,12 +1235,18 @@ export default function ActiveCallStage({
   // 1-second stopwatch + authoritative billing & status sync
   useEffect(() => {
     if (!callAccepted) return;
+    if (callAnchorMsRef.current === null) {
+      callAnchorMsRef.current = Date.now() - elapsedRef.current * 1000;
+    }
     const coinsPerSec = Math.max(1, Math.round(activeRatePerMin / 60));
 
     const timer = setInterval(() => {
       if (endedRef.current) return;
+      const anchorWall = callAnchorMsRef.current
+        ? Math.floor((Date.now() - callAnchorMsRef.current) / 1000)
+        : elapsedRef.current + 1;
       setElapsedSeconds((prev) => {
-        const next = prev + 1;
+        const next = Math.max(prev + 1, anchorWall);
         elapsedRef.current = next;
         const free = next <= session.freeVibeCheckSeconds;
         setInFreeVibeCheck(free);
@@ -1272,10 +1307,9 @@ export default function ActiveCallStage({
               setVideoSwitchStatus((prev) => (prev === 'INCOMING' ? 'IDLE' : prev));
             }
           }
-          elapsedRef.current = res.durationSeconds;
+          syncServerElapsed(res.durationSeconds);
           coinsSpentRef.current = res.totalCoinsCharged;
           hostEarnedRef.current = res.hostEarnedPaiseTotal;
-          setElapsedSeconds(res.durationSeconds);
           setInFreeVibeCheck(res.inFreeVibeCheck);
           setCoinsSpent(res.totalCoinsCharged);
           setRemainingCoins(res.callerCoinBalance);
@@ -1284,7 +1318,7 @@ export default function ActiveCallStage({
             onBalanceChangeRef.current(res.callerCoinBalance);
           }
           if (res.shouldTerminate) {
-            finishCall(res.terminateReason || 'ENDED');
+            finishCall(res.terminateReason || 'ENDED', res.durationSeconds);
           }
         } else {
           const statusRes = await apiFetch<{
@@ -1320,14 +1354,13 @@ export default function ActiveCallStage({
               setVideoSwitchStatus((prev) => (prev === 'INCOMING' ? 'IDLE' : prev));
             }
           }
-          elapsedRef.current = statusRes.durationSeconds;
+          syncServerElapsed(statusRes.durationSeconds);
           hostEarnedRef.current = statusRes.hostEarnedPaiseTotal;
-          setElapsedSeconds(statusRes.durationSeconds);
           setInFreeVibeCheck(statusRes.inFreeVibeCheck);
           setRemainingCoins(statusRes.callerCoinBalance);
           setSessionEarnedPaise(statusRes.hostEarnedPaiseTotal);
           if (statusRes.status === 'ENDED' || statusRes.status === 'KILLED') {
-            finishCall(statusRes.endReason || 'ENDED');
+            finishCall(statusRes.endReason || 'ENDED', statusRes.durationSeconds);
           }
         }
       } catch {

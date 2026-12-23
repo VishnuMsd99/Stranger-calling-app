@@ -59,6 +59,11 @@ class AppState extends ChangeNotifier {
   List<FavoriteProfile> favorites = const [];
   List<CoinPack> packs = const [];
   WalletSummary? walletSummary;
+  String leaderboardPeriod = 'daily';
+  List<LeaderboardHostEntry> dailyLeaderboard = const [];
+  List<LeaderboardHostEntry> weeklyLeaderboard = const [];
+  HostRankInfo? myDailyRank;
+  HostRankInfo? myWeeklyRank;
   List<SupportTicketItem> supportTickets = const [];
   List<Map<String, dynamic>> safetyReports = const [];
   List<Map<String, dynamic>> safetyBlocks = const [];
@@ -289,6 +294,10 @@ class AppState extends ChangeNotifier {
     incomingCall = null;
     activeCall = null;
     callReceipt = null;
+    dailyLeaderboard = const [];
+    weeklyLeaderboard = const [];
+    myDailyRank = null;
+    myWeeklyRank = null;
     needsLanguageOnboarding = false;
     notifyListeners();
   }
@@ -391,10 +400,38 @@ class AppState extends ChangeNotifier {
       safetyBlocks = (safety['blocks'] as List<dynamic>? ?? []).whereType<Map<String, dynamic>>().toList();
       final ticketRows = results[7] as List<Map<String, dynamic>>;
       supportTickets = ticketRows.map(SupportTicketItem.fromJson).toList();
+      if (me?.isFemale ?? false) {
+        await refreshHostLeaderboard(notify: false);
+      }
       notifyListeners();
     } catch (_) {
       // Keep existing cached state
     }
+  }
+
+  Future<void> refreshHostLeaderboard({bool notify = true}) async {
+    final t = token;
+    if (t == null || t == 'preview-demo-token') return;
+    try {
+      final boards = await Future.wait([
+        callRepo.fetchLeaderboard(t, period: 'daily'),
+        callRepo.fetchLeaderboard(t, period: 'weekly'),
+      ]);
+      dailyLeaderboard = boards[0].leaderboard;
+      myDailyRank = boards[0].myRank;
+      weeklyLeaderboard = boards[1].leaderboard;
+      myWeeklyRank = boards[1].myRank;
+      if (notify) notifyListeners();
+    } catch (_) {
+      // Ignore transient leaderboard fetch failure
+    }
+  }
+
+  void setLeaderboardPeriod(String period) {
+    final next = period == 'weekly' ? 'weekly' : 'daily';
+    if (leaderboardPeriod == next) return;
+    leaderboardPeriod = next;
+    notifyListeners();
   }
 
   Future<void> refreshHostsAndFavorites() async {

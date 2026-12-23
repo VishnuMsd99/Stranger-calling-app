@@ -1,0 +1,1026 @@
+import 'package:flutter/material.dart';
+
+import '../../../app/app_state.dart';
+import '../../../app/theme.dart';
+import '../../../data/models/call_models.dart';
+import '../../core/avatar_art.dart';
+
+/// Dedicated Home ("Go Live") screen for Female Hosts.
+/// Hosts do not browse other female hosts; instead they toggle availability,
+/// monitor live earnings & streak progress, check pinned callers, and preview their host card.
+class HostHomeTab extends StatelessWidget {
+  const HostHomeTab({
+    super.key,
+    required this.appState,
+    required this.onOpenCallsTab,
+    required this.onOpenPinTab,
+    required this.onOpenEarningsTab,
+    required this.onOpenProfileTab,
+  });
+
+  final AppState appState;
+  final VoidCallback onOpenCallsTab;
+  final VoidCallback onOpenPinTab;
+  final VoidCallback onOpenEarningsTab;
+  final VoidCallback onOpenProfileTab;
+
+  @override
+  Widget build(BuildContext context) {
+    final me = appState.me!;
+    final summary = appState.walletSummary;
+    final onlineFavs = appState.favorites.where((f) => f.isOnline).toList();
+    final isLive = me.isOnline && !me.isBusy;
+    final todayMins = summary?.dailyStreak?.todayMinutes ?? 0;
+    final targetMins = summary?.dailyStreak?.targetMinutes ?? 30;
+    final streakRatio = (todayMins / (targetMins > 0 ? targetMins : 30)).clamp(0.0, 1.0);
+
+    return RefreshIndicator(
+      onRefresh: () => appState.refreshAll(),
+      child: ListView(
+        padding: const EdgeInsets.fromLTRB(16, 16, 16, 28),
+        children: [
+          // Header
+          Row(
+            children: [
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'Welcome, ${me.nickname}',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        fontSize: 22,
+                        fontWeight: FontWeight.w800,
+                        color: AppColors.primaryPlum,
+                      ),
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      '${me.publicHandle} · Verified Host Desk',
+                      style: const TextStyle(fontSize: 12, color: AppColors.textMuted, fontWeight: FontWeight.w600),
+                    ),
+                  ],
+                ),
+              ),
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                decoration: BoxDecoration(
+                  color: me.kycStatus == 'APPROVED' ? AppColors.mintBg : AppColors.softViolet,
+                  borderRadius: BorderRadius.circular(999),
+                ),
+                child: Text(
+                  me.kycStatus == 'APPROVED' ? 'KYC Verified' : 'KYC: ${me.kycStatus}',
+                  style: TextStyle(
+                    fontSize: 11,
+                    fontWeight: FontWeight.w800,
+                    color: me.kycStatus == 'APPROVED' ? AppColors.mintDark : AppColors.accentViolet,
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 16),
+
+          // Primary Go Live / Availability Switch Card
+          Container(
+            padding: const EdgeInsets.all(20),
+            decoration: BoxDecoration(
+              gradient: LinearGradient(
+                begin: Alignment.topLeft,
+                end: Alignment.bottomRight,
+                colors: isLive
+                    ? const [Color(0xFF065F46), Color(0xFF059669)]
+                    : const [AppColors.darkCallBg, Color(0xFF281952)],
+              ),
+              borderRadius: BorderRadius.circular(22),
+              boxShadow: [
+                BoxShadow(
+                  color: (isLive ? AppColors.mint : AppColors.primaryPlum).withValues(alpha: 0.2),
+                  blurRadius: 18,
+                  offset: const Offset(0, 8),
+                ),
+              ],
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    Flexible(
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                        decoration: BoxDecoration(
+                          color: Colors.white.withValues(alpha: 0.16),
+                          borderRadius: BorderRadius.circular(999),
+                        ),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Container(
+                              width: 8,
+                              height: 8,
+                              decoration: BoxDecoration(
+                                color: isLive ? const Color(0xFF6EE7B7) : const Color(0xFFC4B5FD),
+                                shape: BoxShape.circle,
+                              ),
+                            ),
+                            const SizedBox(width: 6),
+                            Flexible(
+                              child: Text(
+                                isLive ? 'Online · Receiving Calls' : 'Offline Mode',
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: const TextStyle(color: Colors.white, fontSize: 11, fontWeight: FontWeight.w800),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Icon(
+                      isLive ? Icons.podcasts_rounded : Icons.bedtime_rounded,
+                      color: Colors.white70,
+                      size: 22,
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 14),
+                Text(
+                  isLive
+                      ? 'You are live on Webtooliner'
+                      : 'Go live to start receiving calls',
+                  style: const TextStyle(
+                    color: Colors.white,
+                    fontSize: 20,
+                    fontWeight: FontWeight.w800,
+                  ),
+                ),
+                const SizedBox(height: 4),
+                Text(
+                  isLive
+                      ? 'Callers in ${me.languages.join(", ").toUpperCase()} can ring you now. First ${appState.rates.freeVibeCheckSeconds}s are free intro.'
+                      : 'Toggle online whenever you are free to chat. Decline or report any call anytime.',
+                  style: const TextStyle(color: Color(0xFFE2E8F0), fontSize: 12, height: 1.4),
+                ),
+                const SizedBox(height: 16),
+                SizedBox(
+                  width: double.infinity,
+                  height: 48,
+                  child: ElevatedButton.icon(
+                    onPressed: () => appState.toggleOnlinePresence(),
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: Colors.white,
+                      foregroundColor: isLive ? AppColors.mintDark : AppColors.accentVioletDark,
+                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+                    ),
+                    icon: Icon(isLive ? Icons.pause_circle_outline_rounded : Icons.podcasts_rounded, size: 20),
+                    label: Text(
+                      isLive ? 'Go Offline' : 'Go Online Now',
+                      style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w800),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 14),
+
+          // Quick Earnings & Streak Summary Row
+          Row(
+            children: [
+              Expanded(
+                child: InkWell(
+                  borderRadius: BorderRadius.circular(18),
+                  onTap: onOpenEarningsTab,
+                  child: Container(
+                    padding: const EdgeInsets.all(15),
+                    decoration: BoxDecoration(
+                      color: Colors.white,
+                      borderRadius: BorderRadius.circular(18),
+                      border: Border.all(color: AppColors.border),
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        const Row(
+                          children: [
+                            Icon(Icons.currency_rupee_rounded, size: 16, color: AppColors.mintDark),
+                            SizedBox(width: 4),
+                            Flexible(
+                              child: Text(
+                                'Payout Balance',
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700, color: AppColors.textMuted),
+                              ),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 6),
+                        Text(
+                          '₹${(me.hostEarningsPaise / 100).toStringAsFixed(2)}',
+                          style: const TextStyle(
+                            fontSize: 20,
+                            fontWeight: FontWeight.w800,
+                            color: AppColors.primaryPlum,
+                            fontFeatures: AppColors.tabularFigures,
+                          ),
+                        ),
+                        const SizedBox(height: 2),
+                        const Text(
+                          'Tap to withdraw UPI →',
+                          style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: AppColors.accentViolet),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: InkWell(
+                  borderRadius: BorderRadius.circular(18),
+                  onTap: onOpenEarningsTab,
+                  child: Container(
+                    padding: const EdgeInsets.all(15),
+                    decoration: BoxDecoration(
+                      color: Colors.white,
+                      borderRadius: BorderRadius.circular(18),
+                      border: Border.all(color: AppColors.border),
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        const Row(
+                          children: [
+                            Icon(Icons.local_fire_department_rounded, size: 16, color: AppColors.coral),
+                            SizedBox(width: 4),
+                            Flexible(
+                              child: Text(
+                                'Daily Bonus',
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700, color: AppColors.textMuted),
+                              ),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 6),
+                        Text(
+                          '$todayMins / ${targetMins}m',
+                          style: const TextStyle(
+                            fontSize: 20,
+                            fontWeight: FontWeight.w800,
+                            color: AppColors.primaryPlum,
+                            fontFeatures: AppColors.tabularFigures,
+                          ),
+                        ),
+                        const SizedBox(height: 6),
+                        ClipRRect(
+                          borderRadius: BorderRadius.circular(999),
+                          child: LinearProgressIndicator(
+                            value: streakRatio,
+                            minHeight: 6,
+                            backgroundColor: AppColors.mintBg,
+                            valueColor: const AlwaysStoppedAnimation<Color>(AppColors.mint),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 14),
+
+          // Host Public Card Preview + Edit Shortcut
+          Container(
+            padding: const EdgeInsets.all(16),
+            decoration: BoxDecoration(
+              color: Colors.white,
+              borderRadius: BorderRadius.circular(20),
+              border: Border.all(color: AppColors.border),
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    const Expanded(
+                      child: Text(
+                        'Your Caller Card Preview',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(fontSize: 14, fontWeight: FontWeight.w800, color: AppColors.primaryPlum),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    TextButton(
+                      onPressed: onOpenProfileTab,
+                      style: TextButton.styleFrom(
+                        minimumSize: Size.zero,
+                        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                      ),
+                      child: const Text('Edit Profile', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w800)),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 10),
+                Row(
+                  children: [
+                    AvatarArt(avatarId: me.avatarId, nickname: me.nickname, size: 52),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            me.nickname,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w800, color: AppColors.primaryPlum),
+                          ),
+                          const SizedBox(height: 2),
+                          Text(
+                            me.bio.trim().isNotEmpty ? me.bio : 'Add a friendly bio in Edit Profile to attract more calls.',
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(fontSize: 12, color: AppColors.textMuted),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 10),
+                Wrap(
+                  spacing: 6,
+                  runSpacing: 6,
+                  children: [
+                    Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
+                      decoration: BoxDecoration(color: AppColors.softViolet, borderRadius: BorderRadius.circular(8)),
+                      child: Text(
+                        'Languages: ${me.languages.map((c) => c.toUpperCase()).join(", ")}',
+                        style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: AppColors.accentVioletDark),
+                      ),
+                    ),
+                    if (me.availabilityHours.trim().isNotEmpty)
+                      Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
+                        decoration: BoxDecoration(color: AppColors.background, borderRadius: BorderRadius.circular(8)),
+                        child: Text(
+                          'Hours: ${me.availabilityHours}',
+                          style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: AppColors.primaryPlum),
+                        ),
+                      ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 14),
+
+          // Pinned Callers Online Right Now + Recent Calls Quick Links
+          Container(
+            padding: const EdgeInsets.all(16),
+            decoration: BoxDecoration(
+              color: Colors.white,
+              borderRadius: BorderRadius.circular(20),
+              border: Border.all(color: AppColors.border),
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    Expanded(
+                      child: Row(
+                        children: [
+                          const Icon(Icons.push_pin_rounded, size: 17, color: AppColors.accentViolet),
+                          const SizedBox(width: 6),
+                          Flexible(
+                            child: Text(
+                              'Pinned Callers Online (${onlineFavs.length})',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w800, color: AppColors.primaryPlum),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    TextButton(
+                      onPressed: onOpenPinTab,
+                      style: TextButton.styleFrom(
+                        minimumSize: Size.zero,
+                        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                      ),
+                      child: const Text('Open Pin', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w800)),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 8),
+                if (onlineFavs.isEmpty)
+                  Row(
+                    children: [
+                      const Expanded(
+                        child: Text(
+                          'No pinned callers online yet. Check Calls to reconnect or pin past callers.',
+                          style: TextStyle(fontSize: 12, color: AppColors.textMuted),
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      OutlinedButton(
+                        onPressed: onOpenCallsTab,
+                        style: OutlinedButton.styleFrom(
+                          minimumSize: const Size(74, 38),
+                          padding: const EdgeInsets.symmetric(horizontal: 12),
+                        ),
+                        child: const Text('Calls', style: TextStyle(fontSize: 12)),
+                      ),
+                    ],
+                  )
+                else
+                  SizedBox(
+                    height: 76,
+                    child: ListView.separated(
+                      scrollDirection: Axis.horizontal,
+                      itemCount: onlineFavs.length,
+                      separatorBuilder: (_, _) => const SizedBox(width: 10),
+                      itemBuilder: (_, idx) {
+                        final caller = onlineFavs[idx];
+                        return InkWell(
+                          borderRadius: BorderRadius.circular(14),
+                          onTap: () => appState.startDirectCall(caller.id, 'AUDIO'),
+                          child: Container(
+                            width: 82,
+                            padding: const EdgeInsets.all(8),
+                            decoration: BoxDecoration(
+                              color: AppColors.background,
+                              borderRadius: BorderRadius.circular(14),
+                              border: Border.all(color: AppColors.onlineGreen.withValues(alpha: 0.4)),
+                            ),
+                            child: Column(
+                              mainAxisAlignment: MainAxisAlignment.center,
+                              children: [
+                                AvatarArt(avatarId: caller.avatarId, nickname: caller.nickname, size: 34),
+                                const SizedBox(height: 4),
+                                Text(
+                                  caller.nickname,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: const TextStyle(fontSize: 10.5, fontWeight: FontWeight.w700, color: AppColors.primaryPlum),
+                                ),
+                              ],
+                            ),
+                          ),
+                        );
+                      },
+                    ),
+                  ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 14),
+
+          // Daily & Weekly Personal Earnings Breakdown
+          _HostPeriodEarningsCard(
+            todayEarningsPaise: summary?.hostStats?.todayEarningsPaise ?? 0,
+            weeklyEarningsPaise: summary?.hostStats?.weeklyEarningsPaise ?? 0,
+            todayMinutes: summary?.hostStats?.todayMinutes ?? todayMins,
+            weeklyMinutes: summary?.hostStats?.weeklyMinutes ?? todayMins,
+            onOpenEarningsTab: onOpenEarningsTab,
+          ),
+          const SizedBox(height: 14),
+
+          // App Top Earners & Voices (Daily / Weekly Switcher)
+          _HostToppersCard(
+            appState: appState,
+            myUserId: me.id,
+            myNickname: me.nickname,
+            isLive: isLive,
+          ),
+          const SizedBox(height: 14),
+
+          // Host Safety & Privacy Reminder
+          Container(
+            padding: const EdgeInsets.all(14),
+            decoration: BoxDecoration(
+              color: AppColors.softViolet.withValues(alpha: 0.65),
+              borderRadius: BorderRadius.circular(16),
+              border: Border.all(color: AppColors.accentViolet.withValues(alpha: 0.18)),
+            ),
+            child: const Row(
+              children: [
+                Icon(Icons.shield_outlined, size: 20, color: AppColors.accentViolet),
+                SizedBox(width: 10),
+                Expanded(
+                  child: Text(
+                    'Your phone number & UPI ID stay strictly private. Video stays off until Mutual Reveal.',
+                    style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w600, color: AppColors.primaryPlum, height: 1.35),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _HostPeriodEarningsCard extends StatelessWidget {
+  const _HostPeriodEarningsCard({
+    required this.todayEarningsPaise,
+    required this.weeklyEarningsPaise,
+    required this.todayMinutes,
+    required this.weeklyMinutes,
+    required this.onOpenEarningsTab,
+  });
+
+  final int todayEarningsPaise;
+  final int weeklyEarningsPaise;
+  final int todayMinutes;
+  final int weeklyMinutes;
+  final VoidCallback onOpenEarningsTab;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(20),
+        border: Border.all(color: AppColors.border),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              const Expanded(
+                child: Row(
+                  children: [
+                    Icon(Icons.trending_up_rounded, size: 18, color: AppColors.onlineGreen),
+                    SizedBox(width: 6),
+                    Flexible(
+                      child: Text(
+                        'Your Earnings Progress',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(fontSize: 14, fontWeight: FontWeight.w800, color: AppColors.primaryPlum),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(width: 8),
+              TextButton(
+                onPressed: onOpenEarningsTab,
+                style: TextButton.styleFrom(
+                  minimumSize: Size.zero,
+                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                  tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                ),
+                child: const Text('Statement', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w800)),
+              ),
+            ],
+          ),
+          const SizedBox(height: 10),
+          Row(
+            children: [
+              Expanded(
+                child: Container(
+                  padding: const EdgeInsets.all(12),
+                  decoration: BoxDecoration(
+                    color: AppColors.mintBg,
+                    borderRadius: BorderRadius.circular(14),
+                    border: Border.all(color: AppColors.onlineGreen.withValues(alpha: 0.2)),
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      const Text(
+                        'Today',
+                        style: TextStyle(fontSize: 11, fontWeight: FontWeight.w800, color: AppColors.onlineGreen),
+                      ),
+                      const SizedBox(height: 4),
+                      Text(
+                        '₹${(todayEarningsPaise / 100).toStringAsFixed(2)}',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          fontSize: 18,
+                          fontWeight: FontWeight.w800,
+                          color: AppColors.primaryPlum,
+                          fontFeatures: AppColors.tabularFigures,
+                        ),
+                      ),
+                      const SizedBox(height: 2),
+                      Text(
+                        '${todayMinutes}m talked today',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w600, color: AppColors.textMuted),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Container(
+                  padding: const EdgeInsets.all(12),
+                  decoration: BoxDecoration(
+                    color: AppColors.softViolet,
+                    borderRadius: BorderRadius.circular(14),
+                    border: Border.all(color: AppColors.accentViolet.withValues(alpha: 0.2)),
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      const Text(
+                        'This Week',
+                        style: TextStyle(fontSize: 11, fontWeight: FontWeight.w800, color: AppColors.accentViolet),
+                      ),
+                      const SizedBox(height: 4),
+                      Text(
+                        '₹${(weeklyEarningsPaise / 100).toStringAsFixed(2)}',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          fontSize: 18,
+                          fontWeight: FontWeight.w800,
+                          color: AppColors.primaryPlum,
+                          fontFeatures: AppColors.tabularFigures,
+                        ),
+                      ),
+                      const SizedBox(height: 2),
+                      Text(
+                        '${weeklyMinutes}m talked (7d)',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w600, color: AppColors.textMuted),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _HostToppersCard extends StatelessWidget {
+  const _HostToppersCard({
+    required this.appState,
+    required this.myUserId,
+    required this.myNickname,
+    required this.isLive,
+  });
+
+  final AppState appState;
+  final String myUserId;
+  final String myNickname;
+  final bool isLive;
+
+  @override
+  Widget build(BuildContext context) {
+    final isDaily = appState.leaderboardPeriod == 'daily';
+    final entries = isDaily ? appState.dailyLeaderboard : appState.weeklyLeaderboard;
+    final myRank = isDaily ? appState.myDailyRank : appState.myWeeklyRank;
+
+    return Container(
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(20),
+        border: Border.all(color: AppColors.border),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              const Expanded(
+                child: Row(
+                  children: [
+                    Icon(Icons.emoji_events_rounded, size: 18, color: Color(0xFFD97706)),
+                    SizedBox(width: 6),
+                    Flexible(
+                      child: Text(
+                        'App Top Performers',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(fontSize: 14, fontWeight: FontWeight.w800, color: AppColors.primaryPlum),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(width: 8),
+              Container(
+                padding: const EdgeInsets.all(3),
+                decoration: BoxDecoration(
+                  color: AppColors.background,
+                  borderRadius: BorderRadius.circular(999),
+                  border: Border.all(color: AppColors.border),
+                ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    _PeriodChip(
+                      label: 'Daily',
+                      selected: isDaily,
+                      onTap: () => appState.setLeaderboardPeriod('daily'),
+                    ),
+                    _PeriodChip(
+                      label: 'Weekly',
+                      selected: !isDaily,
+                      onTap: () => appState.setLeaderboardPeriod('weekly'),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 4),
+          Text(
+            isDaily
+                ? 'Top hosts across Webtooliner today · Ranked by talk mins'
+                : 'Top hosts across Webtooliner over the last 7 days',
+            style: const TextStyle(fontSize: 11.5, color: AppColors.textMuted),
+          ),
+          if (myRank != null) ...[
+            const SizedBox(height: 10),
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+              decoration: BoxDecoration(
+                gradient: const LinearGradient(
+                  colors: [Color(0xFFF5F3FF), Color(0xFFEDE9FE)],
+                  begin: Alignment.centerLeft,
+                  end: Alignment.centerRight,
+                ),
+                borderRadius: BorderRadius.circular(14),
+                border: Border.all(color: AppColors.accentViolet.withValues(alpha: 0.22)),
+              ),
+              child: Row(
+                children: [
+                  Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                    decoration: BoxDecoration(
+                      color: AppColors.accentViolet,
+                      borderRadius: BorderRadius.circular(8),
+                    ),
+                    child: Text(
+                      '#${myRank.rank}',
+                      style: const TextStyle(
+                        color: Colors.white,
+                        fontSize: 12,
+                        fontWeight: FontWeight.w800,
+                        fontFeatures: AppColors.tabularFigures,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Text(
+                      myRank.rank == 1
+                          ? 'You are #1 ${isDaily ? "today" : "this week"} (${myRank.periodMinutes}m)! Stay live to hold the crown.'
+                          : myRank.nextRankGapMinutes > 0
+                              ? 'You are #${myRank.rank} · Talk ${myRank.nextRankGapMinutes}m more to reach #${myRank.rank - 1}!'
+                              : 'You are #${myRank.rank} ${isDaily ? "today" : "this week"} · ${myRank.periodMinutes}m talked',
+                      style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700, color: AppColors.primaryPlum),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
+          const SizedBox(height: 12),
+          if (entries.isEmpty)
+            Container(
+              width: double.infinity,
+              padding: const EdgeInsets.all(14),
+              decoration: BoxDecoration(
+                color: AppColors.background,
+                borderRadius: BorderRadius.circular(14),
+                border: Border.all(color: AppColors.border),
+              ),
+              child: Text(
+                isLive
+                    ? 'You are live! Complete paid calls to climb into Today\'s Top 5 hosts.'
+                    : 'Go Online now to climb into Today\'s Top 5 hosts & unlock daily bonus!',
+                style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: AppColors.textMuted),
+              ),
+            )
+          else
+            Column(
+              children: [
+                for (final entry in entries.take(5))
+                  _LeaderboardHostTile(
+                    entry: entry,
+                    isMe: entry.id == myUserId || entry.nickname == myNickname,
+                  ),
+              ],
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+class _PeriodChip extends StatelessWidget {
+  const _PeriodChip({
+    required this.label,
+    required this.selected,
+    required this.onTap,
+  });
+
+  final String label;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return GestureDetector(
+      onTap: onTap,
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 180),
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+        decoration: BoxDecoration(
+          color: selected ? AppColors.accentViolet : Colors.transparent,
+          borderRadius: BorderRadius.circular(999),
+        ),
+        child: Text(
+          label,
+          style: TextStyle(
+            fontSize: 11,
+            fontWeight: FontWeight.w800,
+            color: selected ? Colors.white : AppColors.textMuted,
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _LeaderboardHostTile extends StatelessWidget {
+  const _LeaderboardHostTile({
+    required this.entry,
+    required this.isMe,
+  });
+
+  final LeaderboardHostEntry entry;
+  final bool isMe;
+
+  @override
+  Widget build(BuildContext context) {
+    final rankColors = switch (entry.rank) {
+      1 => (const Color(0xFFFEF3C7), const Color(0xFFB45309)),
+      2 => (const Color(0xFFF1F5F9), const Color(0xFF475569)),
+      3 => (const Color(0xFFFFEDD5), const Color(0xFFC2410C)),
+      _ => (AppColors.softViolet, AppColors.accentViolet),
+    };
+
+    return Container(
+      margin: const EdgeInsets.only(bottom: 8),
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 9),
+      decoration: BoxDecoration(
+        color: isMe ? AppColors.softViolet.withValues(alpha: 0.55) : AppColors.background,
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(
+          color: isMe ? AppColors.accentViolet.withValues(alpha: 0.45) : AppColors.border,
+        ),
+      ),
+      child: Row(
+        children: [
+          Container(
+            width: 28,
+            height: 28,
+            alignment: Alignment.center,
+            decoration: BoxDecoration(
+              color: rankColors.$1,
+              borderRadius: BorderRadius.circular(9),
+            ),
+            child: Text(
+              '#${entry.rank}',
+              style: TextStyle(
+                fontSize: 11,
+                fontWeight: FontWeight.w800,
+                color: rankColors.$2,
+                fontFeatures: AppColors.tabularFigures,
+              ),
+            ),
+          ),
+          const SizedBox(width: 9),
+          Stack(
+            children: [
+              AvatarArt(avatarId: entry.avatarId, nickname: entry.nickname, size: 34),
+              if (entry.isOnline)
+                Positioned(
+                  right: 0,
+                  bottom: 0,
+                  child: Container(
+                    width: 9,
+                    height: 9,
+                    decoration: BoxDecoration(
+                      color: AppColors.onlineGreen,
+                      shape: BoxShape.circle,
+                      border: Border.all(color: Colors.white, width: 1.5),
+                    ),
+                  ),
+                ),
+            ],
+          ),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    Flexible(
+                      child: Text(
+                        entry.nickname,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          fontSize: 13,
+                          fontWeight: FontWeight.w800,
+                          color: AppColors.primaryPlum,
+                        ),
+                      ),
+                    ),
+                    if (isMe) ...[
+                      const SizedBox(width: 5),
+                      Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
+                        decoration: BoxDecoration(
+                          color: AppColors.accentViolet,
+                          borderRadius: BorderRadius.circular(999),
+                        ),
+                        child: const Text(
+                          'You',
+                          style: TextStyle(color: Colors.white, fontSize: 9.5, fontWeight: FontWeight.w800),
+                        ),
+                      ),
+                    ],
+                  ],
+                ),
+                const SizedBox(height: 1),
+                Text(
+                  entry.ratingAvg != null
+                      ? '${entry.badge} · ★ ${entry.ratingAvg!.toStringAsFixed(1)}'
+                      : entry.badge,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w600, color: AppColors.textMuted),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(width: 8),
+          Column(
+            crossAxisAlignment: CrossAxisAlignment.end,
+            children: [
+              Text(
+                '${entry.periodMinutes}m',
+                style: const TextStyle(
+                  fontSize: 13,
+                  fontWeight: FontWeight.w800,
+                  color: AppColors.primaryPlum,
+                  fontFeatures: AppColors.tabularFigures,
+                ),
+              ),
+              Text(
+                entry.isOnline ? 'Online' : 'Talked',
+                style: TextStyle(
+                  fontSize: 10,
+                  fontWeight: FontWeight.w700,
+                  color: entry.isOnline ? AppColors.onlineGreen : AppColors.textMuted,
+                ),
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+}

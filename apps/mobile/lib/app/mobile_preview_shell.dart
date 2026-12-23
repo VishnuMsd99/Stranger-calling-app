@@ -148,6 +148,158 @@ class _MobilePhoneFrameShellState extends State<MobilePhoneFrameShell> {
       s.incomingCall = null;
       s.activeCall = null;
       s.callReceipt = null;
+    } else if (mode == 'girl_home') {
+      s.me = _demoGirl();
+      s.incomingCall = null;
+      s.activeCall = null;
+      s.callReceipt = null;
+      s.leaderboardPeriod = 'daily';
+      s.walletSummary = const WalletSummary(
+        coinBalance: 0,
+        hostEarningsPaise: 43200,
+        minPayoutPaise: 50000,
+        isFirstRechargeAvailable: false,
+        dailyStreak: HostStreakState(
+          todayMinutes: 22,
+          targetMinutes: 30,
+          bonusPaise: 5000,
+          claimedToday: false,
+          canClaim: false,
+        ),
+        hostStats: HostEarningsStats(
+          todayEarningsPaise: 18500,
+          weeklyEarningsPaise: 94200,
+          todayMinutes: 22,
+          weeklyMinutes: 148,
+        ),
+        transactions: [
+          WalletTransactionItem(
+            id: 'tx-g1',
+            ledgerType: 'HOST_EARNING',
+            txType: 'HOST_CALL_CREDIT',
+            amount: 11200,
+            description: 'Audio call reward · Arjun_99 (22m)',
+            createdAt: '2026-12-22T16:20:00Z',
+          ),
+          WalletTransactionItem(
+            id: 'tx-g2',
+            ledgerType: 'HOST_EARNING',
+            txType: 'HOST_GIFT_CREDIT',
+            amount: 5940,
+            description: 'Gift reward: Crown ×1',
+            createdAt: '2026-12-22T15:10:00Z',
+          ),
+          WalletTransactionItem(
+            id: 'tx-g3',
+            ledgerType: 'HOST_EARNING',
+            txType: 'STREAK_BONUS',
+            amount: 5000,
+            description: 'Daily 30-min talk streak bonus',
+            createdAt: '2026-12-21T18:00:00Z',
+          ),
+        ],
+        payouts: [
+          PayoutRequestItem(
+            id: 'pay-g1',
+            upiId: 'nila@okaxis',
+            grossPaise: 60000,
+            tdsPaise: 6000,
+            netPaise: 54000,
+            status: 'PAID',
+            createdAt: '2026-12-19T12:00:00Z',
+          ),
+        ],
+      );
+      s.dailyLeaderboard = const [
+        LeaderboardHostEntry(
+          id: 'h-top-1',
+          publicHandle: 'KD-1092',
+          nickname: 'Meera_TVM',
+          avatarId: 'av-3',
+          languages: ['ml', 'en'],
+          isOnline: true,
+          isBusy: false,
+          periodMinutes: 38,
+          ratingAvg: 4.9,
+          ratingCount: 64,
+          rank: 1,
+          badge: 'Top Voice',
+        ),
+        LeaderboardHostEntry(
+          id: 'demo-girl-1',
+          publicHandle: 'KD-2048',
+          nickname: 'Nila_M',
+          avatarId: 'av-2',
+          languages: ['ml', 'ta', 'en'],
+          isOnline: true,
+          isBusy: false,
+          periodMinutes: 22,
+          ratingAvg: 4.9,
+          ratingCount: 48,
+          rank: 2,
+          badge: 'Star Host',
+        ),
+        LeaderboardHostEntry(
+          id: 'h-2',
+          publicHandle: 'KD-3194',
+          nickname: 'Diya_Kochi',
+          avatarId: 'av-4',
+          languages: ['ml'],
+          isOnline: true,
+          isBusy: true,
+          periodMinutes: 16,
+          ratingAvg: 4.8,
+          ratingCount: 31,
+          rank: 3,
+          badge: 'Rising Host',
+        ),
+      ];
+      s.myDailyRank = const HostRankInfo(rank: 2, periodMinutes: 22, totalHosts: 14, nextRankGapMinutes: 16);
+      s.weeklyLeaderboard = const [
+        LeaderboardHostEntry(
+          id: 'h-top-1',
+          publicHandle: 'KD-1092',
+          nickname: 'Meera_TVM',
+          avatarId: 'av-3',
+          languages: ['ml', 'en'],
+          isOnline: true,
+          isBusy: false,
+          periodMinutes: 215,
+          ratingAvg: 4.9,
+          ratingCount: 64,
+          rank: 1,
+          badge: 'Top Voice',
+        ),
+        LeaderboardHostEntry(
+          id: 'h-2',
+          publicHandle: 'KD-3194',
+          nickname: 'Diya_Kochi',
+          avatarId: 'av-4',
+          languages: ['ml'],
+          isOnline: true,
+          isBusy: true,
+          periodMinutes: 174,
+          ratingAvg: 4.8,
+          ratingCount: 31,
+          rank: 2,
+          badge: 'Top Voice',
+        ),
+        LeaderboardHostEntry(
+          id: 'demo-girl-1',
+          publicHandle: 'KD-2048',
+          nickname: 'Nila_M',
+          avatarId: 'av-2',
+          languages: ['ml', 'ta', 'en'],
+          isOnline: true,
+          isBusy: false,
+          periodMinutes: 148,
+          ratingAvg: 4.9,
+          ratingCount: 48,
+          rank: 3,
+          badge: 'Star Host',
+        ),
+      ];
+      s.myWeeklyRank = const HostRankInfo(rank: 3, periodMinutes: 148, totalHosts: 14, nextRankGapMinutes: 26);
     } else if (mode == 'lang_onboarding') {
       s.me = _demoBoy();
       s.needsLanguageOnboarding = true;
@@ -232,7 +384,7 @@ class _MobilePhoneFrameShellState extends State<MobilePhoneFrameShell> {
         durationSeconds: 30,
         isInitiator: false,
       );
-    } else if (mode == 'post_call') {
+    } else if (mode == 'post_call' || mode == 'post_call_girl') {
       s.me = _demoGirl();
       s.incomingCall = null;
       s.activeCall = null;
@@ -259,6 +411,21 @@ class _MobilePhoneFrameShellState extends State<MobilePhoneFrameShell> {
         durationSeconds: 135,
         coinsSpent: 240,
         hostEarnedPaise: 1440,
+        freeVibeCheckSeconds: 15,
+      );
+    } else if (mode == 'post_call_boy') {
+      s.me = _demoBoy();
+      s.incomingCall = null;
+      s.activeCall = null;
+      s.callReceipt = CallEndSummary(
+        callId: 'preview-call-5',
+        callType: 'AUDIO',
+        topic: 'Chill Talk',
+        language: 'ml',
+        peer: _demoHosts().first,
+        durationSeconds: 135,
+        coinsSpent: 240,
+        hostEarnedPaise: 0,
         freeVibeCheckSeconds: 15,
       );
     }
@@ -325,6 +492,11 @@ class _MobilePhoneFrameShellState extends State<MobilePhoneFrameShell> {
                               onTap: () => _applyPreviewMode('boy_home'),
                             ),
                             _PreviewButton(
+                              label: 'Girl · Home (Go Live / Earnings)',
+                              active: _mode == 'girl_home',
+                              onTap: () => _applyPreviewMode('girl_home'),
+                            ),
+                            _PreviewButton(
                               label: 'Girl · Incoming Call (No Cut)',
                               active: _mode == 'girl_incoming',
                               onTap: () => _applyPreviewMode('girl_incoming'),
@@ -340,9 +512,14 @@ class _MobilePhoneFrameShellState extends State<MobilePhoneFrameShell> {
                               onTap: () => _applyPreviewMode('girl_call'),
                             ),
                             _PreviewButton(
-                              label: 'Post-Call Review & Tags',
-                              active: _mode == 'post_call',
-                              onTap: () => _applyPreviewMode('post_call'),
+                              label: 'Girl · End Screen (Earnings)',
+                              active: _mode == 'post_call' || _mode == 'post_call_girl',
+                              onTap: () => _applyPreviewMode('post_call_girl'),
+                            ),
+                            _PreviewButton(
+                              label: 'Boy · End Screen (Receipt)',
+                              active: _mode == 'post_call_boy',
+                              onTap: () => _applyPreviewMode('post_call_boy'),
                             ),
                             const SizedBox(height: 12),
                             OutlinedButton(

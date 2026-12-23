@@ -79,8 +79,35 @@ class _ActiveCallScreenState extends State<ActiveCallScreen>
   Timer? _heartbeatTimer;
   Timer? _ringPoller;
   Timer? _previewVideoSwitchTimer;
+  DateTime? _callStartAnchor;
   final List<void Function()> _socketUnsubs = [];
   bool _ended = false;
+
+  void _syncElapsedFromServer(int? serverSec, {bool allowReset = false}) {
+    final now = DateTime.now();
+    if (allowReset) {
+      // Only reset when transitioning from RINGING -> ACTIVE and local clock hasn't advanced
+      if (_callStartAnchor != null && _elapsedSeconds > 2) return;
+      final startSec = serverSec ?? 0;
+      _callStartAnchor = now.subtract(Duration(seconds: startSec));
+      _elapsedSeconds = startSec;
+      return;
+    }
+    if (_callStartAnchor == null) {
+      final base = max(_elapsedSeconds, serverSec ?? 0);
+      _callStartAnchor = now.subtract(Duration(seconds: base));
+      _elapsedSeconds = base;
+      return;
+    }
+    if (serverSec != null) {
+      final wall = max(_elapsedSeconds, now.difference(_callStartAnchor!).inSeconds);
+      // Guard against 51 <-> 56 jumping: never go backwards, and only jump ahead if server is >2s ahead
+      if (serverSec > wall + 2) {
+        _callStartAnchor = now.subtract(Duration(seconds: serverSec));
+        _elapsedSeconds = serverSec;
+      }
+    }
+  }
 
   late final AnimationController _voiceAnimCtrl = AnimationController(
     vsync: this,
@@ -93,7 +120,7 @@ class _ActiveCallScreenState extends State<ActiveCallScreen>
     if (!_callAccepted && widget.session.callStatus == 'ACTIVE') {
       setState(() {
         _callAccepted = true;
-        _elapsedSeconds = widget.session.durationSeconds;
+        _syncElapsedFromServer(widget.session.durationSeconds, allowReset: true);
       });
     }
   }
@@ -107,7 +134,7 @@ class _ActiveCallScreenState extends State<ActiveCallScreen>
         liveSession.callStatus == 'ACTIVE') {
       setState(() {
         _callAccepted = true;
-        _elapsedSeconds = liveSession.durationSeconds;
+        _syncElapsedFromServer(liveSession.durationSeconds, allowReset: true);
       });
     }
   }
@@ -115,6 +142,9 @@ class _ActiveCallScreenState extends State<ActiveCallScreen>
   @override
   void initState() {
     super.initState();
+    if (_callAccepted) {
+      _callStartAnchor = DateTime.now().subtract(Duration(seconds: _elapsedSeconds));
+    }
     WidgetsBinding.instance.addObserver(this);
     widget.appState.addListener(_onAppStateChanged);
     WakelockPlus.enable().catchError((_) {});
@@ -217,7 +247,9 @@ class _ActiveCallScreenState extends State<ActiveCallScreen>
         ..on<TrackSubscribedEvent>((event) {
           if (!mounted) return;
           setState(() {
+            final wasAccepted = _callAccepted;
             _callAccepted = true;
+            if (!wasAccepted) _syncElapsedFromServer(0, allowReset: true);
             if (event.track is VideoTrack) {
               _remoteVideoTrack = event.track as VideoTrack;
               _mediaStatus = 'HD Video Ready';
@@ -234,7 +266,13 @@ class _ActiveCallScreenState extends State<ActiveCallScreen>
           }
         })
         ..on<ParticipantConnectedEvent>((_) {
-          if (mounted) setState(() => _callAccepted = true);
+          if (mounted) {
+            setState(() {
+              final wasAccepted = _callAccepted;
+              _callAccepted = true;
+              if (!wasAccepted) _syncElapsedFromServer(0, allowReset: true);
+            });
+          }
         })
         ..on<ActiveSpeakersChangedEvent>((event) {
           if (!mounted) return;
@@ -287,8 +325,11 @@ class _ActiveCallScreenState extends State<ActiveCallScreen>
       s.on('call:accepted', (data) {
         if (data['callId'] == callId && mounted) {
           setState(() {
+            final wasAccepted = _callAccepted;
             _callAccepted = true;
-            _elapsedSeconds = 0;
+            if (!wasAccepted) {
+              _syncElapsedFromServer(0, allowReset: true);
+            }
           });
         }
       }),
@@ -296,7 +337,7 @@ class _ActiveCallScreenState extends State<ActiveCallScreen>
         if (data['callId'] != callId || !mounted) return;
         setState(() {
           _callAccepted = true;
-          _elapsedSeconds = (data['durationSeconds'] as num?)?.toInt() ?? _elapsedSeconds;
+          _syncElapsedFromServer((data['durationSeconds'] as num?)?.toInt());
           _inFreePreview = data['inFreeVibeCheck'] as bool? ?? _inFreePreview;
           _coinsSpent = (data['totalCoinsCharged'] as num?)?.toInt() ?? _coinsSpent;
           _remainingCoins = (data['callerCoinBalance'] as num?)?.toInt() ?? _remainingCoins;
@@ -372,10 +413,20 @@ class _ActiveCallScreenState extends State<ActiveCallScreen>
         }
       }),
       s.on('call:ended', (data) {
-        if (data['callId'] == callId) _finishLocally(data['reason'] as String?);
+        if (data['callId'] == callId) {
+          _finishLocally(
+            data['reason'] as String?,
+            serverDurationSeconds: (data['durationSeconds'] as num?)?.toInt(),
+          );
+        }
       }),
       s.on('call:force-ended', (data) {
-        if (data['callId'] == callId) _finishLocally(data['reason'] as String?);
+        if (data['callId'] == callId) {
+          _finishLocally(
+            data['reason'] as String?,
+            serverDurationSeconds: (data['durationSeconds'] as num?)?.toInt(),
+          );
+        }
       }),
       s.on('call:rejected', (data) {
         if (data['callId'] == callId) _finishLocally('REJECTED');
@@ -418,11 +469,15 @@ class _ActiveCallScreenState extends State<ActiveCallScreen>
         if (_ended || !mounted) return;
         if (st['status'] == 'ACTIVE') {
           setState(() {
+            final wasAccepted = _callAccepted;
             _callAccepted = true;
-            _elapsedSeconds = (st['durationSeconds'] as num?)?.toInt() ?? 0;
+            _syncElapsedFromServer((st['durationSeconds'] as num?)?.toInt(), allowReset: !wasAccepted);
           });
         } else if (st['status'] == 'ENDED' || st['status'] == 'KILLED') {
-          _finishLocally((st['endReason'] as String?) ?? 'PEER_ENDED');
+          _finishLocally(
+            (st['endReason'] as String?) ?? 'PEER_ENDED',
+            serverDurationSeconds: (st['durationSeconds'] as num?)?.toInt(),
+          );
         }
       } catch (_) {}
     });
@@ -431,7 +486,9 @@ class _ActiveCallScreenState extends State<ActiveCallScreen>
       if (!_callAccepted || _ended || !mounted) return;
       final perSec = (_activeRatePerMin / 60).round().clamp(1, 50);
       setState(() {
-        _elapsedSeconds += 1;
+        _callStartAnchor ??= DateTime.now().subtract(Duration(seconds: _elapsedSeconds));
+        final wallElapsed = DateTime.now().difference(_callStartAnchor!).inSeconds;
+        _elapsedSeconds = max(_elapsedSeconds + 1, wallElapsed);
         _inFreePreview = _elapsedSeconds <= widget.session.freeVibeCheckSeconds;
         if (!_inFreePreview && (widget.appState.me?.isMale ?? false)) {
           _remainingCoins = (_remainingCoins - perSec).clamp(0, 9999999);
@@ -451,7 +508,7 @@ class _ActiveCallScreenState extends State<ActiveCallScreen>
           if (_ended || !mounted) return;
           setState(() {
             _syncVideoSwitchFromPayload(res);
-            _elapsedSeconds = (res['durationSeconds'] as num?)?.toInt() ?? _elapsedSeconds;
+            _syncElapsedFromServer((res['durationSeconds'] as num?)?.toInt());
             _inFreePreview = res['inFreeVibeCheck'] as bool? ?? _inFreePreview;
             _coinsSpent = (res['totalCoinsCharged'] as num?)?.toInt() ?? _coinsSpent;
             _remainingCoins = (res['callerCoinBalance'] as num?)?.toInt() ?? _remainingCoins;
@@ -461,30 +518,37 @@ class _ActiveCallScreenState extends State<ActiveCallScreen>
             widget.appState.updateCoinBalanceLocally(_remainingCoins);
           }
           if (res['shouldTerminate'] == true) {
-            _finishLocally((res['terminateReason'] as String?) ?? 'ENDED');
+            _finishLocally(
+              (res['terminateReason'] as String?) ?? 'ENDED',
+              serverDurationSeconds: (res['durationSeconds'] as num?)?.toInt(),
+            );
           }
         } else {
           final st = await widget.appState.callRepo.getCallStatus(token, widget.session.callId);
           if (_ended || !mounted) return;
           setState(() {
             _syncVideoSwitchFromPayload(st);
-            _elapsedSeconds = (st['durationSeconds'] as num?)?.toInt() ?? _elapsedSeconds;
+            _syncElapsedFromServer((st['durationSeconds'] as num?)?.toInt());
             _inFreePreview = st['inFreeVibeCheck'] as bool? ?? _inFreePreview;
             _remainingCoins = (st['callerCoinBalance'] as num?)?.toInt() ?? _remainingCoins;
             _hostEarnedPaise = (st['hostEarnedPaiseTotal'] as num?)?.toInt() ?? _hostEarnedPaise;
           });
           if (st['status'] == 'ENDED' || st['status'] == 'KILLED') {
-            _finishLocally((st['endReason'] as String?) ?? 'ENDED');
+            _finishLocally(
+              (st['endReason'] as String?) ?? 'ENDED',
+              serverDurationSeconds: (st['durationSeconds'] as num?)?.toInt(),
+            );
           }
         }
       } catch (_) {}
     });
   }
 
-  void _finishLocally(String? reason) {
+  void _finishLocally(String? reason, {int? serverDurationSeconds}) {
     if (_ended) return;
     _ended = true;
     _room?.disconnect().catchError((_) {});
+    final finalDuration = max(_elapsedSeconds, serverDurationSeconds ?? 0);
     widget.appState.finishActiveCall(
       CallEndSummary(
         callId: widget.session.callId,
@@ -492,7 +556,7 @@ class _ActiveCallScreenState extends State<ActiveCallScreen>
         topic: widget.session.topic ?? 'Chill Talk',
         language: widget.session.language ?? 'ml',
         peer: widget.session.peer,
-        durationSeconds: _elapsedSeconds,
+        durationSeconds: finalDuration,
         coinsSpent: _coinsSpent,
         hostEarnedPaise: _hostEarnedPaise,
         freeVibeCheckSeconds: widget.session.freeVibeCheckSeconds,
@@ -505,11 +569,15 @@ class _ActiveCallScreenState extends State<ActiveCallScreen>
   Future<void> _endCallAndClose(String reason) async {
     if (_ended) return;
     final token = widget.appState.token;
+    int? serverDur;
     if (token != null && token != 'preview-demo-token') {
       widget.appState.socketService.emit('call:end', {'callId': widget.session.callId});
-      await widget.appState.callRepo.endCall(token, widget.session.callId, reason: reason).catchError((_) {});
+      try {
+        final endRes = await widget.appState.callRepo.endCall(token, widget.session.callId, reason: reason);
+        serverDur = (endRes['durationSeconds'] as num?)?.toInt();
+      } catch (_) {}
     }
-    _finishLocally(reason);
+    _finishLocally(reason, serverDurationSeconds: serverDur);
   }
 
   Future<void> _toggleReveal() async {

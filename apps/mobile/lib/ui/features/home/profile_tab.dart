@@ -432,7 +432,7 @@ class _ProfileTabState extends State<ProfileTab> {
                     shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(999)),
                   ),
                   child: Text(
-                    isFemale ? 'Open Studio' : '+ Add Coins',
+                    isFemale ? 'Earnings' : '+ Add Coins',
                     style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w800),
                   ),
                 ),
@@ -484,7 +484,7 @@ class _ProfileTabState extends State<ProfileTab> {
                       mainAxisSize: MainAxisSize.min,
                       children: [
                         TextButton(
-                          onPressed: widget.onOpenMeetTab,
+                          onPressed: isFemale ? widget.onOpenAgainTab : widget.onOpenMeetTab,
                           style: TextButton.styleFrom(
                             minimumSize: Size.zero,
                             padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
@@ -620,8 +620,8 @@ class _ProfileTabState extends State<ProfileTab> {
                   icon: Icons.account_balance_wallet_rounded,
                   iconBg: AppColors.mintBg,
                   iconColor: AppColors.mintDark,
-                  title: isFemale ? 'Wallet & Host Studio' : 'Wallet & Add Coins',
-                  subtitle: isFemale ? 'Earnings, daily streak & UPI payout' : 'Balance, coin packs & transactions',
+                  title: isFemale ? 'Earnings & UPI Payout' : 'Wallet & Add Coins',
+                  subtitle: isFemale ? 'Payout balance, daily streak & KYC' : 'Balance, coin packs & transactions',
                   onTap: widget.onOpenWalletTab ?? () {},
                 ),
                 const Divider(height: 1, indent: 60, color: AppColors.border),

@@ -5,6 +5,7 @@ import '../../../app/theme.dart';
 import '../../core/avatar_art.dart';
 import '../call/incoming_call_screen.dart';
 import 'again_tab.dart';
+import 'host_home_tab.dart';
 import 'meet_tab.dart';
 import 'pin_favorites_tab.dart';
 import 'profile_tab.dart';
@@ -41,19 +42,29 @@ class _HomeShellState extends State<HomeShell> {
     }
 
     final onlineFavCount = appState.favorites.where((f) => f.isOnline).length;
+    final firstLabel = isFemale ? 'Go Live' : 'Host Live';
+    final secondLabel = isFemale ? 'Calls' : 'Again';
     final thirdLabel = isFemale ? 'Pin' : 'Favs';
-    final fourthLabel = isFemale ? 'Studio' : 'Wallet';
+    final fourthLabel = isFemale ? 'Earnings' : 'Wallet';
 
     final navItems = [
-      (icon: Icons.graphic_eq_rounded, label: 'Host Live', badge: 0),
-      (icon: Icons.history_rounded, label: 'Again', badge: 0),
+      (icon: isFemale ? Icons.podcasts_rounded : Icons.graphic_eq_rounded, label: firstLabel, badge: 0),
+      (icon: isFemale ? Icons.call_received_rounded : Icons.history_rounded, label: secondLabel, badge: 0),
       (icon: isFemale ? Icons.push_pin_rounded : Icons.favorite_rounded, label: thirdLabel, badge: onlineFavCount),
-      (icon: isFemale ? Icons.insights_rounded : Icons.account_balance_wallet_rounded, label: fourthLabel, badge: 0),
+      (icon: isFemale ? Icons.payments_rounded : Icons.account_balance_wallet_rounded, label: fourthLabel, badge: 0),
       (icon: Icons.person_rounded, label: 'Me', badge: 0),
     ];
 
     final pages = [
-      MeetTab(appState: appState, onOpenWalletTab: () => setState(() => _tabIndex = 3)),
+      isFemale
+          ? HostHomeTab(
+              appState: appState,
+              onOpenCallsTab: () => setState(() => _tabIndex = 1),
+              onOpenPinTab: () => setState(() => _tabIndex = 2),
+              onOpenEarningsTab: () => setState(() => _tabIndex = 3),
+              onOpenProfileTab: () => setState(() => _tabIndex = 4),
+            )
+          : MeetTab(appState: appState, onOpenWalletTab: () => setState(() => _tabIndex = 3)),
       AgainTab(appState: appState),
       PinFavoritesTab(appState: appState, onOpenAgainTab: () => setState(() => _tabIndex = 1)),
       WalletStudioTab(appState: appState),
@@ -238,14 +249,20 @@ class _HomeShellState extends State<HomeShell> {
                               onDestinationSelected: (i) => setState(() => _tabIndex = i),
                               labelType: NavigationRailLabelType.all,
                               destinations: [
-                                const NavigationRailDestination(icon: Icon(Icons.graphic_eq_rounded), label: Text('Host Live')),
-                                const NavigationRailDestination(icon: Icon(Icons.history_rounded), label: Text('Again')),
+                                NavigationRailDestination(
+                                  icon: Icon(isFemale ? Icons.podcasts_rounded : Icons.graphic_eq_rounded),
+                                  label: Text(firstLabel),
+                                ),
+                                NavigationRailDestination(
+                                  icon: Icon(isFemale ? Icons.call_received_rounded : Icons.history_rounded),
+                                  label: Text(secondLabel),
+                                ),
                                 NavigationRailDestination(
                                   icon: Icon(isFemale ? Icons.push_pin_rounded : Icons.favorite_rounded),
                                   label: Text(thirdLabel),
                                 ),
                                 NavigationRailDestination(
-                                  icon: Icon(isFemale ? Icons.insights_rounded : Icons.account_balance_wallet_rounded),
+                                  icon: Icon(isFemale ? Icons.payments_rounded : Icons.account_balance_wallet_rounded),
                                   label: Text(fourthLabel),
                                 ),
                                 const NavigationRailDestination(icon: Icon(Icons.person_rounded), label: Text('Me')),

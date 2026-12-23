@@ -613,6 +613,17 @@ callsRouter.post('/:callId/accept', requireUser, async (req: AuthenticatedReques
   res.json({ accepted: true, callId: call.id, startedAt: now });
 });
 
+function computeSyncedDurationSeconds(call: CallRow): number {
+  if (call.status === 'RINGING') return 0;
+  const recorded = Number(call.duration_seconds ?? 0);
+  if (!call.started_at) return recorded;
+  const startMs = new Date(call.started_at).getTime();
+  if (!Number.isFinite(startMs)) return recorded;
+  const endMs = call.ended_at ? new Date(call.ended_at).getTime() : Date.now();
+  const wallSec = Number.isFinite(endMs) ? Math.max(0, Math.floor((endMs - startMs) / 1000)) : 0;
+  return Math.max(recorded, wallSec);
+}
+
 // Status polling endpoint so both Caller & Callee stay synced even if a socket tick is missed
 callsRouter.get('/:callId/status', requireUser, async (req: AuthenticatedRequest, res) => {
   const call = await db.queryOne<CallRow>('SELECT * FROM calls WHERE id = $1', [String(req.params.callId)]);
@@ -632,14 +643,16 @@ callsRouter.get('/:callId/status', requireUser, async (req: AuthenticatedRequest
   );
   const callerRow = participants.find((p) => p.id === call.caller_id);
   const payerRow = participants.find((p) => p.gender === 'MALE') ?? callerRow;
-  const effectiveActive = Math.max(0, call.duration_seconds - call.dark_screen_paused_seconds);
+  const syncedDuration = computeSyncedDurationSeconds(call);
+  const effectiveActive = Math.max(0, syncedDuration - call.dark_screen_paused_seconds);
   res.json({
     callId: call.id,
     status: call.status,
     callType: call.call_type,
+    startedAt: call.started_at,
     ratePerMin: call.call_type === 'VIDEO' ? settings.videoCoinsPerMin : settings.audioCoinsPerMin,
     mutuallyRevealed: Boolean(call.caller_reveal_consent && call.callee_reveal_consent),
-    durationSeconds: call.duration_seconds,
+    durationSeconds: syncedDuration,
     inFreeVibeCheck: effectiveActive <= settings.freeVibeCheckSeconds,
     callerCoinBalance: Number(payerRow?.coin_balance ?? 0),
     hostEarnedPaiseTotal: call.host_earned_paise,
@@ -667,10 +680,12 @@ callsRouter.post('/:callId/heartbeat', requireUser, async (req: AuthenticatedReq
 
     const call = await db.queryOne<CallRow>('SELECT * FROM calls WHERE id = $1', [result.callId]);
     const settings = await getPlatformSettings();
+    const syncedDuration = call ? computeSyncedDurationSeconds(call) : result.durationSeconds;
     if (call) {
       const tickPayload = {
         callId: call.id,
-        durationSeconds: result.durationSeconds,
+        durationSeconds: syncedDuration,
+        startedAt: call.started_at,
         inFreeVibeCheck: result.inFreeVibeCheck,
         totalCoinsCharged: result.totalCoinsCharged,
         callerCoinBalance: result.callerCoinBalance,
@@ -681,13 +696,23 @@ callsRouter.post('/:callId/heartbeat', requireUser, async (req: AuthenticatedReq
 
       if (result.shouldTerminate) {
         pendingVideoSwitchRequests.delete(call.id);
-        emitToUser(call.caller_id, 'call:force-ended', { callId: call.id, reason: result.terminateReason });
-        emitToUser(call.callee_id, 'call:force-ended', { callId: call.id, reason: result.terminateReason });
+        emitToUser(call.caller_id, 'call:force-ended', {
+          callId: call.id,
+          reason: result.terminateReason,
+          durationSeconds: syncedDuration,
+        });
+        emitToUser(call.callee_id, 'call:force-ended', {
+          callId: call.id,
+          reason: result.terminateReason,
+          durationSeconds: syncedDuration,
+        });
       }
     }
 
     res.json({
       ...result,
+      durationSeconds: syncedDuration,
+      startedAt: call?.started_at ?? null,
       callType: call?.call_type ?? 'AUDIO',
       ratePerMin: call?.call_type === 'VIDEO' ? settings.videoCoinsPerMin : settings.audioCoinsPerMin,
       pendingVideoSwitch: call && call.call_type === 'AUDIO' ? getPendingVideoSwitchForUser(call.id, req.user!.id) : null,
@@ -975,7 +1000,9 @@ callsRouter.post('/:callId/end', requireUser, async (req: AuthenticatedRequest, 
     res.status(403).json({ error: 'Not authorized' });
     return;
   }
-  res.json({ ended: true, callId: String(req.params.callId) });
+  const updated = await db.queryOne<CallRow>('SELECT * FROM calls WHERE id = $1', [String(req.params.callId)]);
+  const durationSeconds = updated ? computeSyncedDurationSeconds(updated) : 0;
+  res.json({ ended: true, callId: String(req.params.callId), durationSeconds });
 });
 
 // Mutual 24h reconnect invitation ("Ask to meet again")

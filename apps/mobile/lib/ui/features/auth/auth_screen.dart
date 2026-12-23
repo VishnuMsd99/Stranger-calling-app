@@ -17,9 +17,19 @@ class AuthScreen extends StatefulWidget {
   State<AuthScreen> createState() => _AuthScreenState();
 }
 
-class _AuthScreenState extends State<AuthScreen> {
+class _AuthScreenState extends State<AuthScreen> with TickerProviderStateMixin {
   final _phoneController = TextEditingController();
   final _otpController = TextEditingController();
+
+  late final AnimationController _ambientCtrl = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 3400),
+  )..repeat();
+
+  late final AnimationController _entranceCtrl = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 650),
+  )..forward();
 
   String? _selectedGender;
   bool _confirmed18Plus = false;
@@ -32,6 +42,8 @@ class _AuthScreenState extends State<AuthScreen> {
 
   @override
   void dispose() {
+    _ambientCtrl.dispose();
+    _entranceCtrl.dispose();
     _cooldownTimer?.cancel();
     _phoneController.dispose();
     _otpController.dispose();
@@ -401,341 +413,565 @@ class _AuthScreenState extends State<AuthScreen> {
     msgCtrl.dispose();
   }
 
+  Widget _buildAnimatedHeroHeader() {
+    return SizedBox(
+      height: 186,
+      child: Stack(
+        alignment: Alignment.center,
+        children: [
+          // Soft ambient glow behind hero emblem
+          Container(
+            width: 220,
+            height: 150,
+            decoration: BoxDecoration(
+              shape: BoxShape.circle,
+              gradient: RadialGradient(
+                colors: [
+                  AppColors.accentViolet.withValues(alpha: 0.14),
+                  AppColors.coral.withValues(alpha: 0.06),
+                  Colors.transparent,
+                ],
+              ),
+            ),
+          ),
+
+          // Floating animated audio buddy & chat bubbles inside fixed box
+          AnimatedBuilder(
+            animation: _ambientCtrl,
+            builder: (_, _) {
+              final t = _ambientCtrl.value * 2 * pi;
+              final dy1 = sin(t) * 5.0;
+              final dy2 = cos(t + 1.1) * 5.5;
+              final dy3 = sin(t + 2.2) * 4.5;
+              final pulse = (sin(t) + 1) / 2;
+
+              return SizedBox(
+                width: 310,
+                height: 118,
+                child: Stack(
+                  alignment: Alignment.center,
+                  children: [
+                    // Subtle expanding pulse ring around center mark
+                    Container(
+                      width: 72 + (pulse * 18),
+                      height: 72 + (pulse * 18),
+                      decoration: BoxDecoration(
+                        shape: BoxShape.circle,
+                        border: Border.all(
+                          color: AppColors.coral.withValues(alpha: 0.24 * (1 - pulse * 0.6)),
+                          width: 1.5,
+                        ),
+                      ),
+                    ),
+
+                    // Left floating pink buddy badge
+                    Positioned(
+                      left: 26,
+                      top: 32 + dy1,
+                      child: const _FloatingBuddyChip(
+                        color: Color(0xFFFFE4EC),
+                        borderColor: Color(0xFFFDA4AF),
+                        icon: Icons.headphones_rounded,
+                        iconColor: AppColors.coral,
+                      ),
+                    ),
+
+                    // Left top chat micro bubble
+                    Positioned(
+                      left: 72,
+                      top: 6 + dy3,
+                      child: _MiniSparkBadge(
+                        icon: Icons.chat_bubble_rounded,
+                        color: AppColors.accentViolet.withValues(alpha: 0.16),
+                        iconColor: AppColors.accentViolet,
+                      ),
+                    ),
+
+                    // Right top blue buddy badge
+                    Positioned(
+                      right: 34,
+                      top: 8 + dy2,
+                      child: const _FloatingBuddyChip(
+                        color: Color(0xFFE0F2FE),
+                        borderColor: Color(0xFF7DD3FC),
+                        icon: Icons.mic_rounded,
+                        iconColor: Color(0xFF0284C7),
+                      ),
+                    ),
+
+                    // Right bottom warm peach buddy badge
+                    Positioned(
+                      right: 18,
+                      bottom: 10 + dy1,
+                      child: const _FloatingBuddyChip(
+                        color: Color(0xFFFEF3C7),
+                        borderColor: Color(0xFFFCD34D),
+                        icon: Icons.graphic_eq_rounded,
+                        iconColor: Color(0xFFD97706),
+                        size: 36,
+                      ),
+                    ),
+
+                    // Center Brand Mark
+                    Container(
+                      width: 62,
+                      height: 62,
+                      decoration: BoxDecoration(
+                        gradient: const LinearGradient(
+                          begin: Alignment.topLeft,
+                          end: Alignment.bottomRight,
+                          colors: [AppColors.coral, Color(0xFFE11D48)],
+                        ),
+                        shape: BoxShape.circle,
+                        boxShadow: [
+                          BoxShadow(
+                            color: AppColors.coral.withValues(alpha: 0.30),
+                            blurRadius: 18,
+                            offset: const Offset(0, 7),
+                          ),
+                        ],
+                      ),
+                      alignment: Alignment.center,
+                      child: const Icon(Icons.graphic_eq_rounded, color: Colors.white, size: 30),
+                    ),
+                  ],
+                ),
+              );
+            },
+          ),
+
+          // Title & Tagline anchored cleanly at the bottom of the fixed hero frame
+          const Positioned(
+            bottom: 4,
+            left: 0,
+            right: 0,
+            child: Column(
+              children: [
+                Text(
+                  'Webtooliner',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(
+                    fontSize: 27,
+                    fontWeight: FontWeight.w800,
+                    letterSpacing: -0.5,
+                    color: AppColors.primaryPlum,
+                  ),
+                ),
+                SizedBox(height: 3),
+                Text(
+                  'Private voice & video talks in your language',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(
+                    fontSize: 12.5,
+                    fontWeight: FontWeight.w600,
+                    color: AppColors.textMuted,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final appState = widget.appState;
 
     return Scaffold(
       backgroundColor: AppColors.background,
-      body: SafeArea(
-        child: SingleChildScrollView(
-          child: ResponsiveCenterBox(
-            maxWidth: 460,
-            padding: const EdgeInsets.fromLTRB(16, 12, 16, 28),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                // Top Brand Header centered matching Web
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    Container(
-                      width: 36,
-                      height: 36,
-                      decoration: const BoxDecoration(
-                        color: AppColors.coral,
-                        shape: BoxShape.circle,
-                      ),
-                      alignment: Alignment.center,
-                      child: const Icon(Icons.graphic_eq_rounded, color: Colors.white, size: 20),
-                    ),
-                    const SizedBox(width: 10),
-                    const Text(
-                      'Webtooliner',
-                      style: TextStyle(fontSize: 19, fontWeight: FontWeight.w800, color: AppColors.primaryPlum),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 10),
-
-                // 18+ Private Voice & Consent Video Pill
-                Center(
-                  child: Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
-                    decoration: BoxDecoration(
-                      color: AppColors.softViolet,
-                      borderRadius: BorderRadius.circular(999),
-                    ),
-                    child: const Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Icon(Icons.lock_outline_rounded, size: 14, color: AppColors.accentViolet),
-                        SizedBox(width: 6),
-                        Flexible(
-                          child: Text(
-                            '18+ Private Voice & Consent Video',
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: TextStyle(fontSize: 12, fontWeight: FontWeight.w800, color: AppColors.accentViolet),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-                const SizedBox(height: 14),
-
-                // Quick Login Card ON TOP (Matching Website Layout)
-                Container(
-                  padding: const EdgeInsets.all(20),
-                  decoration: BoxDecoration(
-                    color: Colors.white,
-                    borderRadius: BorderRadius.circular(26),
-                    border: Border.all(color: AppColors.border),
-                    boxShadow: [
-                      BoxShadow(
-                        color: AppColors.primaryPlum.withValues(alpha: 0.04),
-                        blurRadius: 18,
-                        offset: const Offset(0, 6),
-                      ),
-                    ],
-                  ),
+      body: Container(
+        decoration: const BoxDecoration(
+          gradient: LinearGradient(
+            begin: Alignment.topCenter,
+            end: Alignment.bottomCenter,
+            colors: [
+              Color(0xFFF3EEFF),
+              AppColors.background,
+              Colors.white,
+            ],
+            stops: [0.0, 0.42, 1.0],
+          ),
+        ),
+        child: SafeArea(
+          child: SingleChildScrollView(
+            child: ResponsiveCenterBox(
+              maxWidth: 460,
+              padding: const EdgeInsets.fromLTRB(16, 8, 16, 28),
+              child: FadeTransition(
+                opacity: CurvedAnimation(parent: _entranceCtrl, curve: Curves.easeOutCubic),
+                child: SlideTransition(
+                  position: Tween<Offset>(
+                    begin: const Offset(0, 0.04),
+                    end: Offset.zero,
+                  ).animate(CurvedAnimation(parent: _entranceCtrl, curve: Curves.easeOutCubic)),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
-                      Row(
-                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                        children: [
-                          const Text(
-                            'Quick login',
-                            style: TextStyle(fontSize: 22, fontWeight: FontWeight.w800, color: AppColors.primaryPlum),
-                          ),
-                          Container(
-                            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-                            decoration: BoxDecoration(
-                              color: AppColors.softViolet,
-                              borderRadius: BorderRadius.circular(999),
-                            ),
-                            child: const Text(
-                              '18+ Safe',
-                              style: TextStyle(fontSize: 11, fontWeight: FontWeight.w800, color: AppColors.accentViolet),
-                            ),
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: 4),
-                      const Text(
-                        'Your mobile number stays private for verification only.',
-                        style: TextStyle(fontSize: 12, color: AppColors.textMuted, height: 1.4),
-                      ),
-                      const SizedBox(height: 16),
+                      _buildAnimatedHeroHeader(),
+                      const SizedBox(height: 12),
 
-                      if (!_otpSent) ...[
-                        const Text(
-                          'Mobile number',
-                          style: TextStyle(fontSize: 12, fontWeight: FontWeight.w800, color: AppColors.primaryPlum),
-                        ),
-                        const SizedBox(height: 6),
-                        Container(
-                          decoration: BoxDecoration(
-                            color: AppColors.background,
-                            borderRadius: BorderRadius.circular(16),
-                            border: Border.all(color: AppColors.border),
-                          ),
-                          child: Row(
-                            children: [
-                              Container(
-                                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
-                                decoration: const BoxDecoration(
-                                  color: Colors.white,
-                                  borderRadius: BorderRadius.horizontal(left: Radius.circular(15)),
-                                  border: Border(right: BorderSide(color: AppColors.border)),
-                                ),
-                                child: const Text(
-                                  '+91',
-                                  style: TextStyle(fontSize: 13, fontWeight: FontWeight.w800, color: AppColors.primaryPlum),
-                                ),
-                              ),
-                              Expanded(
-                                child: TextField(
-                                  controller: _phoneController,
-                                  keyboardType: TextInputType.phone,
-                                  maxLength: 10,
-                                  style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w700, letterSpacing: 0.5),
-                                  decoration: const InputDecoration(
-                                    hintText: 'Enter your phone number',
-                                    hintStyle: TextStyle(
-                                      fontSize: 13,
-                                      fontWeight: FontWeight.w500,
-                                      letterSpacing: 0,
-                                      color: AppColors.textMuted,
-                                    ),
-                                    isDense: true,
-                                    contentPadding: EdgeInsets.symmetric(horizontal: 12, vertical: 14),
-                                    counterText: '',
-                                    border: InputBorder.none,
-                                    enabledBorder: InputBorder.none,
-                                    focusedBorder: InputBorder.none,
-                                    fillColor: Colors.transparent,
-                                  ),
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                        const SizedBox(height: 14),
-
-                        ElevatedButton(
-                          onPressed: _submitting ? null : _sendOtp,
-                          child: Text(_submitting ? 'Sending OTP...' : 'Get OTP'),
-                        ),
-                      ] else ...[
-                        // OTP Verification View matching web
-                        Container(
-                          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-                          decoration: BoxDecoration(
-                            color: AppColors.background,
-                            borderRadius: BorderRadius.circular(16),
-                            border: Border.all(color: AppColors.border),
-                          ),
-                          child: Row(
-                            children: [
-                              Expanded(
-                                child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    const Text('OTP SENT TO', style: TextStyle(fontSize: 10, fontWeight: FontWeight.w800, color: AppColors.textMuted)),
-                                    Text(_normalizedPhone(), style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w800)),
-                                  ],
-                                ),
-                              ),
-                              TextButton(
-                                onPressed: () => setState(() {
-                                  _otpSent = false;
-                                  _error = null;
-                                }),
-                                child: const Text('Edit'),
-                              ),
-                            ],
-                          ),
-                        ),
-                        if (_devOtpHint != null) ...[
-                          const SizedBox(height: 8),
-                          InkWell(
-                            onTap: () => setState(() {
-                              _otpController.text = _devOtpHint!;
-                              _error = null;
-                            }),
-                            child: Container(
-                              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-                              decoration: BoxDecoration(
-                                color: AppColors.mintBg,
-                                borderRadius: BorderRadius.circular(14),
-                              ),
-                              child: Row(
-                                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                                children: [
-                                  Flexible(
-                                    child: Text(
-                                      'Test OTP ready: $_devOtpHint',
-                                      overflow: TextOverflow.ellipsis,
-                                      style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: AppColors.mint),
-                                    ),
-                                  ),
-                                  const SizedBox(width: 8),
-                                  const Text('Tap to fill', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w800, color: AppColors.mint, decoration: TextDecoration.underline)),
-                                ],
-                              ),
-                            ),
-                          ),
-                        ],
-                        const SizedBox(height: 12),
-                        const Text('Enter 6-digit OTP', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w800)),
-                        const SizedBox(height: 8),
-                        TextField(
-                          controller: _otpController,
-                          keyboardType: TextInputType.number,
-                          maxLength: 6,
-                          autofocus: true,
-                          textAlign: TextAlign.center,
-                          style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w800, letterSpacing: 10),
-                          decoration: const InputDecoration(hintText: '••••••', counterText: ''),
-                        ),
-                        const SizedBox(height: 12),
-                        ElevatedButton(
-                          onPressed: _submitting ? null : _openIdentityStep,
-                          child: const Text('Continue'),
-                        ),
-                        Row(
-                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                          children: [
-                            const Flexible(
-                              child: Text(
-                                'Didn’t receive code?',
-                                overflow: TextOverflow.ellipsis,
-                                style: TextStyle(fontSize: 12, color: AppColors.textMuted),
-                              ),
-                            ),
-                            TextButton(
-                              onPressed: (_otpCooldown > 0 || _submitting) ? null : _sendOtp,
-                              child: Text(_otpCooldown > 0 ? 'Resend in ${_otpCooldown}s' : 'Resend OTP'),
+                      // Sleek Log in or Sign up Card (tighter modern border radius)
+                      Container(
+                        padding: const EdgeInsets.all(20),
+                        decoration: BoxDecoration(
+                          color: Colors.white,
+                          borderRadius: BorderRadius.circular(16),
+                          border: Border.all(color: AppColors.border),
+                          boxShadow: [
+                            BoxShadow(
+                              color: AppColors.primaryPlum.withValues(alpha: 0.06),
+                              blurRadius: 22,
+                              offset: const Offset(0, 8),
                             ),
                           ],
                         ),
-                      ],
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            Row(
+                              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                              children: [
+                                const Expanded(
+                                  child: Text(
+                                    'Log in or Sign up',
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: TextStyle(
+                                      fontSize: 21,
+                                      fontWeight: FontWeight.w800,
+                                      letterSpacing: -0.3,
+                                      color: AppColors.primaryPlum,
+                                    ),
+                                  ),
+                                ),
+                                const SizedBox(width: 8),
+                                Container(
+                                  padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
+                                  decoration: BoxDecoration(
+                                    color: AppColors.softViolet,
+                                    borderRadius: BorderRadius.circular(8),
+                                  ),
+                                  child: const Text(
+                                    '18+ Safe',
+                                    style: TextStyle(fontSize: 11, fontWeight: FontWeight.w800, color: AppColors.accentViolet),
+                                  ),
+                                ),
+                              ],
+                            ),
+                            const SizedBox(height: 4),
+                            const Text(
+                              'Enter your phone number to get started',
+                              style: TextStyle(fontSize: 12.5, color: AppColors.textMuted, height: 1.4),
+                            ),
+                            const SizedBox(height: 16),
 
-                      if (_error != null)
-                        Container(
-                          margin: const EdgeInsets.only(top: 10),
-                          padding: const EdgeInsets.all(10),
-                          decoration: BoxDecoration(
-                            color: AppColors.dangerBg,
-                            borderRadius: BorderRadius.circular(12),
-                          ),
-                          child: Text(
-                            _error!,
-                            style: const TextStyle(fontSize: 12, color: AppColors.danger, fontWeight: FontWeight.w700),
-                          ),
+                            AnimatedSwitcher(
+                              duration: const Duration(milliseconds: 160),
+                              child: !_otpSent
+                                  ? Column(
+                                      key: const ValueKey('phone-step'),
+                                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                                      children: [
+                                        Container(
+                                          decoration: BoxDecoration(
+                                            color: AppColors.background,
+                                            borderRadius: BorderRadius.circular(12),
+                                            border: Border.all(color: AppColors.border),
+                                          ),
+                                          child: Row(
+                                            children: [
+                                              Container(
+                                                padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 14),
+                                                decoration: const BoxDecoration(
+                                                  color: Colors.white,
+                                                  borderRadius: BorderRadius.horizontal(left: Radius.circular(11)),
+                                                  border: Border(right: BorderSide(color: AppColors.border)),
+                                                ),
+                                                child: const Row(
+                                                  mainAxisSize: MainAxisSize.min,
+                                                  children: [
+                                                    Text('🇮🇳', style: TextStyle(fontSize: 14)),
+                                                    SizedBox(width: 5),
+                                                    Text(
+                                                      '+91',
+                                                      style: TextStyle(
+                                                        fontSize: 13.5,
+                                                        fontWeight: FontWeight.w800,
+                                                        color: AppColors.primaryPlum,
+                                                      ),
+                                                    ),
+                                                  ],
+                                                ),
+                                              ),
+                                              const Padding(
+                                                padding: EdgeInsets.only(left: 11),
+                                                child: Icon(Icons.phone_outlined, size: 17, color: AppColors.textMuted),
+                                              ),
+                                              Expanded(
+                                                child: TextField(
+                                                  controller: _phoneController,
+                                                  keyboardType: TextInputType.phone,
+                                                  maxLength: 10,
+                                                  style: const TextStyle(
+                                                    fontSize: 14.5,
+                                                    fontWeight: FontWeight.w700,
+                                                    letterSpacing: 0.4,
+                                                  ),
+                                                  decoration: const InputDecoration(
+                                                    hintText: 'Enter your phone number',
+                                                    hintStyle: TextStyle(
+                                                      fontSize: 13,
+                                                      fontWeight: FontWeight.w500,
+                                                      letterSpacing: 0,
+                                                      color: AppColors.textMuted,
+                                                    ),
+                                                    isDense: true,
+                                                    contentPadding: EdgeInsets.symmetric(horizontal: 10, vertical: 14),
+                                                    counterText: '',
+                                                    border: InputBorder.none,
+                                                    enabledBorder: InputBorder.none,
+                                                    focusedBorder: InputBorder.none,
+                                                    fillColor: Colors.transparent,
+                                                  ),
+                                                ),
+                                              ),
+                                            ],
+                                          ),
+                                        ),
+                                        const SizedBox(height: 14),
+                                        SizedBox(
+                                          height: 48,
+                                          child: ElevatedButton(
+                                            onPressed: _submitting ? null : _sendOtp,
+                                            style: ElevatedButton.styleFrom(
+                                              shape: RoundedRectangleBorder(
+                                                borderRadius: BorderRadius.circular(12),
+                                              ),
+                                            ),
+                                            child: Row(
+                                              mainAxisAlignment: MainAxisAlignment.center,
+                                              children: [
+                                                Text(_submitting ? 'Sending OTP...' : 'Get OTP'),
+                                                if (!_submitting) ...[
+                                                  const SizedBox(width: 6),
+                                                  const Icon(Icons.arrow_forward_rounded, size: 17),
+                                                ],
+                                              ],
+                                            ),
+                                          ),
+                                        ),
+                                      ],
+                                    )
+                                  : Column(
+                                      key: const ValueKey('otp-step'),
+                                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                                      children: [
+                                        Container(
+                                          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+                                          decoration: BoxDecoration(
+                                            color: AppColors.background,
+                                            borderRadius: BorderRadius.circular(12),
+                                            border: Border.all(color: AppColors.border),
+                                          ),
+                                          child: Row(
+                                            children: [
+                                              Expanded(
+                                                child: Column(
+                                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                                  children: [
+                                                    const Text(
+                                                      'OTP SENT TO',
+                                                      style: TextStyle(fontSize: 10, fontWeight: FontWeight.w800, color: AppColors.textMuted),
+                                                    ),
+                                                    Text(
+                                                      _normalizedPhone(),
+                                                      style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w800),
+                                                    ),
+                                                  ],
+                                                ),
+                                              ),
+                                              TextButton(
+                                                onPressed: () => setState(() {
+                                                  _otpSent = false;
+                                                  _error = null;
+                                                }),
+                                                child: const Text('Edit'),
+                                              ),
+                                            ],
+                                          ),
+                                        ),
+                                        if (_devOtpHint != null) ...[
+                                          const SizedBox(height: 8),
+                                          InkWell(
+                                            borderRadius: BorderRadius.circular(10),
+                                            onTap: () => setState(() {
+                                              _otpController.text = _devOtpHint!;
+                                              _error = null;
+                                            }),
+                                            child: Container(
+                                              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                                              decoration: BoxDecoration(
+                                                color: AppColors.mintBg,
+                                                borderRadius: BorderRadius.circular(10),
+                                              ),
+                                              child: Row(
+                                                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                                                children: [
+                                                  Flexible(
+                                                    child: Text(
+                                                      'Test OTP ready: $_devOtpHint',
+                                                      overflow: TextOverflow.ellipsis,
+                                                      style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: AppColors.mintDark),
+                                                    ),
+                                                  ),
+                                                  const SizedBox(width: 8),
+                                                  const Text(
+                                                    'Tap to fill',
+                                                    style: TextStyle(
+                                                      fontSize: 12,
+                                                      fontWeight: FontWeight.w800,
+                                                      color: AppColors.mintDark,
+                                                      decoration: TextDecoration.underline,
+                                                    ),
+                                                  ),
+                                                ],
+                                              ),
+                                            ),
+                                          ),
+                                        ],
+                                        const SizedBox(height: 12),
+                                        const Text('Enter 6-digit OTP', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w800)),
+                                        const SizedBox(height: 8),
+                                        TextField(
+                                          controller: _otpController,
+                                          keyboardType: TextInputType.number,
+                                          maxLength: 6,
+                                          autofocus: true,
+                                          textAlign: TextAlign.center,
+                                          style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w800, letterSpacing: 10),
+                                          decoration: InputDecoration(
+                                            hintText: '••••••',
+                                            counterText: '',
+                                            border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+                                            enabledBorder: OutlineInputBorder(
+                                              borderRadius: BorderRadius.circular(12),
+                                              borderSide: const BorderSide(color: AppColors.border),
+                                            ),
+                                            focusedBorder: OutlineInputBorder(
+                                              borderRadius: BorderRadius.circular(12),
+                                              borderSide: const BorderSide(color: AppColors.accentViolet, width: 1.6),
+                                            ),
+                                          ),
+                                        ),
+                                        const SizedBox(height: 12),
+                                        SizedBox(
+                                          height: 48,
+                                          child: ElevatedButton(
+                                            onPressed: _submitting ? null : _openIdentityStep,
+                                            style: ElevatedButton.styleFrom(
+                                              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                                            ),
+                                            child: const Text('Continue'),
+                                          ),
+                                        ),
+                                        Row(
+                                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                                          children: [
+                                            const Flexible(
+                                              child: Text(
+                                                'Didn’t receive code?',
+                                                overflow: TextOverflow.ellipsis,
+                                                style: TextStyle(fontSize: 12, color: AppColors.textMuted),
+                                              ),
+                                            ),
+                                            TextButton(
+                                              onPressed: (_otpCooldown > 0 || _submitting) ? null : _sendOtp,
+                                              child: Text(_otpCooldown > 0 ? 'Resend in ${_otpCooldown}s' : 'Resend OTP'),
+                                            ),
+                                          ],
+                                        ),
+                                      ],
+                                    ),
+                            ),
+
+                            if (_error != null)
+                              Container(
+                                margin: const EdgeInsets.only(top: 10),
+                                padding: const EdgeInsets.all(10),
+                                decoration: BoxDecoration(
+                                  color: AppColors.dangerBg,
+                                  borderRadius: BorderRadius.circular(10),
+                                ),
+                                child: Text(
+                                  _error!,
+                                  style: const TextStyle(fontSize: 12, color: AppColors.danger, fontWeight: FontWeight.w700),
+                                ),
+                              ),
+
+                            // Quick Demo Accounts
+                            const Divider(height: 24, color: AppColors.border),
+                            const Text(
+                              'QUICK DEMO LOGIN (INSTANT TEST)',
+                              style: TextStyle(fontSize: 10, fontWeight: FontWeight.w800, color: AppColors.textMuted, letterSpacing: 0.5),
+                            ),
+                            const SizedBox(height: 8),
+                            Row(
+                              children: [
+                                Expanded(
+                                  child: OutlinedButton(
+                                    onPressed: _submitting ? null : () => _tryDemoLogin('user-caller-1'),
+                                    style: OutlinedButton.styleFrom(
+                                      minimumSize: const Size(0, 38),
+                                      padding: const EdgeInsets.symmetric(vertical: 9),
+                                      side: const BorderSide(color: AppColors.border),
+                                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                                    ),
+                                    child: const Text('Arjun_99 (Boy)', style: TextStyle(fontSize: 11, fontWeight: FontWeight.w800)),
+                                  ),
+                                ),
+                                const SizedBox(width: 8),
+                                Expanded(
+                                  child: FilledButton.tonal(
+                                    onPressed: _submitting ? null : () => _tryDemoLogin('user-host-ml-1'),
+                                    style: FilledButton.styleFrom(
+                                      minimumSize: const Size(0, 38),
+                                      backgroundColor: AppColors.mintBg,
+                                      foregroundColor: AppColors.mintDark,
+                                      padding: const EdgeInsets.symmetric(vertical: 9),
+                                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                                    ),
+                                    child: const Text('Nila_M (Girl)', style: TextStyle(fontSize: 11, fontWeight: FontWeight.w800)),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ],
                         ),
-
-                      // Quick Demo Accounts matching web card footer
-                      const Divider(height: 28),
-                      const Text(
-                        'QUICK DEMO LOGIN (INSTANT TEST)',
-                        style: TextStyle(fontSize: 10, fontWeight: FontWeight.w800, color: AppColors.textMuted, letterSpacing: 0.5),
                       ),
-                      const SizedBox(height: 8),
-                      Row(
-                        children: [
-                          Expanded(
-                            child: OutlinedButton(
-                              onPressed: _submitting ? null : () => _tryDemoLogin('user-caller-1'),
-                              style: OutlinedButton.styleFrom(
-                                minimumSize: const Size(0, 38),
-                                padding: const EdgeInsets.symmetric(vertical: 9),
-                                side: const BorderSide(color: AppColors.border),
-                                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-                              ),
-                              child: const Text('Arjun_99 (Boy)', style: TextStyle(fontSize: 11, fontWeight: FontWeight.w800)),
-                            ),
-                          ),
-                          const SizedBox(width: 8),
-                          Expanded(
-                            child: FilledButton.tonal(
-                              onPressed: _submitting ? null : () => _tryDemoLogin('user-host-ml-1'),
-                              style: FilledButton.styleFrom(
-                                minimumSize: const Size(0, 38),
-                                backgroundColor: AppColors.mintBg,
-                                foregroundColor: AppColors.mint,
-                                padding: const EdgeInsets.symmetric(vertical: 9),
-                                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-                              ),
-                              child: const Text('Nila_M (Girl)', style: TextStyle(fontSize: 11, fontWeight: FontWeight.w800)),
-                            ),
-                          ),
-                        ],
-                      ),
+                      const SizedBox(height: 14),
 
-                      // Trust Badge + Terms of Use & Privacy Policy
-                      const Divider(height: 20, color: AppColors.border),
+                      // Clean Trust Pill & Legal Links
                       Center(
                         child: Container(
-                          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 5),
+                          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
                           decoration: BoxDecoration(
                             color: AppColors.mintBg,
-                            borderRadius: BorderRadius.circular(999),
+                            borderRadius: BorderRadius.circular(10),
+                            border: Border.all(color: AppColors.mint.withValues(alpha: 0.25)),
                           ),
                           child: const Row(
                             mainAxisSize: MainAxisSize.min,
                             children: [
-                              Icon(Icons.verified_user_outlined, size: 14, color: AppColors.mint),
-                              SizedBox(width: 5),
+                              Icon(Icons.verified_user_outlined, size: 14, color: AppColors.mintDark),
+                              SizedBox(width: 6),
                               Flexible(
                                 child: Text(
-                                  'All your details are 100% safe and secure',
+                                  '100% Private · Verified Hosts · Trust Protected',
                                   maxLines: 1,
                                   overflow: TextOverflow.ellipsis,
-                                  style: TextStyle(fontSize: 11, fontWeight: FontWeight.w800, color: AppColors.mint),
+                                  style: TextStyle(fontSize: 11, fontWeight: FontWeight.w800, color: AppColors.mintDark),
                                 ),
                               ),
                             ],
@@ -748,28 +984,37 @@ class _AuthScreenState extends State<AuthScreen> {
                         crossAxisAlignment: WrapCrossAlignment.center,
                         children: [
                           const Text(
-                            'By tapping, you confirm you are 18+ and agree to our ',
+                            'By continuing, you confirm 18+ and agree to our ',
                             style: TextStyle(fontSize: 11, color: AppColors.textMuted),
                           ),
                           InkWell(
                             onTap: () => _showLegalModal('terms'),
                             child: const Text(
                               'Terms of Use',
-                              style: TextStyle(fontSize: 11, fontWeight: FontWeight.w800, color: AppColors.accentViolet, decoration: TextDecoration.underline),
+                              style: TextStyle(
+                                fontSize: 11,
+                                fontWeight: FontWeight.w800,
+                                color: AppColors.accentViolet,
+                                decoration: TextDecoration.underline,
+                              ),
                             ),
                           ),
-                          const Text(' and ', style: TextStyle(fontSize: 11, color: AppColors.textMuted)),
+                          const Text(' & ', style: TextStyle(fontSize: 11, color: AppColors.textMuted)),
                           InkWell(
                             onTap: () => _showLegalModal('privacy'),
                             child: const Text(
                               'Privacy Policy',
-                              style: TextStyle(fontSize: 11, fontWeight: FontWeight.w800, color: AppColors.accentViolet, decoration: TextDecoration.underline),
+                              style: TextStyle(
+                                fontSize: 11,
+                                fontWeight: FontWeight.w800,
+                                color: AppColors.accentViolet,
+                                decoration: TextDecoration.underline,
+                              ),
                             ),
                           ),
-                          const Text('.', style: TextStyle(fontSize: 11, color: AppColors.textMuted)),
                         ],
                       ),
-                      const SizedBox(height: 6),
+                      const SizedBox(height: 4),
                       Center(
                         child: TextButton(
                           onPressed: _openAppealDialog,
@@ -784,121 +1029,94 @@ class _AuthScreenState extends State<AuthScreen> {
                           ),
                         ),
                       ),
-                    ],
-                  ),
-                ),
-                const SizedBox(height: 14),
+                      const SizedBox(height: 12),
 
-                // Feature Highlight Hero Card BELOW Quick Login (Matching Website!)
-                Container(
-                  padding: const EdgeInsets.all(20),
-                  decoration: BoxDecoration(
-                    gradient: const LinearGradient(
-                      begin: Alignment.topLeft,
-                      end: Alignment.bottomRight,
-                      colors: [AppColors.primaryPlum, Color(0xFF472D94)],
-                    ),
-                    borderRadius: BorderRadius.circular(28),
-                  ),
-                  child: Column(
-                    children: [
-                      Row(
-                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                        children: [
-                          Flexible(
-                            child: Row(
-                              mainAxisSize: MainAxisSize.min,
+                      // Modern Redesigned Bottom Feature Showcase Card (sharper 14px radius, sleek light + plum accent)
+                      Container(
+                        padding: const EdgeInsets.all(16),
+                        decoration: BoxDecoration(
+                          color: Colors.white,
+                          borderRadius: BorderRadius.circular(14),
+                          border: Border.all(color: AppColors.border),
+                          boxShadow: [
+                            BoxShadow(
+                              color: AppColors.primaryPlum.withValues(alpha: 0.03),
+                              blurRadius: 14,
+                              offset: const Offset(0, 4),
+                            ),
+                          ],
+                        ),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            Row(
+                              mainAxisAlignment: MainAxisAlignment.spaceBetween,
                               children: [
-                                Container(
-                                  width: 8,
-                                  height: 8,
-                                  decoration: const BoxDecoration(color: AppColors.onlineGreen, shape: BoxShape.circle),
+                                Expanded(
+                                  child: Row(
+                                    children: [
+                                      Container(
+                                        width: 8,
+                                        height: 8,
+                                        decoration: const BoxDecoration(color: AppColors.onlineGreen, shape: BoxShape.circle),
+                                      ),
+                                      const SizedBox(width: 6),
+                                      const Flexible(
+                                        child: Text(
+                                          "Who's on your wave?",
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
+                                          style: TextStyle(fontSize: 14.5, fontWeight: FontWeight.w800, color: AppColors.primaryPlum),
+                                        ),
+                                      ),
+                                    ],
+                                  ),
                                 ),
-                                const SizedBox(width: 6),
-                                Flexible(
+                                const SizedBox(width: 8),
+                                Container(
+                                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                                  decoration: BoxDecoration(
+                                    color: AppColors.softViolet,
+                                    borderRadius: BorderRadius.circular(8),
+                                  ),
                                   child: Text(
-                                    '${appState.rates.freeVibeCheckSeconds}s free intro · Paid after',
-                                    overflow: TextOverflow.ellipsis,
-                                    style: const TextStyle(color: Color(0xFFEFEAFF), fontSize: 11, fontWeight: FontWeight.w700),
+                                    'Malayalam + ${max(1, appState.languages.length - 1)}',
+                                    style: const TextStyle(color: AppColors.accentVioletDark, fontSize: 10.5, fontWeight: FontWeight.w800),
                                   ),
                                 ),
                               ],
                             ),
-                          ),
-                          const SizedBox(width: 8),
-                          Container(
-                            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-                            decoration: BoxDecoration(
-                              color: Colors.white.withValues(alpha: 0.16),
-                              borderRadius: BorderRadius.circular(999),
+                            const SizedBox(height: 12),
+                            _ModernFeatureTile(
+                              icon: Icons.timer_outlined,
+                              iconBg: AppColors.mintBg,
+                              iconColor: AppColors.mintDark,
+                              title: '${appState.rates.freeVibeCheckSeconds}s Free Vibe Check',
+                              description: '0 coins charged in first ${appState.rates.freeVibeCheckSeconds}s; ${appState.rates.audioCoinsPerMin}c/min after.',
                             ),
-                            child: Text(
-                              'Malayalam + ${max(1, appState.languages.length - 1)}',
-                              style: const TextStyle(color: Colors.white, fontSize: 11, fontWeight: FontWeight.w700),
+                            const SizedBox(height: 8),
+                            const _ModernFeatureTile(
+                              icon: Icons.visibility_off_outlined,
+                              iconBg: AppColors.softViolet,
+                              iconColor: AppColors.accentViolet,
+                              title: 'Two-Party Consent Video',
+                              description: 'Zero camera frames sent until both agree to reveal.',
                             ),
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: 14),
-                      const Text(
-                        "Who's on your wave?",
-                        style: TextStyle(color: Colors.white, fontSize: 21, fontWeight: FontWeight.w800),
-                      ),
-                      const SizedBox(height: 12),
-                      Row(
-                        mainAxisAlignment: MainAxisAlignment.center,
-                        children: [
-                          Container(
-                            width: 58,
-                            height: 58,
-                            decoration: BoxDecoration(
-                              color: const Color(0xFFFFC359),
-                              shape: BoxShape.circle,
-                              border: Border.all(color: Colors.white, width: 2.5),
+                            const SizedBox(height: 8),
+                            const _ModernFeatureTile(
+                              icon: Icons.verified_outlined,
+                              iconBg: Color(0xFFFEF3C7),
+                              iconColor: Color(0xFFD97706),
+                              title: 'Hosts Earn Safely',
+                              description: 'Women join free & verified hosts earn INR rewards per call.',
                             ),
-                            alignment: Alignment.center,
-                            child: const Icon(Icons.headphones_rounded, color: AppColors.primaryPlum, size: 28),
-                          ),
-                          const Padding(
-                            padding: EdgeInsets.symmetric(horizontal: 10),
-                            child: Icon(Icons.graphic_eq_rounded, color: Color(0xFFA2F7DE), size: 30),
-                          ),
-                          Container(
-                            width: 58,
-                            height: 58,
-                            decoration: BoxDecoration(
-                              color: const Color(0xFFFF8DAA),
-                              shape: BoxShape.circle,
-                              border: Border.all(color: Colors.white, width: 2.5),
-                            ),
-                            alignment: Alignment.center,
-                            child: const Icon(Icons.headphones_rounded, color: AppColors.primaryPlum, size: 28),
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: 14),
-                      // Main Feature Highlights stacked vertically (matching web design)
-                      _HeroFeatureCard(
-                        title: '${appState.rates.freeVibeCheckSeconds}s Free Check',
-                        description:
-                            '0 coins charged in first ${appState.rates.freeVibeCheckSeconds}s; ${appState.rates.audioCoinsPerMin}c/min after.',
-                      ),
-                      const SizedBox(height: 10),
-                      const _HeroFeatureCard(
-                        icon: Icons.visibility_off_outlined,
-                        title: 'Consent Video',
-                        description: 'Zero camera frames transmitted until both people agree.',
-                      ),
-                      const SizedBox(height: 10),
-                      const _HeroFeatureCard(
-                        title: 'Hosts Earn Safely',
-                        titleColor: Color(0xFFFFF4B5),
-                        description: 'Women join free & verified hosts earn INR rewards per paid call.',
+                          ],
+                        ),
                       ),
                     ],
                   ),
                 ),
-              ],
+              ),
             ),
           ),
         ),
@@ -907,47 +1125,121 @@ class _AuthScreenState extends State<AuthScreen> {
   }
 }
 
-class _HeroFeatureCard extends StatelessWidget {
-  const _HeroFeatureCard({
-    this.icon,
+class _FloatingBuddyChip extends StatelessWidget {
+  const _FloatingBuddyChip({
+    required this.color,
+    required this.borderColor,
+    required this.icon,
+    required this.iconColor,
+    this.size = 40,
+  });
+
+  final Color color;
+  final Color borderColor;
+  final IconData icon;
+  final Color iconColor;
+  final double size;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      width: size,
+      height: size,
+      decoration: BoxDecoration(
+        color: color,
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: borderColor, width: 1.5),
+        boxShadow: [
+          BoxShadow(
+            color: iconColor.withValues(alpha: 0.12),
+            blurRadius: 10,
+            offset: const Offset(0, 4),
+          ),
+        ],
+      ),
+      alignment: Alignment.center,
+      child: Icon(icon, size: size * 0.48, color: iconColor),
+    );
+  }
+}
+
+class _MiniSparkBadge extends StatelessWidget {
+  const _MiniSparkBadge({
+    required this.icon,
+    required this.color,
+    required this.iconColor,
+  });
+
+  final IconData icon;
+  final Color color;
+  final Color iconColor;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      width: 26,
+      height: 26,
+      decoration: BoxDecoration(
+        color: color,
+        borderRadius: BorderRadius.circular(8),
+      ),
+      alignment: Alignment.center,
+      child: Icon(icon, size: 13, color: iconColor),
+    );
+  }
+}
+
+class _ModernFeatureTile extends StatelessWidget {
+  const _ModernFeatureTile({
+    required this.icon,
+    required this.iconBg,
+    required this.iconColor,
     required this.title,
-    this.titleColor = Colors.white,
     required this.description,
   });
 
-  final IconData? icon;
+  final IconData icon;
+  final Color iconBg;
+  final Color iconColor;
   final String title;
-  final Color titleColor;
   final String description;
 
   @override
   Widget build(BuildContext context) {
     return Container(
-      width: double.infinity,
-      padding: const EdgeInsets.all(14),
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
       decoration: BoxDecoration(
-        color: Colors.white.withValues(alpha: 0.12),
-        borderRadius: BorderRadius.circular(18),
+        color: AppColors.background,
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: AppColors.border.withValues(alpha: 0.7)),
       ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+      child: Row(
         children: [
-          Row(
-            children: [
-              if (icon != null) ...[
-                Icon(icon, size: 14, color: titleColor),
-                const SizedBox(width: 6),
-              ],
-              Text(
-                title,
-                style: TextStyle(fontSize: 12, fontWeight: FontWeight.w800, color: titleColor),
-              ),
-            ],
+          Container(
+            width: 34,
+            height: 34,
+            decoration: BoxDecoration(
+              color: iconBg,
+              borderRadius: BorderRadius.circular(10),
+            ),
+            child: Icon(icon, size: 17, color: iconColor),
           ),
-          const SizedBox(height: 4),
-          Text(
-            description,
-            style: const TextStyle(fontSize: 11, color: Color(0xFFEFEAFF), height: 1.35),
+          const SizedBox(width: 11),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  title,
+                  style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w800, color: AppColors.primaryPlum),
+                ),
+                const SizedBox(height: 1),
+                Text(
+                  description,
+                  style: const TextStyle(fontSize: 11, color: AppColors.textMuted, height: 1.3),
+                ),
+              ],
+            ),
           ),
         ],
       ),

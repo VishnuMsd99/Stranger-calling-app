@@ -254,3 +254,98 @@ String giftEmojiFor(String giftName) {
   }
   return '🎁';
 }
+
+class LeaderboardHostEntry {
+  final String id;
+  final String publicHandle;
+  final String nickname;
+  final String avatarId;
+  final List<String> languages;
+  final bool isOnline;
+  final bool isBusy;
+  final int periodMinutes;
+  final double? ratingAvg;
+  final int ratingCount;
+  final int rank;
+  final String badge;
+
+  const LeaderboardHostEntry({
+    required this.id,
+    required this.publicHandle,
+    required this.nickname,
+    required this.avatarId,
+    required this.languages,
+    required this.isOnline,
+    required this.isBusy,
+    required this.periodMinutes,
+    this.ratingAvg,
+    required this.ratingCount,
+    required this.rank,
+    required this.badge,
+  });
+
+  factory LeaderboardHostEntry.fromJson(Map<String, dynamic> json) {
+    return LeaderboardHostEntry(
+      id: (json['id'] as String?) ?? '',
+      publicHandle: (json['publicHandle'] as String?) ?? '',
+      nickname: (json['nickname'] as String?) ?? 'Host',
+      avatarId: (json['avatarId'] as String?) ?? 'av-1',
+      languages: (json['languages'] as List<dynamic>? ?? []).whereType<String>().toList(),
+      isOnline: json['isOnline'] as bool? ?? false,
+      isBusy: json['isBusy'] as bool? ?? false,
+      periodMinutes: (json['periodMinutes'] as num?)?.toInt() ?? (json['weeklyMinutes'] as num?)?.toInt() ?? 0,
+      ratingAvg: (json['ratingAvg'] as num?)?.toDouble(),
+      ratingCount: (json['ratingCount'] as num?)?.toInt() ?? 0,
+      rank: (json['rank'] as num?)?.toInt() ?? 1,
+      badge: (json['badge'] as String?) ?? 'Rising Host',
+    );
+  }
+}
+
+class HostRankInfo {
+  final int rank;
+  final int periodMinutes;
+  final int totalHosts;
+  final int nextRankGapMinutes;
+
+  const HostRankInfo({
+    required this.rank,
+    required this.periodMinutes,
+    required this.totalHosts,
+    required this.nextRankGapMinutes,
+  });
+
+  factory HostRankInfo.fromJson(Map<String, dynamic> json) {
+    return HostRankInfo(
+      rank: (json['rank'] as num?)?.toInt() ?? 1,
+      periodMinutes: (json['periodMinutes'] as num?)?.toInt() ?? 0,
+      totalHosts: (json['totalHosts'] as num?)?.toInt() ?? 1,
+      nextRankGapMinutes: (json['nextRankGapMinutes'] as num?)?.toInt() ?? 0,
+    );
+  }
+}
+
+class LeaderboardResult {
+  final String period;
+  final List<LeaderboardHostEntry> leaderboard;
+  final HostRankInfo? myRank;
+
+  const LeaderboardResult({
+    required this.period,
+    required this.leaderboard,
+    this.myRank,
+  });
+
+  factory LeaderboardResult.fromJson(Map<String, dynamic> json) {
+    return LeaderboardResult(
+      period: (json['period'] as String?) ?? 'weekly',
+      leaderboard: (json['leaderboard'] as List<dynamic>? ?? [])
+          .whereType<Map<String, dynamic>>()
+          .map(LeaderboardHostEntry.fromJson)
+          .toList(),
+      myRank: json['myRank'] is Map<String, dynamic>
+          ? HostRankInfo.fromJson(json['myRank'] as Map<String, dynamic>)
+          : null,
+    );
+  }
+}

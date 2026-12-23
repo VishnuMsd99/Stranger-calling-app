@@ -1,7 +1,7 @@
 import crypto from 'node:crypto';
 import { Router } from 'express';
 import { z } from 'zod';
-import { db } from '../db/adapter';
+import { AppDatabase, db } from '../db/adapter';
 import { AuthenticatedRequest, requireUser } from '../middleware/auth';
 import {
   CoinPackRow,
@@ -72,6 +72,49 @@ async function getHostStreakState(userId: string) {
   };
 }
 
+/**
+ * Computes integer-paise daily & rolling-7-day host earnings and talk minutes
+ * scoped strictly to the requesting host (`userId`).
+ */
+export async function getHostEarningsStats(userId: string, database: AppDatabase = db) {
+  const todayStartIso = getIstDayStartIso(getIstDateKey(0));
+  const weekStartIso = getIstDayStartIso(getIstDateKey(-6));
+
+  const [todayEarnRow, weekEarnRow, todayDurRow, weekDurRow] = await Promise.all([
+    database.queryOne<{ total_paise: number | string | null }>(
+      `SELECT COALESCE(SUM(amount), 0) AS total_paise
+       FROM wallet_transactions
+       WHERE user_id = $1 AND ledger_type = 'HOST_EARNING' AND amount > 0 AND created_at >= $2`,
+      [userId, todayStartIso]
+    ),
+    database.queryOne<{ total_paise: number | string | null }>(
+      `SELECT COALESCE(SUM(amount), 0) AS total_paise
+       FROM wallet_transactions
+       WHERE user_id = $1 AND ledger_type = 'HOST_EARNING' AND amount > 0 AND created_at >= $2`,
+      [userId, weekStartIso]
+    ),
+    database.queryOne<{ total_sec: number | string | null }>(
+      `SELECT COALESCE(SUM(billable_seconds), 0) AS total_sec
+       FROM calls
+       WHERE (callee_id = $1 OR caller_id = $1) AND started_at >= $2`,
+      [userId, todayStartIso]
+    ),
+    database.queryOne<{ total_sec: number | string | null }>(
+      `SELECT COALESCE(SUM(billable_seconds), 0) AS total_sec
+       FROM calls
+       WHERE (callee_id = $1 OR caller_id = $1) AND started_at >= $2`,
+      [userId, weekStartIso]
+    ),
+  ]);
+
+  return {
+    todayEarningsPaise: Math.round(Number(todayEarnRow?.total_paise ?? 0)),
+    weeklyEarningsPaise: Math.round(Number(weekEarnRow?.total_paise ?? 0)),
+    todayMinutes: Math.floor(Number(todayDurRow?.total_sec ?? 0) / 60),
+    weeklyMinutes: Math.floor(Number(weekDurRow?.total_sec ?? 0) / 60),
+  };
+}
+
 walletRouter.get('/packs', async (_req, res) => {
   const packs = await db.query<CoinPackRow>('SELECT * FROM coin_packs WHERE is_active = 1 ORDER BY price_inr_paise ASC');
   res.json({
@@ -91,7 +134,7 @@ walletRouter.get('/packs', async (_req, res) => {
 walletRouter.get('/summary', requireUser, async (req: AuthenticatedRequest, res) => {
   const user = req.user!;
   const settings = await getPlatformSettings();
-  const [transactions, payouts, paidOrderRow, dailyCheckin, dailyStreak] = await Promise.all([
+  const [transactions, payouts, paidOrderRow, dailyCheckin, dailyStreak, hostStats] = await Promise.all([
     db.query('SELECT * FROM wallet_transactions WHERE user_id = $1 ORDER BY created_at DESC LIMIT 30', [user.id]),
     db.query('SELECT * FROM payout_requests WHERE host_id = $1 ORDER BY created_at DESC LIMIT 20', [user.id]),
     db.queryOne<{ cnt: number | string }>(
@@ -100,6 +143,7 @@ walletRouter.get('/summary', requireUser, async (req: AuthenticatedRequest, res)
     ),
     getCheckinState(user.id),
     user.gender === 'FEMALE' ? getHostStreakState(user.id) : Promise.resolve(null),
+    user.gender === 'FEMALE' ? getHostEarningsStats(user.id) : Promise.resolve(null),
   ]);
 
   res.json({
@@ -109,6 +153,7 @@ walletRouter.get('/summary', requireUser, async (req: AuthenticatedRequest, res)
     isFirstRechargeAvailable: Number(paidOrderRow?.cnt ?? 0) === 0,
     dailyCheckin,
     dailyStreak,
+    hostStats,
     transactions,
     payouts,
   });
