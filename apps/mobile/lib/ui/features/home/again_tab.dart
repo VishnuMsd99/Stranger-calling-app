@@ -27,9 +27,9 @@ class AgainTab extends StatelessWidget {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(
-                      isFemale ? 'Calls' : 'Recent Call History',
-                      style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w800, color: AppColors.primaryPlum),
+                    const Text(
+                      'Calls',
+                      style: TextStyle(fontSize: 22, fontWeight: FontWeight.w800, color: AppColors.primaryPlum),
                     ),
                     const SizedBox(height: 3),
                     Text(

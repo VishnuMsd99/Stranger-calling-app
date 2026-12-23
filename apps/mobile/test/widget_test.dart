@@ -554,7 +554,7 @@ void main() {
     expect(find.text('Tea break · Evening calls'), findsOneWidget);
     expect(find.text('Remind me'), findsOneWidget);
     expect(find.text('15s free preview · Audio 2 coins/sec · Video 5 coins/sec'), findsNothing);
-    expect(find.byIcon(Icons.currency_rupee_rounded), findsWidgets);
+    expect(find.byIcon(Icons.favorite_rounded), findsWidgets);
 
     // Swipe slider to verify 15s free preview & Audio/Video heart rates slides
     await tester.drag(find.byType(PageView), const Offset(-350, 0));
@@ -564,6 +564,9 @@ void main() {
     await tester.drag(find.byType(PageView), const Offset(-350, 0));
     await tester.pumpAndSettle();
     expect(find.text('Audio 2 · Video 5 hearts/sec'), findsOneWidget);
+    expect(find.text('1400 ♥'), findsOneWidget);
+    expect(find.text('Calls'), findsOneWidget);
+    expect(find.text('Again'), findsNothing);
   });
 
   testWidgets('ProfileTab shows modern Profile sections and EditProfilePage rejects under-18 DOB', (tester) async {

@@ -1830,11 +1830,11 @@ export default function ActiveCallStage({
               <span>Ringing · First {session.freeVibeCheckSeconds}s free once answered</span>
             ) : inFreeVibeCheck ? (
               <span className="tabular-nums">
-                Free preview: {vibeRemaining}s left · {me.gender === 'MALE' ? `${ratePerMin}c/min after` : 'Earning active after 15s'}
+                Free preview: {vibeRemaining}s left · {me.gender === 'MALE' ? `${ratePerMin} ♥/min after` : 'Earning active after 15s'}
               </span>
             ) : me.gender === 'MALE' ? (
               <span className="tabular-nums">
-                Paid time · Spent {coinsSpent}c · Bal: {remainingCoins}c
+                Paid time · Spent {coinsSpent} ♥ · Bal: {remainingCoins} ♥
               </span>
             ) : (
               <span className="tabular-nums">Paid session · +₹{(sessionEarnedPaise / 100).toFixed(2)} accrued</span>
@@ -1861,14 +1861,14 @@ export default function ActiveCallStage({
           {me.gender === 'MALE' && callAccepted && remainingCoins <= ratePerMin && (
             <div role="status" aria-live="polite" className="animate-modal-pop flex items-center justify-between gap-3 rounded-2xl border border-amber-300 bg-amber-50 px-3.5 py-2.5 text-xs">
               <span className="font-bold text-amber-900">
-                Low balance ({remainingCoins}c left, &lt;1 min) — top up to keep talking
+                Low balance ({remainingCoins} ♥ left, &lt;1 min) — top up to keep talking
               </span>
               <button
                 type="button"
                 onClick={() => setTopUpOpen(true)}
                 className="btn-press shrink-0 rounded-xl bg-[#6845d7] px-3 py-1.5 font-bold text-white"
               >
-                + Add Coins
+                + Add Hearts
               </button>
             </div>
           )}
@@ -2015,7 +2015,7 @@ export default function ActiveCallStage({
                       {incomingGiftToast.quantity > 1 ? ` ×${incomingGiftToast.quantity}` : ''}!
                     </p>
                     <p className="text-[11px] font-medium text-[#6845d7]">
-                      🪙 {incomingGiftToast.giftCoins.toLocaleString()} coins · Send a quick reaction
+                      ♥ {incomingGiftToast.giftCoins.toLocaleString()} hearts · Send a quick reaction
                     </p>
                   </div>
                 </div>
@@ -2083,7 +2083,7 @@ export default function ActiveCallStage({
                   <p className="mt-0.5 text-[11px] text-[#706b80]">
                     Cameras stay hidden until both people tap Mutual Reveal.
                     {me.gender === 'MALE' && videoSwitchFrom?.videoRatePerMin
-                      ? ` Video rate: ${videoSwitchFrom.videoRatePerMin}c/min after intro.`
+                      ? ` Video rate: ${videoSwitchFrom.videoRatePerMin}♥/min after intro.`
                       : ''}
                   </p>
                   <div className="mt-2.5 flex gap-2">
@@ -2487,8 +2487,8 @@ export default function ActiveCallStage({
           <div className="animate-modal-pop max-h-[88vh] w-full max-w-sm space-y-4 overflow-y-auto overscroll-contain rounded-[25px] bg-[#fbfaf8] p-6 shadow-xl">
             <div className="flex items-center justify-between">
               <div>
-                <h3 className="text-lg font-bold text-[#242035]">Quick Coin Top-Up</h3>
-                <p className="text-xs text-[#706b80]">Add coins without leaving your call ({remainingCoins}c now)</p>
+                <h3 className="text-lg font-bold text-[#242035]">Quick Heart Top-Up</h3>
+                <p className="text-xs text-[#706b80]">Add hearts without leaving your call ({remainingCoins} ♥ now)</p>
               </div>
               <button
                 type="button"
@@ -2510,7 +2510,7 @@ export default function ActiveCallStage({
                 >
                   <div>
                     <p className="text-sm font-bold text-[#242035]">{pack.title}</p>
-                    <p className="text-xs font-bold text-[#6845d7] tabular-nums">{pack.totalCoins} coins</p>
+                    <p className="text-xs font-bold text-[#6845d7] tabular-nums">{pack.totalCoins} hearts</p>
                   </div>
                   <button
                     type="button"
@@ -2596,7 +2596,7 @@ export default function ActiveCallStage({
               <div>
                 <h3 className="text-base font-bold text-[#242035]">🎁 Send a Gift</h3>
                 <div className="mt-0.5 flex items-center gap-2 text-xs">
-                  <span className="font-bold text-[#6845d7] tabular-nums">🪙 {myCoinBalance.toLocaleString()} coins</span>
+                  <span className="font-bold text-[#6845d7] tabular-nums">♥ {myCoinBalance.toLocaleString()} hearts</span>
                   <button
                     type="button"
                     onClick={() => {
@@ -2657,7 +2657,7 @@ export default function ActiveCallStage({
                       </span>
                       <span className="mt-1.5 text-[11px] font-bold text-[#242035]">{g.name}</span>
                       <span className="mt-0.5 text-[11px] font-bold text-[#6845d7] tabular-nums">
-                        🪙 {g.coins.toLocaleString()}
+                        ♥ {g.coins.toLocaleString()}
                       </span>
                     </button>
                   );
@@ -2694,7 +2694,7 @@ export default function ActiveCallStage({
               {insufficientGiftCoins ? (
                 <div className="flex items-center justify-between gap-2 rounded-2xl bg-amber-50 p-3 text-xs">
                   <span className="font-bold text-amber-900">
-                    Need {(totalGiftCoins - myCoinBalance).toLocaleString()} more coins
+                    Need {(totalGiftCoins - myCoinBalance).toLocaleString()} more hearts
                   </span>
                   <button
                     type="button"
@@ -2704,7 +2704,7 @@ export default function ActiveCallStage({
                     }}
                     className="btn-press shrink-0 rounded-xl bg-[#6845d7] px-3 py-1.5 font-bold text-white"
                   >
-                    Add Coins
+                    Add Hearts
                   </button>
                 </div>
               ) : (
@@ -2714,7 +2714,7 @@ export default function ActiveCallStage({
                   onClick={() => sendGift(selectedGiftObj.name, selectedGiftObj.coins, giftQuantity)}
                   className="btn-press flex w-full items-center justify-center gap-2 rounded-2xl bg-[#6845d7] py-3.5 text-sm font-bold text-white disabled:opacity-60"
                 >
-                  {giftSending ? 'Sending...' : `🟣 Send Gift — ${totalGiftCoins.toLocaleString()} Coins`}
+                  {giftSending ? 'Sending...' : `🟣 Send Gift — ${totalGiftCoins.toLocaleString()} Hearts`}
                 </button>
               )}
             </div>

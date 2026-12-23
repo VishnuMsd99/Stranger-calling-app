@@ -1349,7 +1349,7 @@ export default function HomePage() {
         { method: 'POST' },
         token
       );
-      notify(`+${res.coinsAwarded} daily bonus coins claimed! (Day ${res.streakDays})`);
+      notify(`+${res.coinsAwarded} daily bonus hearts claimed! (Day ${res.streakDays})`);
       await refreshProfileAndData(token);
     } catch (err) {
       notify(err instanceof Error ? err.message : 'Check-in failed');
@@ -1387,7 +1387,7 @@ export default function HomePage() {
         token
       );
       setReferralCodeInput('');
-      notify(`+${res.inviteeBonusCoins} referral bonus coins added via ${res.inviterNickname}!`);
+      notify(`+${res.inviteeBonusCoins} referral bonus hearts added via ${res.inviterNickname}!`);
       await refreshProfileAndData(token);
     } catch (err) {
       notify(err instanceof Error ? err.message : 'Could not apply invite code');
@@ -1440,7 +1440,7 @@ export default function HomePage() {
         token
       );
       setPromoCodeInput('');
-      notify(`Promo ${res.code} applied! +${res.coinsAwarded} coins added`);
+      notify(`Promo ${res.code} applied! +${res.coinsAwarded} hearts added`);
       await refreshProfileAndData(token);
     } catch (err) {
       notify(err instanceof Error ? err.message : 'Invalid promo code');
@@ -2132,7 +2132,7 @@ export default function HomePage() {
                 <div className="rounded-2xl bg-white/12 p-3.5 backdrop-blur-sm">
                   <p className="text-xs font-bold text-white">{rates.freeVibeCheckSeconds}s Free Check</p>
                   <p className="mt-1 text-[11px] leading-snug text-[#efeaff]">
-                    0 coins charged in first {rates.freeVibeCheckSeconds}s; {rates.audioCoinsPerMin}c/min after.
+                    0 hearts charged in first {rates.freeVibeCheckSeconds}s; {rates.audioCoinsPerMin}♥/min after.
                   </p>
                 </div>
                 <div className="rounded-2xl bg-white/12 p-3.5 backdrop-blur-sm">
@@ -2280,7 +2280,7 @@ export default function HomePage() {
   // LOGGED-IN 5-TAB APP SHELL
   const isFemaleUser = me.gender === 'FEMALE';
   const thirdTabLabel = isFemaleUser ? 'Pin' : 'Favorites';
-  const fourthTabLabel = me.gender === 'MALE' ? 'Coins' : 'Studio';
+  const fourthTabLabel = me.gender === 'MALE' ? 'Hearts' : 'Studio';
 
   return (
     <div
@@ -2317,7 +2317,7 @@ export default function HomePage() {
           <nav className="hidden items-center gap-1 rounded-full border border-[#e7e4ed] bg-white p-1 md:flex">
             {[
               { key: 'meet', label: 'Host Live' },
-              { key: 'again', label: 'Again' },
+              { key: 'again', label: 'Calls' },
               { key: 'favorites', label: thirdTabLabel },
               { key: 'wallet', label: fourthTabLabel },
               { key: 'me', label: 'Me' },
@@ -2353,10 +2353,10 @@ export default function HomePage() {
             {me.gender === 'MALE' ? (
               <button
                 onClick={() => setTab('wallet')}
-                className="inline-flex items-center gap-1.5 rounded-full bg-[#f0edff] px-3 py-1.5 text-xs font-bold text-[#5833c6] tabular-nums"
+                className="inline-flex items-center gap-1.5 rounded-full bg-[#fff0f2] px-3 py-1.5 text-xs font-bold text-[#d63647] tabular-nums"
               >
-                <Coins className="h-3.5 w-3.5" />
-                {me.coinBalance}c
+                <Heart className="h-3.5 w-3.5 fill-current" />
+                {me.coinBalance} ♥
               </button>
             ) : (
               <button
@@ -2527,7 +2527,7 @@ export default function HomePage() {
                     </h2>
                     <p className="hidden text-xs text-[#efeaff] sm:block">
                       {me.gender === 'MALE'
-                        ? `First ${rates.freeVibeCheckSeconds}s free · ${coinsPerSec}c/sec after · Identity stays private`
+                        ? `First ${rates.freeVibeCheckSeconds}s free · ${coinsPerSec}♥/sec after · Identity stays private`
                         : 'Talk anonymously by alias · Camera stays off until both reveal'}
                     </p>
                   </div>
@@ -2669,7 +2669,7 @@ export default function HomePage() {
                     onClick={() => setPreferredGender(preferredGender === 'FEMALE' ? 'ANY' : 'FEMALE')}
                     className="rounded-full border border-[#e7e4ed] bg-white px-2.5 py-0.5 font-bold text-[#242035]"
                   >
-                    {preferredGender === 'FEMALE' ? `Women (+${rates.genderFilterCoins}c)` : 'Anyone (0c)'}
+                    {preferredGender === 'FEMALE' ? `Women (+${rates.genderFilterCoins} ♥)` : 'Anyone (0 ♥)'}
                   </button>
                 </div>
               )}
@@ -2691,7 +2691,7 @@ export default function HomePage() {
                   </span>
                 </div>
                 <p className="mt-1 text-xs text-[#6e6782]">
-                  {rates.freeVibeCheckSeconds}s free preview first, then {rates.audioCoinsPerMin} coins/min
+                  {rates.freeVibeCheckSeconds}s free preview first, then {rates.audioCoinsPerMin} hearts/min
                 </p>
               </div>
               <button
@@ -2861,7 +2861,7 @@ export default function HomePage() {
                           className="btn-press inline-flex min-h-[44px] items-center justify-center gap-1.5 whitespace-nowrap rounded-2xl bg-[#6845d7] px-3 py-2.5 text-xs font-bold text-white"
                         >
                           <PhoneCall className="h-3.5 w-3.5 shrink-0" />
-                          <span>Audio {me.gender === 'MALE' ? `(${rates.audioCoinsPerMin}c)` : ''}</span>
+                          <span>Audio {me.gender === 'MALE' ? `(${rates.audioCoinsPerMin}♥)` : ''}</span>
                         </button>
                         <button
                           onClick={() => startDirectCall(host.id, 'VIDEO', host.moods[0])}
@@ -3097,7 +3097,7 @@ export default function HomePage() {
       {tab === 'again' && (
         <main key="again" className="animate-page-enter mx-auto max-w-3xl space-y-6 px-3.5 pt-5 sm:px-6">
           <div>
-            <h1 className="text-2xl font-bold tracking-[-0.03em] text-[#242035] sm:text-3xl">Again</h1>
+            <h1 className="text-2xl font-bold tracking-[-0.03em] text-[#242035] sm:text-3xl">Calls</h1>
             <p className="mt-1 text-xs text-[#6e6782]">
               {isFemaleUser
                 ? 'Call back recent people, pin favorites, or accept 24-hour mutual invites.'
@@ -3317,7 +3317,7 @@ export default function HomePage() {
               </div>
               <p className="mt-1 text-xs text-[#6e6782]">
                 {isFemaleUser
-                  ? 'Pin callers from any call or Again. Online pinned callers always rise to the top with instant alerts.'
+                  ? 'Pin callers from any call or Calls. Online pinned callers always rise to the top with instant alerts.'
                   : 'Your saved hosts. Online hosts always appear first so you can call right away.'}
               </p>
             </div>
@@ -3337,14 +3337,14 @@ export default function HomePage() {
               </div>
               <p className="text-xs leading-relaxed text-[#6e6782]">
                 {isFemaleUser
-                  ? 'Tap Pin during a call, on your session receipt, or in Again to keep favorite callers here.'
+                  ? 'Tap Pin during a call, on your session receipt, or in Calls to keep favorite callers here.'
                   : 'Tap the heart on any host in Host Live, during a call, or on your receipt to save them here.'}
               </p>
               <button
                 onClick={() => setTab(isFemaleUser ? 'again' : 'meet')}
                 className="btn-press rounded-2xl bg-[#6845d7] px-5 py-3 text-xs font-bold text-white"
               >
-                {isFemaleUser ? 'Open Recent Calls (Again)' : 'Browse Host Live'}
+                {isFemaleUser ? 'Open Recent Calls' : 'Browse Host Live'}
               </button>
             </div>
           ) : (
@@ -3587,7 +3587,7 @@ export default function HomePage() {
               <section className="hero-banner flex flex-wrap items-center justify-between gap-4 rounded-[26px] p-6 text-white">
                 <div>
                   <p className="text-xs font-medium text-[#efeaff]">Available utility balance (non-transferable)</p>
-                  <p className="mt-1 text-4xl font-bold tracking-tight tabular-nums">{me.coinBalance} Coins</p>
+                  <p className="mt-1 text-4xl font-bold tracking-tight tabular-nums">{me.coinBalance} Hearts</p>
                   <p className="mt-1 text-xs text-[#efeaff] tabular-nums">
                     Approx. {Math.floor(me.coinBalance / Math.max(1, rates.audioCoinsPerMin))} paid min ready (+
                     {rates.freeVibeCheckSeconds}s free per call)
@@ -3595,7 +3595,7 @@ export default function HomePage() {
                 </div>
                 <div className="rounded-2xl bg-white/15 px-4 py-3 text-xs backdrop-blur-sm">
                   <p className="font-bold">
-                    Audio & Video: {rates.audioCoinsPerMin}c/min ({Math.round(rates.audioCoinsPerMin / 60)}c/sec)
+                    Audio & Video: {rates.audioCoinsPerMin}♥/min ({Math.round(rates.audioCoinsPerMin / 60)}♥/sec)
                   </p>
                   <p className="mt-0.5 text-[#fff4b5]">First {rates.freeVibeCheckSeconds}s always free</p>
                 </div>
@@ -3619,7 +3619,7 @@ export default function HomePage() {
                     <p className="text-xs text-[#6e6782]">
                       {walletSummary?.dailyCheckin?.checkedInToday
                         ? 'Today’s bonus claimed — come back tomorrow!'
-                        : `Claim +${walletSummary?.dailyCheckin?.nextRewardCoins ?? 10} free coins today`}
+                        : `Claim +${walletSummary?.dailyCheckin?.nextRewardCoins ?? 10} free hearts today`}
                     </p>
                   </div>
                 </div>
@@ -3637,7 +3637,7 @@ export default function HomePage() {
                     ? 'Claimed ✓'
                     : claimingCheckin
                       ? 'Claiming...'
-                      : `Claim +${walletSummary?.dailyCheckin?.nextRewardCoins ?? 10}c`}
+                      : `Claim +${walletSummary?.dailyCheckin?.nextRewardCoins ?? 10} ♥`}
                 </button>
               </section>
 
@@ -3646,7 +3646,7 @@ export default function HomePage() {
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div>
                     <h2 className="text-sm font-bold text-[#242035]">Have a Promo Code?</h2>
-                    <p className="text-[11px] text-[#6e6782]">Redeem offer codes for instant bonus coins</p>
+                    <p className="text-[11px] text-[#6e6782]">Redeem offer codes for instant bonus hearts</p>
                   </div>
                   <span className="rounded-full bg-[#f0edff] px-2.5 py-0.5 text-[10px] font-bold text-[#5833c6]">
                     Try WEBTOOLINER50
@@ -3722,8 +3722,8 @@ export default function HomePage() {
                             </div>
                             <p className="mt-1 text-xs font-bold text-[#6845d7] tabular-nums">
                               {p.bonusCoins > 0
-                                ? `${p.coins} + ${p.bonusCoins} bonus = ${p.totalCoins} coins`
-                                : `${p.totalCoins} coins`}
+                                ? `${p.coins} + ${p.bonusCoins} bonus = ${p.totalCoins} hearts`
+                                : `${p.totalCoins} hearts`}
                             </p>
                             <p className="text-[11px] text-[#6e6782] tabular-nums">
                               ~{mins.toFixed(1)} paid mins · ₹{perMinRs.toFixed(1)}/min
@@ -4166,14 +4166,14 @@ export default function HomePage() {
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div className="flex items-center gap-2 text-base font-bold text-[#242035]">
                     <Gift className="h-4 w-4 text-[#6845d7]" />
-                    Invite Friends & Earn Coins
+                    Invite Friends & Earn Hearts
                   </div>
                   <span className="rounded-full bg-[#f0edff] px-2.5 py-0.5 text-[11px] font-bold text-[#5833c6]">
-                    +50c you · +30c friend
+                    +50 ♥ you · +30 ♥ friend
                   </span>
                 </div>
                 <p className="text-xs leading-relaxed text-[#6e6782]">
-                  Share your private invite code. When a friend redeems it, you earn <strong className="text-[#242035]">50 coins</strong> and they get <strong className="text-[#242035]">30 coins</strong> instantly.
+                  Share your private invite code. When a friend redeems it, you earn <strong className="text-[#242035]">50 hearts</strong> and they get <strong className="text-[#242035]">30 hearts</strong> instantly.
                 </p>
 
                 <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl bg-[#fbfaf8] px-4 py-3 ring-1 ring-[#e7e4ed]">
@@ -4206,7 +4206,7 @@ export default function HomePage() {
                     </div>
                     <div className="rounded-2xl bg-[#fbfaf8] px-3.5 py-2.5 ring-1 ring-[#e7e4ed]">
                       <p className="text-[11px] font-semibold text-[#6e6782]">Referral Earned</p>
-                      <p className="mt-0.5 text-base font-extrabold text-[#107758]">+{referralSummary.totalCoinsEarned}c</p>
+                      <p className="mt-0.5 text-base font-extrabold text-[#107758]">+{referralSummary.totalCoinsEarned} ♥</p>
                     </div>
                   </div>
                 )}
@@ -4523,9 +4523,9 @@ export default function HomePage() {
         <div className="mx-auto grid max-w-md grid-cols-5 py-2">
           {[
             { key: 'meet', label: 'Host Live', Icon: Phone },
-            { key: 'again', label: 'Again', Icon: RotateCcw },
+            { key: 'again', label: 'Calls', Icon: RotateCcw },
             { key: 'favorites', label: thirdTabLabel, Icon: isFemaleUser ? Pin : Heart },
-            { key: 'wallet', label: fourthTabLabel, Icon: me.gender === 'MALE' ? Coins : BarChart3 },
+            { key: 'wallet', label: fourthTabLabel, Icon: me.gender === 'MALE' ? Heart : BarChart3 },
             { key: 'me', label: 'Me', Icon: User },
           ].map(({ key, label, Icon }) => (
             <button

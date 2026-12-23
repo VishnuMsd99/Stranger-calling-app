@@ -44,7 +44,7 @@ class _HomeShellState extends State<HomeShell> {
 
     final onlineFavCount = appState.favorites.where((f) => f.isOnline).length;
     final firstLabel = isFemale ? 'Go Live' : 'Host Live';
-    final secondLabel = isFemale ? 'Calls' : 'Again';
+    const secondLabel = 'Calls';
     final thirdLabel = isFemale ? 'Pin' : 'Favs';
     final fourthLabel = isFemale ? 'Earnings' : 'Wallet';
 
@@ -143,21 +143,21 @@ class _HomeShellState extends State<HomeShell> {
                     child: Container(
                       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
                       decoration: BoxDecoration(
-                        color: AppColors.mintBg,
+                        color: AppColors.coralBg,
                         borderRadius: BorderRadius.circular(999),
-                        border: Border.all(color: AppColors.mint.withValues(alpha: 0.35)),
+                        border: Border.all(color: AppColors.coral.withValues(alpha: 0.35)),
                       ),
                       child: Row(
                         mainAxisSize: MainAxisSize.min,
                         children: [
-                          const Icon(Icons.currency_rupee_rounded, size: 14, color: AppColors.mintDark),
-                          const SizedBox(width: 3),
+                          const Icon(Icons.favorite_rounded, size: 14, color: AppColors.coral),
+                          const SizedBox(width: 4),
                           Text(
-                            '${me.coinBalance}c',
+                            '${me.coinBalance} ♥',
                             style: const TextStyle(
                               fontSize: 12,
                               fontWeight: FontWeight.w800,
-                              color: AppColors.mintDark,
+                              color: AppColors.primaryPlum,
                               fontFeatures: AppColors.tabularFigures,
                             ),
                           ),
@@ -224,7 +224,7 @@ class _HomeShellState extends State<HomeShell> {
                                 ),
                                 NavigationRailDestination(
                                   icon: Icon(isFemale ? Icons.call_received_rounded : Icons.history_rounded),
-                                  label: Text(secondLabel),
+                                  label: const Text(secondLabel),
                                 ),
                                 NavigationRailDestination(
                                   icon: Icon(isFemale ? Icons.push_pin_rounded : Icons.favorite_rounded),
