@@ -1248,4 +1248,83 @@ void main() {
     expect(find.text('Session Reward Earned'), findsNothing);
     expect(find.text('Pin+Note'), findsNothing);
   });
+
+  testWidgets('Girl Incoming Call Modes toggles Audio/Video and Boy MeetTab hides disabled mode', (tester) async {
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.reset);
+
+    final girlState = AppState()
+      ..initialized = true
+      ..token = 'preview-demo-token'
+      ..me = _makeSelf(id: 'f-modes', gender: 'FEMALE', nickname: 'Nila_M');
+
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: buildWebtoolinerTheme(),
+        home: HomeShell(appState: girlState),
+      ),
+    );
+
+    // Initially both Audio and Video are ON
+    expect(find.text('Incoming Call Modes'), findsOneWidget);
+    expect(find.text('Audio & Video'), findsOneWidget);
+    expect(girlState.me?.acceptsAudio, isTrue);
+    expect(girlState.me?.acceptsVideo, isTrue);
+
+    // Turn Audio OFF -> Video Only (cannot also turn Video OFF while Audio is OFF)
+    await tester.tap(find.byType(Switch).first);
+    await tester.pumpAndSettle();
+    expect(girlState.me?.acceptsAudio, isFalse);
+    expect(girlState.me?.acceptsVideo, isTrue);
+    expect(find.text('Video Only'), findsOneWidget);
+
+    await tester.tap(find.byType(Switch).last);
+    await tester.pumpAndSettle();
+    expect(girlState.me?.acceptsVideo, isTrue);
+    await tester.pump(const Duration(seconds: 5));
+    girlState.dispose();
+
+    // Boy MeetTab shows ONLY Video Call when host acceptsVideo=true, acceptsAudio=false
+    final boyState = AppState()
+      ..initialized = true
+      ..token = 'preview-demo-token'
+      ..me = _makeSelf(id: 'm-modes', gender: 'MALE', nickname: 'Arjun_99').copyWith(coinBalance: 640)
+      ..hosts = [
+        const PublicProfile(
+          id: 'h-video-only',
+          publicHandle: 'KD-8811',
+          nickname: 'Tara_Night',
+          gender: 'FEMALE',
+          role: 'HOST',
+          languages: ['ml'],
+          moods: ['Chill Talk'],
+          avatarId: 'av-2',
+          bio: 'Night video chats only',
+          isVerifiedHost: true,
+          trustScore: 100,
+          isOnline: true,
+          isBusy: false,
+          acceptsAudio: false,
+          acceptsVideo: true,
+        ),
+      ];
+
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: buildWebtoolinerTheme(),
+        home: HomeShell(appState: boyState),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.scrollUntilVisible(
+      find.text('Tara_Night'),
+      250,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Video Call'), findsOneWidget);
+    expect(find.text('Audio'), findsNothing);
+  });
 }

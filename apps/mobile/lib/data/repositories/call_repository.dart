@@ -59,13 +59,31 @@ class CallRepository {
     return LeaderboardResult.fromJson(res);
   }
 
-  Future<bool> setPresence(String token, bool isOnline) async {
+  Future<Map<String, bool>> updatePresenceAndCallModes(
+    String token, {
+    bool? isOnline,
+    bool? acceptsAudio,
+    bool? acceptsVideo,
+  }) async {
     final res = await _api.postJson(
       '/api/discovery/presence',
       token: token,
-      body: {'isOnline': isOnline},
+      body: {
+        'isOnline': ?isOnline,
+        'acceptsAudio': ?acceptsAudio,
+        'acceptsVideo': ?acceptsVideo,
+      },
     );
-    return res['isOnline'] as bool? ?? isOnline;
+    return {
+      'isOnline': res['isOnline'] as bool? ?? isOnline ?? true,
+      'acceptsAudio': res['acceptsAudio'] as bool? ?? acceptsAudio ?? true,
+      'acceptsVideo': res['acceptsVideo'] as bool? ?? acceptsVideo ?? true,
+    };
+  }
+
+  Future<bool> setPresence(String token, bool isOnline) async {
+    final res = await updatePresenceAndCallModes(token, isOnline: isOnline);
+    return res['isOnline'] ?? isOnline;
   }
 
   Future<void> watchBusyHost(String token, String hostId) async {

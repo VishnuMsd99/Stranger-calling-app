@@ -189,6 +189,96 @@ class HostHomeTab extends StatelessWidget {
           ),
           const SizedBox(height: 14),
 
+          // Call Mode Controls (Audio / Video ON-OFF — initially both ON)
+          Container(
+            padding: const EdgeInsets.all(16),
+            decoration: BoxDecoration(
+              color: Colors.white,
+              borderRadius: BorderRadius.circular(20),
+              border: Border.all(color: AppColors.border),
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    const Expanded(
+                      child: Text(
+                        'Incoming Call Modes',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(fontSize: 14.5, fontWeight: FontWeight.w800, color: AppColors.primaryPlum),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 3.5),
+                      decoration: BoxDecoration(
+                        color: (!me.acceptsAudio || !me.acceptsVideo) ? AppColors.coralBg : AppColors.softViolet,
+                        borderRadius: BorderRadius.circular(999),
+                      ),
+                      child: Text(
+                        me.acceptsAudio && me.acceptsVideo
+                            ? 'Audio & Video'
+                            : me.acceptsVideo
+                                ? 'Video Only'
+                                : 'Audio Only',
+                        style: TextStyle(
+                          fontSize: 10.5,
+                          fontWeight: FontWeight.w800,
+                          color: (!me.acceptsAudio || !me.acceptsVideo) ? AppColors.coral : AppColors.accentVioletDark,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 4),
+                const Text(
+                  'Choose which calls boys see & can ring right now.',
+                  style: TextStyle(fontSize: 11.5, color: AppColors.textMuted),
+                ),
+                const SizedBox(height: 10),
+                _CallModeToggleTile(
+                  icon: Icons.call_rounded,
+                  iconColor: AppColors.accentViolet,
+                  iconBg: AppColors.softViolet,
+                  title: 'Audio Calls',
+                  subtitle: me.acceptsAudio ? 'Visible & open for voice calls' : 'Hidden from callers right now',
+                  value: me.acceptsAudio,
+                  activeColor: AppColors.accentViolet,
+                  onChanged: (val) async {
+                    final ok = await appState.setHostCallModes(acceptsAudio: val);
+                    if (!ok && context.mounted) {
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        const SnackBar(content: Text('Keep at least Audio or Video enabled, or tap Go Offline.')),
+                      );
+                    }
+                  },
+                ),
+                const SizedBox(height: 8),
+                _CallModeToggleTile(
+                  icon: Icons.videocam_rounded,
+                  iconColor: AppColors.coral,
+                  iconBg: AppColors.coralBg,
+                  title: 'Video Calls',
+                  subtitle: me.acceptsVideo ? 'Visible · Mutual reveal video' : 'Hidden from callers right now',
+                  value: me.acceptsVideo,
+                  activeColor: AppColors.coral,
+                  onChanged: (val) async {
+                    final ok = await appState.setHostCallModes(acceptsVideo: val);
+                    if (!ok && context.mounted) {
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        const SnackBar(content: Text('Keep at least Audio or Video enabled, or tap Go Offline.')),
+                      );
+                    }
+                  },
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 14),
+
           // Quick Earnings & Streak Summary Row
           Row(
             children: [
@@ -379,6 +469,51 @@ class HostHomeTab extends StatelessWidget {
                         child: Text(
                           'Hours: ${me.availabilityHours}',
                           style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: AppColors.primaryPlum),
+                        ),
+                      ),
+                  ],
+                ),
+                const SizedBox(height: 10),
+                Wrap(
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  spacing: 6,
+                  runSpacing: 6,
+                  children: [
+                    const Text(
+                      'Boys see:',
+                      style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: AppColors.textMuted),
+                    ),
+                    if (me.acceptsAudio)
+                      Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
+                        decoration: BoxDecoration(
+                          color: AppColors.accentViolet,
+                          borderRadius: BorderRadius.circular(999),
+                        ),
+                        child: const Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Icon(Icons.call_rounded, size: 11, color: Colors.white),
+                            SizedBox(width: 4),
+                            Text('Audio', style: TextStyle(fontSize: 10.5, fontWeight: FontWeight.w800, color: Colors.white)),
+                          ],
+                        ),
+                      ),
+                    if (me.acceptsVideo)
+                      Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
+                        decoration: BoxDecoration(
+                          color: AppColors.softViolet,
+                          borderRadius: BorderRadius.circular(999),
+                          border: Border.all(color: AppColors.accentViolet.withValues(alpha: 0.45)),
+                        ),
+                        child: const Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Icon(Icons.videocam_rounded, size: 12, color: AppColors.accentViolet),
+                            SizedBox(width: 4),
+                            Text('Video Call', style: TextStyle(fontSize: 10.5, fontWeight: FontWeight.w800, color: AppColors.accentVioletDark)),
+                          ],
                         ),
                       ),
                   ],
@@ -1018,6 +1153,80 @@ class _LeaderboardHostTile extends StatelessWidget {
                 ),
               ),
             ],
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _CallModeToggleTile extends StatelessWidget {
+  const _CallModeToggleTile({
+    required this.icon,
+    required this.iconColor,
+    required this.iconBg,
+    required this.title,
+    required this.subtitle,
+    required this.value,
+    required this.activeColor,
+    required this.onChanged,
+  });
+
+  final IconData icon;
+  final Color iconColor;
+  final Color iconBg;
+  final String title;
+  final String subtitle;
+  final bool value;
+  final Color activeColor;
+  final ValueChanged<bool> onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+      decoration: BoxDecoration(
+        color: AppColors.background,
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: value ? activeColor.withValues(alpha: 0.25) : AppColors.border),
+      ),
+      child: Row(
+        children: [
+          Container(
+            width: 34,
+            height: 34,
+            decoration: BoxDecoration(
+              color: value ? iconBg : Colors.white,
+              borderRadius: BorderRadius.circular(10),
+            ),
+            child: Icon(icon, size: 17, color: value ? iconColor : AppColors.textMuted),
+          ),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  title,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w800, color: AppColors.primaryPlum),
+                ),
+                Text(
+                  subtitle,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(fontSize: 11, color: AppColors.textMuted),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(width: 8),
+          Switch.adaptive(
+            value: value,
+            activeTrackColor: activeColor,
+            activeThumbColor: Colors.white,
+            onChanged: onChanged,
           ),
         ],
       ),

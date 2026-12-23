@@ -20,6 +20,8 @@ CREATE TABLE IF NOT EXISTS users (
   trust_score INTEGER NOT NULL DEFAULT 100,
   is_online INTEGER NOT NULL DEFAULT 0,
   is_busy INTEGER NOT NULL DEFAULT 0,
+  accepts_audio INTEGER NOT NULL DEFAULT 1,
+  accepts_video INTEGER NOT NULL DEFAULT 1,
   is_banned INTEGER NOT NULL DEFAULT 0,
   terms_accepted_at TEXT,
   is_18_plus_confirmed INTEGER NOT NULL DEFAULT 0,

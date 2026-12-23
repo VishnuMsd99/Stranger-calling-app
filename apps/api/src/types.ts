@@ -24,6 +24,8 @@ export interface UserRow {
   trust_score: number;
   is_online: number;
   is_busy: number;
+  accepts_audio?: number;
+  accepts_video?: number;
   is_banned: number;
   terms_accepted_at: string | null;
   is_18_plus_confirmed: number;
@@ -51,6 +53,8 @@ export interface PublicProfile {
   trustScore: number;
   isOnline: boolean;
   isBusy: boolean;
+  acceptsAudio: boolean;
+  acceptsVideo: boolean;
   ratingAvg?: number;
   ratingCount?: number;
   completedCalls?: number;
@@ -93,6 +97,8 @@ export function toPublicProfile(row: UserRow): PublicProfile {
     trustScore: Number(row.trust_score),
     isOnline: Boolean(row.is_online),
     isBusy: Boolean(row.is_busy),
+    acceptsAudio: row.accepts_audio === undefined || row.accepts_audio === null ? true : Boolean(row.accepts_audio),
+    acceptsVideo: row.accepts_video === undefined || row.accepts_video === null ? true : Boolean(row.accepts_video),
   };
 }
 

@@ -82,8 +82,15 @@ class _PreCallMatchingScreenState extends State<PreCallMatchingScreen> with Sing
     });
 
     final activeLang = appState.selectedLanguage;
+    final wantsVideo = widget.callType == 'VIDEO';
     final eligible = appState.hosts
-        .where((h) => h.isOnline && !h.isBusy && (activeLang == 'ALL' || h.languages.contains(activeLang)))
+        .where(
+          (h) =>
+              h.isOnline &&
+              !h.isBusy &&
+              (wantsVideo ? h.acceptsVideo : h.acceptsAudio) &&
+              (activeLang == 'ALL' || h.languages.contains(activeLang)),
+        )
         .toList();
 
     // Brief visual pre-connect search phase before dialing so users see who is connecting

@@ -748,88 +748,90 @@ class _MeetTabState extends State<MeetTab> {
                         else
                             Row(
                               children: [
-                                Expanded(
-                                  child: ElevatedButton(
-                                    onPressed: () => _dialHost(h, 'AUDIO'),
-                                    style: ElevatedButton.styleFrom(
-                                      minimumSize: const Size(0, 48),
-                                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-                                    ),
-                                    child: const Row(
-                                      mainAxisAlignment: MainAxisAlignment.center,
-                                      children: [
-                                        Icon(Icons.call_rounded, size: 17),
-                                        SizedBox(width: 6),
-                                        Column(
-                                          mainAxisSize: MainAxisSize.min,
-                                          crossAxisAlignment: CrossAxisAlignment.start,
-                                          children: [
-                                            Text(
-                                              'Audio',
-                                              style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w800, height: 1.1),
-                                            ),
-                                            Text(
-                                              '2 hearts/sec',
-                                              style: TextStyle(
-                                                fontSize: 9.5,
-                                                fontWeight: FontWeight.w600,
-                                                color: Color(0xFFE9D5FF),
-                                                height: 1.15,
-                                                fontFeatures: AppColors.tabularFigures,
-                                              ),
-                                            ),
-                                          ],
-                                        ),
-                                      ],
-                                    ),
-                                  ),
-                                ),
-                                const SizedBox(width: 8),
-                                Expanded(
-                                  child: OutlinedButton(
-                                    onPressed: () => _dialHost(h, 'VIDEO'),
-                                    style: OutlinedButton.styleFrom(
-                                      minimumSize: const Size(0, 48),
-                                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-                                      backgroundColor: AppColors.softViolet,
-                                      foregroundColor: AppColors.accentViolet,
-                                      side: const BorderSide(color: AppColors.accentViolet, width: 1),
-                                    ),
-                                    child: const Row(
-                                      mainAxisAlignment: MainAxisAlignment.center,
-                                      children: [
-                                        Icon(Icons.videocam_rounded, size: 18),
-                                        SizedBox(width: 6),
-                                        Flexible(
-                                          child: Column(
+                                if (h.acceptsAudio)
+                                  Expanded(
+                                    child: ElevatedButton(
+                                      onPressed: () => _dialHost(h, 'AUDIO'),
+                                      style: ElevatedButton.styleFrom(
+                                        minimumSize: const Size(0, 48),
+                                        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                                      ),
+                                      child: const Row(
+                                        mainAxisAlignment: MainAxisAlignment.center,
+                                        children: [
+                                          Icon(Icons.call_rounded, size: 17),
+                                          SizedBox(width: 6),
+                                          Column(
                                             mainAxisSize: MainAxisSize.min,
                                             crossAxisAlignment: CrossAxisAlignment.start,
                                             children: [
                                               Text(
-                                                'Video Call',
-                                                maxLines: 1,
-                                                overflow: TextOverflow.ellipsis,
+                                                'Audio',
                                                 style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w800, height: 1.1),
                                               ),
                                               Text(
-                                                '5 hearts/sec',
-                                                maxLines: 1,
-                                                overflow: TextOverflow.ellipsis,
+                                                '2 hearts/sec',
                                                 style: TextStyle(
                                                   fontSize: 9.5,
-                                                  fontWeight: FontWeight.w700,
-                                                  color: AppColors.accentVioletDark,
+                                                  fontWeight: FontWeight.w600,
+                                                  color: Color(0xFFE9D5FF),
                                                   height: 1.15,
                                                   fontFeatures: AppColors.tabularFigures,
                                                 ),
                                               ),
                                             ],
                                           ),
-                                        ),
-                                      ],
+                                        ],
+                                      ),
                                     ),
                                   ),
-                                ),
+                                if (h.acceptsAudio && h.acceptsVideo) const SizedBox(width: 8),
+                                if (h.acceptsVideo)
+                                  Expanded(
+                                    child: OutlinedButton(
+                                      onPressed: () => _dialHost(h, 'VIDEO'),
+                                      style: OutlinedButton.styleFrom(
+                                        minimumSize: const Size(0, 48),
+                                        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                                        backgroundColor: AppColors.softViolet,
+                                        foregroundColor: AppColors.accentViolet,
+                                        side: const BorderSide(color: AppColors.accentViolet, width: 1),
+                                      ),
+                                      child: const Row(
+                                        mainAxisAlignment: MainAxisAlignment.center,
+                                        children: [
+                                          Icon(Icons.videocam_rounded, size: 18),
+                                          SizedBox(width: 6),
+                                          Flexible(
+                                            child: Column(
+                                              mainAxisSize: MainAxisSize.min,
+                                              crossAxisAlignment: CrossAxisAlignment.start,
+                                              children: [
+                                                Text(
+                                                  'Video Call',
+                                                  maxLines: 1,
+                                                  overflow: TextOverflow.ellipsis,
+                                                  style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w800, height: 1.1),
+                                                ),
+                                                Text(
+                                                  '5 hearts/sec',
+                                                  maxLines: 1,
+                                                  overflow: TextOverflow.ellipsis,
+                                                  style: TextStyle(
+                                                    fontSize: 9.5,
+                                                    fontWeight: FontWeight.w700,
+                                                    color: AppColors.accentVioletDark,
+                                                    height: 1.15,
+                                                    fontFeatures: AppColors.tabularFigures,
+                                                  ),
+                                                ),
+                                              ],
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                    ),
+                                  ),
                               ],
                             ),
                       ],

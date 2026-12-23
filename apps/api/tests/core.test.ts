@@ -272,3 +272,26 @@ test('Host leaderboard (daily & weekly) and host earnings stats respect privacy 
 
   await database.close();
 });
+
+test('Host accepts_audio / accepts_video default to 1 and map cleanly into PublicProfile', async () => {
+  const database = await setupMemoryDb();
+  const hostRow = await database.queryOne<{
+    id: string;
+    accepts_audio: number;
+    accepts_video: number;
+  }>('SELECT id, accepts_audio, accepts_video FROM users WHERE id = $1', ['user-host-ml-1']);
+  assert.ok(hostRow);
+  assert.equal(hostRow.accepts_audio, 1);
+  assert.equal(hostRow.accepts_video, 1);
+
+  await database.execute('UPDATE users SET accepts_audio = 0, accepts_video = 1 WHERE id = $1', ['user-host-ml-1']);
+  const updated = await database.queryOne<import('../src/types').UserRow>('SELECT * FROM users WHERE id = $1', [
+    'user-host-ml-1',
+  ]);
+  assert.ok(updated);
+  const pub = toPublicProfile(updated);
+  assert.equal(pub.acceptsAudio, false);
+  assert.equal(pub.acceptsVideo, true);
+
+  await database.close();
+});

@@ -439,6 +439,18 @@ callsRouter.post('/start', requireUser, async (req: AuthenticatedRequest, res) =
       res.status(409).json({ error: 'Host is currently in another call' });
       return;
     }
+    if (callee.gender === 'FEMALE') {
+      const hostAcceptsAudio = callee.accepts_audio === undefined || callee.accepts_audio === null ? true : Boolean(callee.accepts_audio);
+      const hostAcceptsVideo = callee.accepts_video === undefined || callee.accepts_video === null ? true : Boolean(callee.accepts_video);
+      if (body.callType === 'AUDIO' && !hostAcceptsAudio) {
+        res.status(409).json({ error: 'Host is currently accepting Video calls only.' });
+        return;
+      }
+      if (body.callType === 'VIDEO' && !hostAcceptsVideo) {
+        res.status(409).json({ error: 'Host is currently accepting Audio calls only.' });
+        return;
+      }
+    }
 
     const settings = await getPlatformSettings();
     const ratePerMin = body.callType === 'VIDEO' ? settings.videoCoinsPerMin : settings.audioCoinsPerMin;
@@ -503,6 +515,19 @@ callsRouter.post('/roulette/join', requireUser, async (req: AuthenticatedRequest
     const seeker = req.user!;
     const settings = await getPlatformSettings();
 
+    if (seeker.gender === 'FEMALE') {
+      const hostAcceptsAudio = seeker.accepts_audio === undefined || seeker.accepts_audio === null ? true : Boolean(seeker.accepts_audio);
+      const hostAcceptsVideo = seeker.accepts_video === undefined || seeker.accepts_video === null ? true : Boolean(seeker.accepts_video);
+      if (body.callType === 'AUDIO' && !hostAcceptsAudio) {
+        res.status(409).json({ error: 'Enable Audio calls on your Go Live screen first.' });
+        return;
+      }
+      if (body.callType === 'VIDEO' && !hostAcceptsVideo) {
+        res.status(409).json({ error: 'Enable Video calls on your Go Live screen first.' });
+        return;
+      }
+    }
+
     if (seeker.gender === 'MALE') {
       const rateNeeded = body.callType === 'VIDEO' ? settings.videoCoinsPerMin : settings.audioCoinsPerMin;
       const filterFee = body.preferredGender === 'FEMALE' ? settings.genderFilterCoins : 0;
@@ -533,15 +558,21 @@ callsRouter.post('/roulette/join', requireUser, async (req: AuthenticatedRequest
       return;
     }
 
-    matchmakingQueue.leave(match.userId);
     const peerRow = await db.queryOne<UserRow>('SELECT * FROM users WHERE id = $1 AND is_banned = 0 AND deleted_at IS NULL', [
       match.userId,
     ]);
-    if (!peerRow) {
+    const peerIncompatible =
+      !peerRow ||
+      (peerRow.gender === 'FEMALE' &&
+        ((body.callType === 'AUDIO' && peerRow.accepts_audio === 0) ||
+          (body.callType === 'VIDEO' && peerRow.accepts_video === 0)));
+    if (peerIncompatible) {
+      if (!peerRow) matchmakingQueue.leave(match.userId);
       matchmakingQueue.join(seekerEntry);
       res.json({ matched: false, queueSize: matchmakingQueue.size() });
       return;
     }
+    matchmakingQueue.leave(match.userId);
 
     // Ensure male pays when pairing male + female
     const caller = seeker.gender === 'MALE' ? seeker : peerRow;
@@ -797,6 +828,14 @@ callsRouter.post('/:callId/video-switch', requireUser, async (req: Authenticated
           callType: 'VIDEO',
           ratePerMin: settings.videoCoinsPerMin,
         });
+        return;
+      }
+      const otherRow = await db.queryOne<UserRow>('SELECT gender, accepts_video FROM users WHERE id = $1', [otherId]);
+      const hostDisablesVideo =
+        (me.gender === 'FEMALE' && me.accepts_video === 0) ||
+        (otherRow?.gender === 'FEMALE' && otherRow.accepts_video === 0);
+      if (hostDisablesVideo) {
+        res.status(409).json({ error: 'Host has Video calls turned off right now.' });
         return;
       }
       pendingVideoSwitchRequests.set(call.id, {

@@ -2161,20 +2161,22 @@ export default function ActiveCallStage({
               )}
             </button>
           ) : isMaleCaller ? (
-            <div className="grid grid-cols-2 gap-2">
-              <button
-                type="button"
-                disabled={!callAccepted || videoSwitchBusy}
-                onClick={requestVideoSwitch}
-                className={`btn-press flex min-h-[46px] items-center justify-center gap-2 rounded-2xl px-3 py-2.5 text-xs font-bold transition disabled:opacity-50 ${
-                  videoSwitchStatus === 'REQUESTING'
-                    ? 'border border-[#6845d7]/30 bg-[#f0edff] text-[#5833c6]'
-                    : 'bg-[#6845d7] text-white'
-                }`}
-              >
-                <Video className="h-4 w-4 shrink-0" />
-                {videoSwitchStatus === 'REQUESTING' ? 'Waiting… Tap to Cancel' : 'Switch to Video'}
-              </button>
+            <div className={`grid gap-2 ${session.peer.acceptsVideo === false ? 'grid-cols-1' : 'grid-cols-2'}`}>
+              {session.peer.acceptsVideo !== false && (
+                <button
+                  type="button"
+                  disabled={!callAccepted || videoSwitchBusy}
+                  onClick={requestVideoSwitch}
+                  className={`btn-press flex min-h-[46px] items-center justify-center gap-2 rounded-2xl px-3 py-2.5 text-xs font-bold transition disabled:opacity-50 ${
+                    videoSwitchStatus === 'REQUESTING'
+                      ? 'border border-[#6845d7]/30 bg-[#f0edff] text-[#5833c6]'
+                      : 'bg-[#6845d7] text-white'
+                  }`}
+                >
+                  <Video className="h-4 w-4 shrink-0" />
+                  {videoSwitchStatus === 'REQUESTING' ? 'Waiting… Tap to Cancel' : 'Switch to Video'}
+                </button>
+              )}
               <button
                 type="button"
                 onClick={() => {
@@ -2187,7 +2189,7 @@ export default function ActiveCallStage({
                 Send a Gift
               </button>
             </div>
-          ) : (
+          ) : session.peer.acceptsVideo !== false && me.acceptsVideo !== false ? (
             <button
               type="button"
               disabled={!callAccepted || videoSwitchBusy}
@@ -2201,7 +2203,7 @@ export default function ActiveCallStage({
               <Video className="h-4 w-4 shrink-0" />
               {videoSwitchStatus === 'REQUESTING' ? 'Waiting… Tap to Cancel' : 'Switch to Video Call'}
             </button>
-          )}
+          ) : null}
 
           {/* Bottom Circular Action Dock (Boys: Mute, Video, Gift, Block, End | Girls: Mute, Video, Pin+Note, Block, End) */}
           <div className="grid grid-cols-5 gap-1.5 py-1 text-center sm:gap-2">

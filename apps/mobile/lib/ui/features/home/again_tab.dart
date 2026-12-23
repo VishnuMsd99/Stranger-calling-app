@@ -276,23 +276,25 @@ class AgainTab extends StatelessWidget {
                 ),
               ),
               const SizedBox(width: 8),
-              Expanded(
-                child: ElevatedButton.icon(
-                  onPressed: () => appState.startDirectCall(item.peer.id, 'AUDIO'),
-                  icon: const Icon(Icons.call_rounded, size: 16),
-                  label: const Text('Audio'),
-                  style: ElevatedButton.styleFrom(minimumSize: const Size(0, 44)),
+              if (isFemale || item.peer.acceptsAudio)
+                Expanded(
+                  child: ElevatedButton.icon(
+                    onPressed: () => appState.startDirectCall(item.peer.id, 'AUDIO'),
+                    icon: const Icon(Icons.call_rounded, size: 16),
+                    label: const Text('Audio'),
+                    style: ElevatedButton.styleFrom(minimumSize: const Size(0, 44)),
+                  ),
                 ),
-              ),
-              const SizedBox(width: 8),
-              Expanded(
-                child: OutlinedButton.icon(
-                  onPressed: () => appState.startDirectCall(item.peer.id, 'VIDEO'),
-                  icon: const Icon(Icons.videocam_outlined, size: 17),
-                  label: const Text('Video'),
-                  style: OutlinedButton.styleFrom(minimumSize: const Size(0, 44)),
+              if ((isFemale || item.peer.acceptsAudio) && (isFemale || item.peer.acceptsVideo)) const SizedBox(width: 8),
+              if (isFemale || item.peer.acceptsVideo)
+                Expanded(
+                  child: OutlinedButton.icon(
+                    onPressed: () => appState.startDirectCall(item.peer.id, 'VIDEO'),
+                    icon: const Icon(Icons.videocam_outlined, size: 17),
+                    label: const Text('Video'),
+                    style: OutlinedButton.styleFrom(minimumSize: const Size(0, 44)),
+                  ),
                 ),
-              ),
             ],
           ),
         ],

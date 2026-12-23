@@ -31,6 +31,8 @@ export interface SelfProfile {
   trustScore: number;
   isOnline: boolean;
   isBusy: boolean;
+  acceptsAudio?: boolean;
+  acceptsVideo?: boolean;
   kycStatus: 'NONE' | 'PENDING' | 'APPROVED' | 'REJECTED';
   coinBalance: number;
   hostEarningsPaise: number;
@@ -54,6 +56,8 @@ export interface PublicProfile {
   trustScore: number;
   isOnline: boolean;
   isBusy: boolean;
+  acceptsAudio?: boolean;
+  acceptsVideo?: boolean;
   ratingAvg?: number;
   ratingCount?: number;
   completedCalls?: number;

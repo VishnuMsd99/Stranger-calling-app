@@ -463,10 +463,69 @@ class AppState extends ChangeNotifier {
       notifyListeners();
       return;
     }
-    await callRepo.setPresence(token!, next);
-    me = me!.copyWith(isOnline: next);
+    final res = await callRepo.updatePresenceAndCallModes(token!, isOnline: next);
+    me = me!.copyWith(
+      isOnline: res['isOnline'] ?? next,
+      acceptsAudio: res['acceptsAudio'] ?? me!.acceptsAudio,
+      acceptsVideo: res['acceptsVideo'] ?? me!.acceptsVideo,
+    );
     notifyListeners();
     await refreshHostsAndFavorites();
+  }
+
+  Future<bool> setHostCallModes({bool? acceptsAudio, bool? acceptsVideo}) async {
+    if (token == null || me == null) return false;
+    final nextAudio = acceptsAudio ?? me!.acceptsAudio;
+    final nextVideo = acceptsVideo ?? me!.acceptsVideo;
+    if (!nextAudio && !nextVideo) {
+      showNotice('Keep at least Audio or Video enabled, or tap Go Offline.');
+      return false;
+    }
+    if (token == 'preview-demo-token') {
+      me = me!.copyWith(acceptsAudio: nextAudio, acceptsVideo: nextVideo);
+      hosts = hosts
+          .map((h) => h.id == me!.id
+              ? PublicProfile(
+                  id: h.id,
+                  publicHandle: h.publicHandle,
+                  nickname: h.nickname,
+                  gender: h.gender,
+                  role: h.role,
+                  languages: h.languages,
+                  moods: h.moods,
+                  avatarId: h.avatarId,
+                  bio: h.bio,
+                  availabilityHours: h.availabilityHours,
+                  voiceIntroUrl: h.voiceIntroUrl,
+                  isVerifiedHost: h.isVerifiedHost,
+                  trustScore: h.trustScore,
+                  isOnline: h.isOnline,
+                  isBusy: h.isBusy,
+                  acceptsAudio: nextAudio,
+                  acceptsVideo: nextVideo,
+                  ratingAvg: h.ratingAvg,
+                  ratingCount: h.ratingCount,
+                  completedCalls: h.completedCalls,
+                  topVibeTag: h.topVibeTag,
+                )
+              : h)
+          .toList();
+      notifyListeners();
+      return true;
+    }
+    final res = await callRepo.updatePresenceAndCallModes(
+      token!,
+      acceptsAudio: nextAudio,
+      acceptsVideo: nextVideo,
+    );
+    me = me!.copyWith(
+      isOnline: res['isOnline'] ?? me!.isOnline,
+      acceptsAudio: res['acceptsAudio'] ?? nextAudio,
+      acceptsVideo: res['acceptsVideo'] ?? nextVideo,
+    );
+    notifyListeners();
+    await refreshHostsAndFavorites();
+    return true;
   }
 
   PublicProfile _resolvePeer(String userId) {

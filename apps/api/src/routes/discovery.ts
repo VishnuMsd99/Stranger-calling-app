@@ -287,14 +287,38 @@ discoveryRouter.get('/leaderboard', requireUser, async (req: AuthenticatedReques
 
 discoveryRouter.post('/presence', requireUser, async (req: AuthenticatedRequest, res) => {
   try {
-    const body = z.object({ isOnline: z.boolean() }).parse(req.body);
-    const wasOffline = !req.user!.is_online;
-    await db.execute('UPDATE users SET is_online = $1 WHERE id = $2', [body.isOnline ? 1 : 0, req.user!.id]);
-    broadcastHostsChanged();
-    if (wasOffline && body.isOnline) {
-      notifyFavoritesUserOnline(req.user!.id).catch(() => undefined);
+    const body = z
+      .object({
+        isOnline: z.boolean().optional(),
+        acceptsAudio: z.boolean().optional(),
+        acceptsVideo: z.boolean().optional(),
+      })
+      .parse(req.body);
+
+    const me = req.user!;
+    const currentOnline = Boolean(me.is_online);
+    const currentAudio = me.accepts_audio === undefined || me.accepts_audio === null ? true : Boolean(me.accepts_audio);
+    const currentVideo = me.accepts_video === undefined || me.accepts_video === null ? true : Boolean(me.accepts_video);
+
+    const nextOnline = body.isOnline ?? currentOnline;
+    const nextAudio = body.acceptsAudio ?? currentAudio;
+    const nextVideo = body.acceptsVideo ?? currentVideo;
+
+    if (!nextAudio && !nextVideo) {
+      res.status(400).json({ error: 'Keep at least Audio or Video enabled, or switch to Offline.' });
+      return;
     }
-    res.json({ isOnline: body.isOnline });
+
+    const wasOffline = !currentOnline;
+    await db.execute(
+      'UPDATE users SET is_online = $1, accepts_audio = $2, accepts_video = $3 WHERE id = $4',
+      [nextOnline ? 1 : 0, nextAudio ? 1 : 0, nextVideo ? 1 : 0, me.id]
+    );
+    broadcastHostsChanged();
+    if (wasOffline && nextOnline) {
+      notifyFavoritesUserOnline(me.id).catch(() => undefined);
+    }
+    res.json({ isOnline: nextOnline, acceptsAudio: nextAudio, acceptsVideo: nextVideo });
   } catch (err) {
     res.status(400).json({ error: err instanceof Error ? err.message : 'Failed to update presence' });
   }

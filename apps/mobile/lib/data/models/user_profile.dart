@@ -61,6 +61,8 @@ class SelfProfile {
   final double trustScore;
   final bool isOnline;
   final bool isBusy;
+  final bool acceptsAudio;
+  final bool acceptsVideo;
   final String kycStatus;
   final int coinBalance;
   final int hostEarningsPaise;
@@ -84,6 +86,8 @@ class SelfProfile {
     required this.trustScore,
     required this.isOnline,
     required this.isBusy,
+    this.acceptsAudio = true,
+    this.acceptsVideo = true,
     required this.kycStatus,
     required this.coinBalance,
     required this.hostEarningsPaise,
@@ -112,6 +116,8 @@ class SelfProfile {
       trustScore: _toDouble(json['trustScore'], 5.0),
       isOnline: _toBool(json['isOnline']),
       isBusy: _toBool(json['isBusy']),
+      acceptsAudio: _toBool(json['acceptsAudio'], fallback: true),
+      acceptsVideo: _toBool(json['acceptsVideo'], fallback: true),
       kycStatus: (json['kycStatus'] as String?) ?? 'NONE',
       coinBalance: _toInt(json['coinBalance']),
       hostEarningsPaise: _toInt(json['hostEarningsPaise']),
@@ -125,6 +131,8 @@ class SelfProfile {
     int? hostEarningsPaise,
     bool? isOnline,
     bool? isBusy,
+    bool? acceptsAudio,
+    bool? acceptsVideo,
     String? nickname,
     List<String>? languages,
     List<String>? moods,
@@ -150,6 +158,8 @@ class SelfProfile {
       trustScore: trustScore,
       isOnline: isOnline ?? this.isOnline,
       isBusy: isBusy ?? this.isBusy,
+      acceptsAudio: acceptsAudio ?? this.acceptsAudio,
+      acceptsVideo: acceptsVideo ?? this.acceptsVideo,
       kycStatus: kycStatus ?? this.kycStatus,
       coinBalance: coinBalance ?? this.coinBalance,
       hostEarningsPaise: hostEarningsPaise ?? this.hostEarningsPaise,
@@ -175,6 +185,8 @@ class PublicProfile {
   final double trustScore;
   final bool isOnline;
   final bool isBusy;
+  final bool acceptsAudio;
+  final bool acceptsVideo;
   final double ratingAvg;
   final int ratingCount;
   final int completedCalls;
@@ -196,6 +208,8 @@ class PublicProfile {
     required this.trustScore,
     required this.isOnline,
     required this.isBusy,
+    this.acceptsAudio = true,
+    this.acceptsVideo = true,
     this.ratingAvg = 0,
     this.ratingCount = 0,
     this.completedCalls = 0,
@@ -219,6 +233,8 @@ class PublicProfile {
       trustScore: _toDouble(json['trustScore'], 5.0),
       isOnline: _toBool(json['isOnline']),
       isBusy: _toBool(json['isBusy']),
+      acceptsAudio: _toBool(json['acceptsAudio'], fallback: true),
+      acceptsVideo: _toBool(json['acceptsVideo'], fallback: true),
       ratingAvg: _toDouble(json['ratingAvg'], 0),
       ratingCount: _toInt(json['ratingCount']),
       completedCalls: _toInt(json['completedCalls']),
@@ -247,6 +263,8 @@ class FavoriteProfile extends PublicProfile {
     required super.trustScore,
     required super.isOnline,
     required super.isBusy,
+    super.acceptsAudio = true,
+    super.acceptsVideo = true,
     super.ratingAvg,
     super.ratingCount,
     super.completedCalls,
@@ -273,6 +291,8 @@ class FavoriteProfile extends PublicProfile {
       trustScore: base.trustScore,
       isOnline: base.isOnline,
       isBusy: base.isBusy,
+      acceptsAudio: base.acceptsAudio,
+      acceptsVideo: base.acceptsVideo,
       ratingAvg: base.ratingAvg,
       ratingCount: base.ratingCount,
       completedCalls: base.completedCalls,
@@ -291,10 +311,10 @@ List<String> _toStringList(Object? value, {List<String> fallback = const []}) {
   return fallback;
 }
 
-bool _toBool(Object? value) {
+bool _toBool(Object? value, {bool fallback = false}) {
   if (value is bool) return value;
   if (value is num) return value != 0;
-  return false;
+  return fallback;
 }
 
 int _toInt(Object? value, [int fallback = 0]) {

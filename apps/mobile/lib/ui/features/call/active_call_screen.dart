@@ -1648,8 +1648,12 @@ class _ActiveCallScreenState extends State<ActiveCallScreen>
 
                   const SizedBox(height: 12),
 
-                  // Primary Video Toggle CTA (when connected, unless incoming prompt is already shown)
-                  if (_callAccepted && !(_activeCallType == 'AUDIO' && _videoSwitchStatus == 'INCOMING')) ...[
+                  // Primary Video Toggle CTA (when connected, unless incoming prompt is already shown or Video disabled)
+                  if (_callAccepted &&
+                      !(_activeCallType == 'AUDIO' && _videoSwitchStatus == 'INCOMING') &&
+                      (_activeCallType == 'VIDEO' ||
+                          (widget.session.peer.acceptsVideo &&
+                              (!(widget.appState.me?.isFemale ?? false) || (widget.appState.me?.acceptsVideo ?? true))))) ...[
                     SizedBox(
                       width: double.infinity,
                       height: 46,

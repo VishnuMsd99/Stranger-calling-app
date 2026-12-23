@@ -1201,19 +1201,55 @@ export default function HomePage() {
     }
   }
 
-  async function toggleHostPresence() {
+  async function updateHostCallModes(patch: {
+    isOnline?: boolean;
+    acceptsAudio?: boolean;
+    acceptsVideo?: boolean;
+  }) {
     if (!token || !me) return;
-    const nextOnline = !me.isOnline;
+    const currentAudio = me.acceptsAudio !== false;
+    const currentVideo = me.acceptsVideo !== false;
+    const nextOnline = patch.isOnline ?? me.isOnline;
+    const nextAudio = patch.acceptsAudio ?? currentAudio;
+    const nextVideo = patch.acceptsVideo ?? currentVideo;
+    if (!nextAudio && !nextVideo) {
+      notify('Keep at least Audio or Video enabled, or switch to Offline.');
+      return;
+    }
     if (nextOnline && typeof window !== 'undefined' && 'Notification' in window && Notification.permission === 'default') {
       Notification.requestPermission().catch(() => undefined);
     }
     try {
-      await apiFetch('/api/discovery/presence', { method: 'POST', body: JSON.stringify({ isOnline: nextOnline }) }, token);
-      setMe({ ...me, isOnline: nextOnline });
-      notify(nextOnline ? 'You are online for paid audio & video calls' : 'Studio set to offline');
+      const res = await apiFetch<{ isOnline: boolean; acceptsAudio: boolean; acceptsVideo: boolean }>(
+        '/api/discovery/presence',
+        { method: 'POST', body: JSON.stringify({ isOnline: nextOnline, acceptsAudio: nextAudio, acceptsVideo: nextVideo }) },
+        token
+      );
+      setMe({
+        ...me,
+        isOnline: res.isOnline,
+        acceptsAudio: res.acceptsAudio,
+        acceptsVideo: res.acceptsVideo,
+      });
+      if (patch.isOnline !== undefined) {
+        notify(res.isOnline ? 'You are online for calls' : 'Studio set to offline');
+      } else {
+        notify(
+          res.acceptsAudio && res.acceptsVideo
+            ? 'Receiving both Audio & Video calls'
+            : res.acceptsVideo
+              ? 'Video-only mode enabled (Audio hidden from callers)'
+              : 'Audio-only mode enabled (Video hidden from callers)'
+        );
+      }
     } catch (err) {
-      notify(err instanceof Error ? err.message : 'Could not update presence');
+      notify(err instanceof Error ? err.message : 'Could not update call modes');
     }
+  }
+
+  async function toggleHostPresence() {
+    if (!me) return;
+    await updateHostCallModes({ isOnline: !me.isOnline });
   }
 
   async function handleBuyPack(pack: CoinPack) {
@@ -2501,6 +2537,63 @@ export default function HomePage() {
       {/* TAB 1: HOST LIVE (Compact Sliding Banner + Live Hosts List) */}
       {tab === 'meet' && (
         <main key="meet" className="animate-page-enter mx-auto max-w-5xl space-y-4 px-3.5 pt-3 sm:space-y-5 sm:px-6 sm:pt-4">
+          {isFemaleUser && (
+            <section className="rounded-[22px] border border-[#e7e4ed] bg-white p-4">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div>
+                  <div className="flex items-center gap-2">
+                    <h2 className="text-sm font-bold text-[#242035]">Incoming Call Modes</h2>
+                    <span className="rounded-full bg-[#f0edff] px-2.5 py-0.5 text-[11px] font-bold text-[#5833c6]">
+                      {me.acceptsAudio !== false && me.acceptsVideo !== false
+                        ? 'Audio & Video'
+                        : me.acceptsVideo !== false
+                          ? 'Video Only'
+                          : 'Audio Only'}
+                    </span>
+                  </div>
+                  <p className="mt-0.5 text-xs text-[#6e6782]">
+                    Turn Audio or Video ON/OFF anytime — callers only see & ring enabled modes.
+                  </p>
+                </div>
+                <div className="flex flex-wrap items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => updateHostCallModes({ acceptsAudio: me.acceptsAudio === false })}
+                    className={`btn-press inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-bold transition ${
+                      me.acceptsAudio !== false
+                        ? 'bg-[#6845d7] text-white'
+                        : 'border border-[#e7e4ed] bg-[#fbfaf8] text-[#6e6782]'
+                    }`}
+                  >
+                    <PhoneCall className="h-3.5 w-3.5" />
+                    Audio: {me.acceptsAudio !== false ? 'ON' : 'OFF'}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => updateHostCallModes({ acceptsVideo: me.acceptsVideo === false })}
+                    className={`btn-press inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-bold transition ${
+                      me.acceptsVideo !== false
+                        ? 'bg-[#fc6149] text-white'
+                        : 'border border-[#e7e4ed] bg-[#fbfaf8] text-[#6e6782]'
+                    }`}
+                  >
+                    <Video className="h-3.5 w-3.5" />
+                    Video: {me.acceptsVideo !== false ? 'ON' : 'OFF'}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={toggleHostPresence}
+                    className={`btn-press inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-bold transition ${
+                      me.isOnline ? 'bg-[#242035] text-white' : 'border border-[#e7e4ed] bg-[#fbfaf8] text-[#242035]'
+                    }`}
+                  >
+                    {me.isOnline ? 'Online' : 'Offline'}
+                  </button>
+                </div>
+              </div>
+            </section>
+          )}
+
           {/* Compact Top Sliding Banner */}
           <section className="space-y-2">
             {bannerSlide === 0 && (
@@ -2854,22 +2947,30 @@ export default function HomePage() {
                         </button>
                       </div>
 
-                      {/* Equal 50/50 Voice & Video Stage Actions */}
-                      <div className="grid grid-cols-2 gap-2">
-                        <button
-                          onClick={() => startDirectCall(host.id, 'AUDIO', host.moods[0])}
-                          className="btn-press inline-flex min-h-[44px] items-center justify-center gap-1.5 whitespace-nowrap rounded-2xl bg-[#6845d7] px-3 py-2.5 text-xs font-bold text-white"
-                        >
-                          <PhoneCall className="h-3.5 w-3.5 shrink-0" />
-                          <span>Audio {me.gender === 'MALE' ? `(${rates.audioCoinsPerMin}♥)` : ''}</span>
-                        </button>
-                        <button
-                          onClick={() => startDirectCall(host.id, 'VIDEO', host.moods[0])}
-                          className="btn-press inline-flex min-h-[44px] items-center justify-center gap-1.5 whitespace-nowrap rounded-2xl bg-[#f0edff] px-3 py-2.5 text-xs font-bold text-[#5833c6]"
-                        >
-                          <Video className="h-3.5 w-3.5 shrink-0" />
-                          <span>Video</span>
-                        </button>
+                      {/* Voice & Video Stage Actions (filtered by host's enabled call modes) */}
+                      <div
+                        className={`grid gap-2 ${
+                          host.acceptsAudio !== false && host.acceptsVideo !== false ? 'grid-cols-2' : 'grid-cols-1'
+                        }`}
+                      >
+                        {host.acceptsAudio !== false && (
+                          <button
+                            onClick={() => startDirectCall(host.id, 'AUDIO', host.moods[0])}
+                            className="btn-press inline-flex min-h-[44px] items-center justify-center gap-1.5 whitespace-nowrap rounded-2xl bg-[#6845d7] px-3 py-2.5 text-xs font-bold text-white"
+                          >
+                            <PhoneCall className="h-3.5 w-3.5 shrink-0" />
+                            <span>Audio {me.gender === 'MALE' ? `(${rates.audioCoinsPerMin}♥)` : ''}</span>
+                          </button>
+                        )}
+                        {host.acceptsVideo !== false && (
+                          <button
+                            onClick={() => startDirectCall(host.id, 'VIDEO', host.moods[0])}
+                            className="btn-press inline-flex min-h-[44px] items-center justify-center gap-1.5 whitespace-nowrap rounded-2xl bg-[#f0edff] px-3 py-2.5 text-xs font-bold text-[#5833c6]"
+                          >
+                            <Video className="h-3.5 w-3.5 shrink-0" />
+                            <span>Video</span>
+                          </button>
+                        )}
                       </div>
                     </article>
                   );
@@ -2948,10 +3049,12 @@ export default function HomePage() {
                         ) : (
                           <button
                             type="button"
-                            onClick={() => startDirectCall(host.id, 'AUDIO', host.moods[0])}
+                            onClick={() =>
+                              startDirectCall(host.id, host.acceptsAudio === false ? 'VIDEO' : 'AUDIO', host.moods[0])
+                            }
                             className="btn-press rounded-xl bg-[#f0edff] px-3 py-2 text-xs font-bold text-[#5833c6]"
                           >
-                            Ring
+                            {host.acceptsAudio === false ? 'Ring Video' : 'Ring'}
                           </button>
                         )}
                       </div>
@@ -3266,20 +3369,24 @@ export default function HomePage() {
                             <Heart className={`h-4 w-4 ${isFav ? 'fill-current' : ''}`} />
                           )}
                         </button>
-                        <button
-                          onClick={() => startDirectCall(item.peer.id, 'AUDIO', item.peer.moods?.[0])}
-                          className="btn-press inline-flex flex-1 items-center justify-center gap-1.5 rounded-xl bg-[#6845d7] px-3.5 py-2 text-xs font-bold text-white sm:flex-initial"
-                        >
-                          <PhoneCall className="h-3.5 w-3.5" />
-                          Audio
-                        </button>
-                        <button
-                          onClick={() => startDirectCall(item.peer.id, 'VIDEO', item.peer.moods?.[0])}
-                          className="btn-press inline-flex flex-1 items-center justify-center gap-1.5 rounded-xl bg-[#f0edff] px-3.5 py-2 text-xs font-bold text-[#5833c6] sm:flex-initial"
-                        >
-                          <Video className="h-3.5 w-3.5" />
-                          Video
-                        </button>
+                        {(isFemaleUser || item.peer.acceptsAudio !== false) && (
+                          <button
+                            onClick={() => startDirectCall(item.peer.id, 'AUDIO', item.peer.moods?.[0])}
+                            className="btn-press inline-flex flex-1 items-center justify-center gap-1.5 rounded-xl bg-[#6845d7] px-3.5 py-2 text-xs font-bold text-white sm:flex-initial"
+                          >
+                            <PhoneCall className="h-3.5 w-3.5" />
+                            Audio
+                          </button>
+                        )}
+                        {(isFemaleUser || item.peer.acceptsVideo !== false) && (
+                          <button
+                            onClick={() => startDirectCall(item.peer.id, 'VIDEO', item.peer.moods?.[0])}
+                            className="btn-press inline-flex flex-1 items-center justify-center gap-1.5 rounded-xl bg-[#f0edff] px-3.5 py-2 text-xs font-bold text-[#5833c6] sm:flex-initial"
+                          >
+                            <Video className="h-3.5 w-3.5" />
+                            Video
+                          </button>
+                        )}
                       </div>
                     </div>
                   );
@@ -3406,23 +3513,34 @@ export default function HomePage() {
                             </button>
                           </div>
 
-                          <div className="grid grid-cols-2 gap-2">
-                            <button
-                              disabled={fav.isBusy}
-                              onClick={() => startDirectCall(fav.id, 'AUDIO', fav.moods?.[0])}
-                              className="btn-press inline-flex min-h-[42px] items-center justify-center gap-1.5 rounded-2xl bg-[#6845d7] px-3 py-2 text-xs font-bold text-white disabled:opacity-50"
-                            >
-                              <PhoneCall className="h-3.5 w-3.5" />
-                              Audio
-                            </button>
-                            <button
-                              disabled={fav.isBusy}
-                              onClick={() => startDirectCall(fav.id, 'VIDEO', fav.moods?.[0])}
-                              className="btn-press inline-flex min-h-[42px] items-center justify-center gap-1.5 rounded-2xl bg-[#f0edff] px-3 py-2 text-xs font-bold text-[#5833c6] disabled:opacity-50"
-                            >
-                              <Video className="h-3.5 w-3.5" />
-                              Video
-                            </button>
+                          <div
+                            className={`grid gap-2 ${
+                              (isFemaleUser || fav.acceptsAudio !== false) &&
+                              (isFemaleUser || fav.acceptsVideo !== false)
+                                ? 'grid-cols-2'
+                                : 'grid-cols-1'
+                            }`}
+                          >
+                            {(isFemaleUser || fav.acceptsAudio !== false) && (
+                              <button
+                                disabled={fav.isBusy}
+                                onClick={() => startDirectCall(fav.id, 'AUDIO', fav.moods?.[0])}
+                                className="btn-press inline-flex min-h-[42px] items-center justify-center gap-1.5 rounded-2xl bg-[#6845d7] px-3 py-2 text-xs font-bold text-white disabled:opacity-50"
+                              >
+                                <PhoneCall className="h-3.5 w-3.5" />
+                                Audio
+                              </button>
+                            )}
+                            {(isFemaleUser || fav.acceptsVideo !== false) && (
+                              <button
+                                disabled={fav.isBusy}
+                                onClick={() => startDirectCall(fav.id, 'VIDEO', fav.moods?.[0])}
+                                className="btn-press inline-flex min-h-[42px] items-center justify-center gap-1.5 rounded-2xl bg-[#f0edff] px-3 py-2 text-xs font-bold text-[#5833c6] disabled:opacity-50"
+                              >
+                                <Video className="h-3.5 w-3.5" />
+                                Video
+                              </button>
+                            )}
                           </div>
 
                           {/* Private Pin Note (Girls only) */}
@@ -3532,10 +3650,16 @@ export default function HomePage() {
                                 )}
                               </button>
                               <button
-                                onClick={() => startDirectCall(fav.id, 'AUDIO', fav.moods?.[0])}
+                                onClick={() =>
+                                  startDirectCall(
+                                    fav.id,
+                                    !isFemaleUser && fav.acceptsAudio === false ? 'VIDEO' : 'AUDIO',
+                                    fav.moods?.[0]
+                                  )
+                                }
                                 className="btn-press rounded-xl bg-[#f0edff] px-3 py-2 text-xs font-bold text-[#5833c6]"
                               >
-                                Ring
+                                {!isFemaleUser && fav.acceptsAudio === false ? 'Ring Video' : 'Ring'}
                               </button>
                             </div>
                           </div>
@@ -3845,6 +3969,32 @@ export default function HomePage() {
                     Accepting calls earns INR rewards after the first {rates.freeVibeCheckSeconds}s free intro. Leaving
                     or reporting an unsafe caller never hurts your score.
                   </p>
+                  <div className="grid grid-cols-2 gap-2">
+                    <button
+                      type="button"
+                      onClick={() => updateHostCallModes({ acceptsAudio: me.acceptsAudio === false })}
+                      className={`btn-press flex items-center justify-center gap-1.5 rounded-2xl py-2.5 text-xs font-bold ${
+                        me.acceptsAudio !== false
+                          ? 'bg-[#6845d7] text-white'
+                          : 'border border-[#e7e4ed] bg-[#fbfaf8] text-[#6e6782]'
+                      }`}
+                    >
+                      <PhoneCall className="h-3.5 w-3.5" />
+                      Audio: {me.acceptsAudio !== false ? 'ON' : 'OFF'}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => updateHostCallModes({ acceptsVideo: me.acceptsVideo === false })}
+                      className={`btn-press flex items-center justify-center gap-1.5 rounded-2xl py-2.5 text-xs font-bold ${
+                        me.acceptsVideo !== false
+                          ? 'bg-[#fc6149] text-white'
+                          : 'border border-[#e7e4ed] bg-[#fbfaf8] text-[#6e6782]'
+                      }`}
+                    >
+                      <Video className="h-3.5 w-3.5" />
+                      Video: {me.acceptsVideo !== false ? 'ON' : 'OFF'}
+                    </button>
+                  </div>
                   <button
                     onClick={toggleHostPresence}
                     className={`flex min-h-[46px] w-full items-center justify-center gap-2 rounded-2xl py-3 text-sm font-bold ${
