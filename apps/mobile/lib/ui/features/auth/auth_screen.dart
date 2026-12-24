@@ -37,6 +37,7 @@ class _AuthScreenState extends State<AuthScreen> with TickerProviderStateMixin {
   String? _devOtpHint;
   bool _submitting = false;
   int _otpCooldown = 0;
+  int _resendsRemaining = 2;
   Timer? _cooldownTimer;
   String? _error;
 
@@ -87,6 +88,7 @@ class _AuthScreenState extends State<AuthScreen> with TickerProviderStateMixin {
         setState(() {
           _otpSent = true;
           _devOtpHint = res['devOtp'] as String?;
+          _resendsRemaining = (res['resendsRemaining'] as num?)?.toInt() ?? 2;
         });
       }
     } catch (err) {
@@ -900,8 +902,16 @@ class _AuthScreenState extends State<AuthScreen> with TickerProviderStateMixin {
                                               ),
                                             ),
                                             TextButton(
-                                              onPressed: (_otpCooldown > 0 || _submitting) ? null : _sendOtp,
-                                              child: Text(_otpCooldown > 0 ? 'Resend in ${_otpCooldown}s' : 'Resend OTP'),
+                                              onPressed: (_otpCooldown > 0 || _submitting || _resendsRemaining <= 0)
+                                                  ? null
+                                                  : _sendOtp,
+                                              child: Text(
+                                                _otpCooldown > 0
+                                                    ? 'Resend in ${_otpCooldown}s'
+                                                    : _resendsRemaining <= 0
+                                                        ? 'Limit reached (15m)'
+                                                        : 'Resend OTP ($_resendsRemaining left)',
+                                              ),
                                             ),
                                           ],
                                         ),
@@ -923,43 +933,45 @@ class _AuthScreenState extends State<AuthScreen> with TickerProviderStateMixin {
                                 ),
                               ),
 
-                            // Quick Demo Accounts
-                            const Divider(height: 24, color: AppColors.border),
-                            const Text(
-                              'QUICK DEMO LOGIN (INSTANT TEST)',
-                              style: TextStyle(fontSize: 10, fontWeight: FontWeight.w800, color: AppColors.textMuted, letterSpacing: 0.5),
-                            ),
-                            const SizedBox(height: 8),
-                            Row(
-                              children: [
-                                Expanded(
-                                  child: OutlinedButton(
-                                    onPressed: _submitting ? null : () => _tryDemoLogin('user-caller-1'),
-                                    style: OutlinedButton.styleFrom(
-                                      minimumSize: const Size(0, 38),
-                                      padding: const EdgeInsets.symmetric(vertical: 9),
-                                      side: const BorderSide(color: AppColors.border),
-                                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                            if (appState.allowDemoLogin) ...[
+                              // Quick Demo Accounts
+                              const Divider(height: 24, color: AppColors.border),
+                              const Text(
+                                'QUICK DEMO LOGIN (INSTANT TEST)',
+                                style: TextStyle(fontSize: 10, fontWeight: FontWeight.w800, color: AppColors.textMuted, letterSpacing: 0.5),
+                              ),
+                              const SizedBox(height: 8),
+                              Row(
+                                children: [
+                                  Expanded(
+                                    child: OutlinedButton(
+                                      onPressed: _submitting ? null : () => _tryDemoLogin('user-caller-1'),
+                                      style: OutlinedButton.styleFrom(
+                                        minimumSize: const Size(0, 38),
+                                        padding: const EdgeInsets.symmetric(vertical: 9),
+                                        side: const BorderSide(color: AppColors.border),
+                                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                                      ),
+                                      child: const Text('Arjun_99 (Boy)', style: TextStyle(fontSize: 11, fontWeight: FontWeight.w800)),
                                     ),
-                                    child: const Text('Arjun_99 (Boy)', style: TextStyle(fontSize: 11, fontWeight: FontWeight.w800)),
                                   ),
-                                ),
-                                const SizedBox(width: 8),
-                                Expanded(
-                                  child: FilledButton.tonal(
-                                    onPressed: _submitting ? null : () => _tryDemoLogin('user-host-ml-1'),
-                                    style: FilledButton.styleFrom(
-                                      minimumSize: const Size(0, 38),
-                                      backgroundColor: AppColors.coralBg,
-                                      foregroundColor: AppColors.coral,
-                                      padding: const EdgeInsets.symmetric(vertical: 9),
-                                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                                  const SizedBox(width: 8),
+                                  Expanded(
+                                    child: FilledButton.tonal(
+                                      onPressed: _submitting ? null : () => _tryDemoLogin('user-host-ml-1'),
+                                      style: FilledButton.styleFrom(
+                                        minimumSize: const Size(0, 38),
+                                        backgroundColor: AppColors.coralBg,
+                                        foregroundColor: AppColors.coral,
+                                        padding: const EdgeInsets.symmetric(vertical: 9),
+                                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                                      ),
+                                      child: const Text('Nila_M (Girl)', style: TextStyle(fontSize: 11, fontWeight: FontWeight.w800)),
                                     ),
-                                    child: const Text('Nila_M (Girl)', style: TextStyle(fontSize: 11, fontWeight: FontWeight.w800)),
                                   ),
-                                ),
-                              ],
-                            ),
+                                ],
+                              ),
+                            ],
                           ],
                         ),
                       ),

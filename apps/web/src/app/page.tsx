@@ -255,6 +255,8 @@ export default function HomePage() {
   const [otpSent, setOtpSent] = useState(false);
   const [otpCode, setOtpCode] = useState('');
   const [otpCooldown, setOtpCooldown] = useState(0);
+  const [otpResendsRemaining, setOtpResendsRemaining] = useState(2);
+  const [allowDemoLogin, setAllowDemoLogin] = useState(true);
   const [sendingOtp, setSendingOtp] = useState(false);
   const [verifyingOtp, setVerifyingOtp] = useState(false);
   const [otpError, setOtpError] = useState<string | null>(null);
@@ -507,6 +509,7 @@ export default function HomePage() {
     } else {
       apiFetch<{
         appName?: string;
+        allowDemoLogin?: boolean;
         truecallerPartnerKey?: string;
         languages: LanguageMeta[];
         moods: string[];
@@ -514,6 +517,7 @@ export default function HomePage() {
       }>('/api/discovery/meta')
         .then((m) => {
           if (m.appName) setAppName(m.appName);
+          if (typeof m.allowDemoLogin === 'boolean') setAllowDemoLogin(m.allowDemoLogin);
           if (m.truecallerPartnerKey) setTruecallerPartnerKey(m.truecallerPartnerKey);
           setLanguages(m.languages);
           setMoods(m.moods);
@@ -902,13 +906,14 @@ export default function HomePage() {
     setOtpError(null);
     try {
       const normalized = digits.length === 10 ? `+91${digits}` : `+${digits}`;
-      const res = await apiFetch<{ phone: string; devOtp?: string }>('/api/auth/otp/send', {
+      const res = await apiFetch<{ phone: string; devOtp?: string; resendsRemaining?: number }>('/api/auth/otp/send', {
         method: 'POST',
         body: JSON.stringify({ phone: normalized }),
       });
       setOtpPhone(res.phone);
       setOtpSent(true);
       setOtpCooldown(30);
+      if (typeof res.resendsRemaining === 'number') setOtpResendsRemaining(res.resendsRemaining);
       setDevOtpHint(res.devOtp ?? null);
       setOtpCode(res.devOtp ?? '');
       notify(res.devOtp ? `Test OTP: ${res.devOtp}` : 'OTP sent to your mobile number');
@@ -2021,38 +2026,46 @@ export default function HomePage() {
                     <span className="text-[#706b80]">Didn’t receive code?</span>
                     <button
                       type="button"
-                      disabled={otpCooldown > 0 || sendingOtp}
+                      disabled={otpCooldown > 0 || sendingOtp || otpResendsRemaining <= 0}
                       onClick={() => requestOtpForNumber(otpPhone || phone)}
-                      className="font-bold text-[#6845d7] hover:underline disabled:text-[#706b80] disabled:no-underline"
+                      className="font-bold text-[#6d28d9] hover:underline disabled:text-[#6b657d] disabled:no-underline"
                     >
-                      {otpCooldown > 0 ? `Resend in ${otpCooldown}s` : sendingOtp ? 'Sending...' : 'Resend OTP'}
+                      {otpCooldown > 0
+                        ? `Resend in ${otpCooldown}s`
+                        : sendingOtp
+                          ? 'Sending...'
+                          : otpResendsRemaining <= 0
+                            ? 'Limit reached (15m)'
+                            : `Resend OTP (${otpResendsRemaining} left)`}
                     </button>
                   </div>
                 </form>
               )}
 
-              {/* Quick Demo Accounts */}
-              <div className="mt-5 border-t border-[#e7e4ed] pt-4">
-                <p className="text-[11px] font-bold uppercase tracking-wider text-[#706b80]">
-                  Quick Demo Login (Instant Test)
-                </p>
-                <div className="mt-2 grid grid-cols-2 gap-2">
-                  <button
-                    type="button"
-                    onClick={() => quickDemoLogin('user-caller-1')}
-                    className="rounded-2xl border border-[#e9e5f2] bg-[#f9f8fc] px-3 py-2.5 text-xs font-bold text-[#161224] hover:bg-[#f3eeff] hover:text-[#6d28d9]"
-                  >
-                    Arjun_99 (Boy Demo)
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => quickDemoLogin('user-host-ml-1')}
-                    className="rounded-2xl border border-[#f43f5e]/20 bg-[#fff1f4] px-3 py-2.5 text-xs font-bold text-[#f43f5e] hover:brightness-95"
-                  >
-                    Nila_M (Girl Demo)
-                  </button>
+              {/* Quick Demo Accounts (shown only when ALLOW_DEMO_LOGIN is enabled) */}
+              {allowDemoLogin && (
+                <div className="mt-5 border-t border-[#e9e5f2] pt-4">
+                  <p className="text-[11px] font-bold uppercase tracking-wider text-[#6b657d]">
+                    Quick Demo Login (Instant Test)
+                  </p>
+                  <div className="mt-2 grid grid-cols-2 gap-2">
+                    <button
+                      type="button"
+                      onClick={() => quickDemoLogin('user-caller-1')}
+                      className="rounded-2xl border border-[#e9e5f2] bg-[#f9f8fc] px-3 py-2.5 text-xs font-bold text-[#161224] hover:bg-[#f3eeff] hover:text-[#6d28d9]"
+                    >
+                      Arjun_99 (Boy Demo)
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => quickDemoLogin('user-host-ml-1')}
+                      className="rounded-2xl border border-[#f43f5e]/20 bg-[#fff1f4] px-3 py-2.5 text-xs font-bold text-[#f43f5e] hover:brightness-95"
+                    >
+                      Nila_M (Girl Demo)
+                    </button>
+                  </div>
                 </div>
-              </div>
+              )}
 
               {/* Trust Badge + Terms of Use & Privacy Policy */}
               <div className="mt-5 space-y-2 border-t border-[#e9e5f2] pt-4 text-center">

@@ -49,6 +49,7 @@ class AppState extends ChangeNotifier {
   RateConfig rates = const RateConfig();
   String announcementText = '';
   bool announcementActive = false;
+  bool allowDemoLogin = true;
 
   String selectedLanguage = 'ml';
   String selectedMood = 'Chill Talk';
@@ -116,6 +117,7 @@ class AppState extends ChangeNotifier {
       rates = meta.rates;
       announcementText = meta.announcementText;
       announcementActive = meta.announcementActive;
+      allowDemoLogin = meta.allowDemoLogin;
     } catch (_) {
       // Keep safe defaults
     }
