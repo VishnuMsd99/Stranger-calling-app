@@ -54,6 +54,21 @@ class WalletRepository {
     );
   }
 
+  Future<Map<String, dynamic>> verifyGooglePlayPurchase(
+    String token, {
+    required String packId,
+    required String purchaseToken,
+  }) {
+    return _api.postJson(
+      '/api/wallet/google-play/verify',
+      token: token,
+      body: {
+        'packId': packId,
+        'purchaseToken': purchaseToken,
+      },
+    );
+  }
+
   Future<void> requestPayout(String token, {required String upiId, required int amountPaise}) async {
     await _api.postJson(
       '/api/wallet/payouts/request',

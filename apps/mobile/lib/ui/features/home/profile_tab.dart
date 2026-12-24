@@ -1379,6 +1379,35 @@ class _AccountSettingsPageState extends State<_AccountSettingsPage> {
                     Container(
                       padding: const EdgeInsets.all(18),
                       decoration: BoxDecoration(
+                        color: AppColors.surface,
+                        borderRadius: BorderRadius.circular(22),
+                        border: Border.all(color: AppColors.border),
+                      ),
+                      child: const Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          Text(
+                            'Privacy, Terms & Child Safety (18+)',
+                            style: TextStyle(fontSize: 15, fontWeight: FontWeight.w800, color: AppColors.primaryPlum),
+                          ),
+                          SizedBox(height: 6),
+                          Text(
+                            'CareNlove is strictly 18+. Real phone numbers and UPI/PAN details are never shown to other users. Zero tolerance for nudity, harassment, or CSAE.',
+                            style: TextStyle(fontSize: 12, color: AppColors.textMuted, height: 1.4),
+                          ),
+                          SizedBox(height: 10),
+                          Text(
+                            'Web links:\n• carenlove.in/privacy\n• carenlove.in/terms\n• carenlove.in/child-safety\n• carenlove.in/delete-account',
+                            style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w600, color: AppColors.accentViolet, height: 1.45),
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(height: 16),
+
+                    Container(
+                      padding: const EdgeInsets.all(18),
+                      decoration: BoxDecoration(
                         color: AppColors.dangerBg,
                         borderRadius: BorderRadius.circular(22),
                         border: Border.all(color: AppColors.danger.withValues(alpha: 0.28)),

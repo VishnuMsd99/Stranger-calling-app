@@ -66,6 +66,10 @@ export default function PrivacyPolicyPage() {
             <Link href="/delete-account" className="font-bold text-[#6845d7] underline">
               Web Account Deletion
             </Link>
+            . Read our{' '}
+            <Link href="/child-safety" className="font-bold text-[#6845d7] underline">
+              Child Safety Standards (18+ &amp; CSAE Policy)
+            </Link>
             . Contact safety support at <strong>admin@webtooliner.com</strong>.
           </p>
         </section>

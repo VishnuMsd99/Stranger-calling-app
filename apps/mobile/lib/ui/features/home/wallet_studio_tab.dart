@@ -1,4 +1,8 @@
+import 'dart:async';
+
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:in_app_purchase/in_app_purchase.dart';
 
 import '../../../app/app_state.dart';
 import '../../../app/theme.dart';
@@ -20,6 +24,8 @@ class _WalletStudioTabState extends State<WalletStudioTab> {
   final _panCtrl = TextEditingController();
   final _hoursCtrl = TextEditingController();
   String? _selectedPackId;
+  String? _pendingPlayPackId;
+  StreamSubscription<List<PurchaseDetails>>? _purchaseSub;
   int _calcMins = 60;
   bool _estimatorVideo = false;
   String _txFilter = 'ALL';
@@ -34,15 +40,81 @@ class _WalletStudioTabState extends State<WalletStudioTab> {
           ? widget.appState.packs[1].id
           : widget.appState.packs.first.id;
     }
+    if (!kIsWeb) {
+      _purchaseSub = InAppPurchase.instance.purchaseStream.listen(
+        _onPurchaseUpdated,
+        onError: (Object err) {
+          if (mounted) {
+            setState(() => _busy = false);
+            ScaffoldMessenger.of(context).showSnackBar(
+              SnackBar(content: Text('Google Play Billing error: $err')),
+            );
+          }
+        },
+      );
+    }
   }
 
   @override
   void dispose() {
+    _purchaseSub?.cancel();
     _promoCtrl.dispose();
     _upiCtrl.dispose();
     _panCtrl.dispose();
     _hoursCtrl.dispose();
     super.dispose();
+  }
+
+  Future<void> _onPurchaseUpdated(List<PurchaseDetails> purchases) async {
+    final t = widget.appState.token;
+    for (final purchase in purchases) {
+      if (purchase.status == PurchaseStatus.pending) {
+        if (mounted) setState(() => _busy = true);
+        continue;
+      }
+      if (purchase.status == PurchaseStatus.error) {
+        if (mounted) {
+          setState(() => _busy = false);
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(content: Text(purchase.error?.message ?? 'Purchase cancelled or failed')),
+          );
+        }
+      } else if (purchase.status == PurchaseStatus.purchased ||
+          purchase.status == PurchaseStatus.restored) {
+        final matchingPack = widget.appState.packs.cast<CoinPack?>().firstWhere(
+              (p) => p?.playSku == purchase.productID || p?.id == _pendingPlayPackId,
+              orElse: () => null,
+            );
+        if (t != null && matchingPack != null) {
+          try {
+            final res = await widget.appState.walletRepo.verifyGooglePlayPurchase(
+              t,
+              packId: matchingPack.id,
+              purchaseToken: purchase.verificationData.serverVerificationData,
+            );
+            if (res['coinBalance'] is num) {
+              widget.appState.updateCoinBalanceLocally((res['coinBalance'] as num).toInt());
+            } else {
+              widget.appState.addCoinsLocally(matchingPack.totalCoins);
+            }
+            await widget.appState.refreshAll();
+            if (mounted) {
+              ScaffoldMessenger.of(context).showSnackBar(
+                SnackBar(content: Text('${matchingPack.totalCoins} hearts added!')),
+              );
+            }
+          } catch (e) {
+            if (mounted) {
+              ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(e.toString())));
+            }
+          }
+        }
+      }
+      if (purchase.pendingCompletePurchase) {
+        await InAppPurchase.instance.completePurchase(purchase);
+      }
+      if (mounted) setState(() => _busy = false);
+    }
   }
 
   Future<void> _claimCheckin() async {
@@ -105,11 +177,38 @@ class _WalletStudioTabState extends State<WalletStudioTab> {
         }
         return;
       }
+      if (!kIsWeb) {
+        final iap = InAppPurchase.instance;
+        final available = await iap.isAvailable();
+        if (!available) {
+          if (mounted) {
+            ScaffoldMessenger.of(context).showSnackBar(
+              const SnackBar(content: Text('Google Play Billing is unavailable on this device.')),
+            );
+          }
+          return;
+        }
+        final response = await iap.queryProductDetails({pack.playSku});
+        if (response.productDetails.isEmpty) {
+          if (mounted) {
+            ScaffoldMessenger.of(context).showSnackBar(
+              SnackBar(content: Text('Play Store product "${pack.playSku}" is not configured yet.')),
+            );
+          }
+          return;
+        }
+        _pendingPlayPackId = pack.id;
+        await iap.buyConsumable(
+          purchaseParam: PurchaseParam(productDetails: response.productDetails.first),
+          autoConsume: true,
+        );
+        return;
+      }
       final order = await widget.appState.walletRepo.createOrder(t, pack.id);
       if (order['provider'] == 'RAZORPAY') {
         if (mounted) {
           ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(content: Text('Complete Razorpay/Play checkout on carenlove.in for live INR orders.')),
+            const SnackBar(content: Text('Use Google Play Billing on Android to purchase hearts.')),
           );
         }
         return;

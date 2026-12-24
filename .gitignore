@@ -22,3 +22,9 @@ apps/api/data/
 *.log
 .DS_Store
 Thumbs.db
+
+# Android release signing secrets
+*.jks
+*.keystore
+key.properties
+apps/mobile/android/key.properties
