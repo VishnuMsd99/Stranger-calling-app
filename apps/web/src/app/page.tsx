@@ -248,6 +248,7 @@ export default function HomePage() {
   meRef.current = me;
   const [tab, setTab] = useState<TabKey>('meet');
   const [toast, setToast] = useState<string | null>(null);
+  const [guestMode, setGuestMode] = useState(false);
 
   // Onboarding / Auth state
   const [phone, setPhone] = useState('');
@@ -523,6 +524,9 @@ export default function HomePage() {
           setMoods(m.moods);
           setRates(m.rates);
         })
+        .catch(() => undefined);
+      apiFetch<{ hosts: PublicProfile[] }>('/api/discovery/hosts/preview')
+        .then((d) => setHosts(d.hosts || []))
         .catch(() => undefined);
     }
   }, [refreshProfileAndData]);
@@ -1756,6 +1760,282 @@ export default function HomePage() {
     );
   }
 
+  // GUEST MODE HOME PREVIEW (Browse Host Live & rates without signing in)
+  if (!token && guestMode) {
+    const promptGuestSignIn = (reason?: string) => {
+      setGuestMode(false);
+      notify(reason || 'Sign in with your mobile number to continue');
+    };
+    const guestHosts = hosts.filter(
+      (h) => !hostFilterLang || h.languages.includes(hostFilterLang)
+    );
+    const guestOnlineHosts = guestHosts.filter((h) => h.isOnline && !h.isBusy);
+    const guestOtherHosts = guestHosts.filter((h) => !h.isOnline || h.isBusy);
+
+    return (
+      <div className="min-h-screen bg-[#fbfaf8] pb-24 sm:pb-10">
+        {toast && (
+          <div className="fixed left-1/2 top-4 z-50 w-[calc(100%-2rem)] max-w-md -translate-x-1/2 rounded-full bg-[#242035] px-4 py-2.5 text-center text-xs font-bold text-white shadow-lg">
+            {toast}
+          </div>
+        )}
+
+        <header className="sticky top-0 z-30 border-b border-[#e7e4ed] bg-white/95 backdrop-blur">
+          <div className="mx-auto flex max-w-5xl items-center justify-between gap-2 px-3.5 py-2.5 sm:px-6 sm:py-3">
+            <div className="flex items-center gap-2">
+              <WaveMarkLogo size={32} />
+              <BrandWordmark appName={appName} />
+              <span className="rounded-full bg-[#f0edff] px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-[#6845d7]">
+                Guest
+              </span>
+            </div>
+
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={() => promptGuestSignIn('Sign in with your mobile number to unlock calls & wallet')}
+                className="btn-press inline-flex items-center gap-1.5 rounded-full bg-[#6845d7] px-4 py-2 text-xs font-bold text-white hover:brightness-105"
+              >
+                Log in / Sign up
+                <ArrowRight className="h-3.5 w-3.5" />
+              </button>
+            </div>
+          </div>
+        </header>
+
+        <main className="mx-auto max-w-5xl space-y-5 px-3.5 pt-4 sm:px-6">
+          {/* Guest Hero Banner */}
+          <section className="hero-banner rounded-[24px] p-4 text-white sm:p-5">
+            <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
+              <div className="space-y-1">
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="inline-flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-white">
+                    <span className="h-2 w-2 rounded-full bg-[#25bb88]" />
+                    {rates.freeVibeCheckSeconds}s free · {rates.audioCoinsPerMin}♥/min audio · {rates.videoCoinsPerMin}♥/min video
+                  </span>
+                </div>
+                <h2 className="text-lg font-bold tracking-tight text-white sm:text-xl">
+                  Browse verified hosts live in your language
+                </h2>
+                <p className="text-xs text-[#efeaff]">
+                  Guest preview · Sign in with OTP anytime to start a private call or save favorites.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => promptGuestSignIn('Sign in with your mobile number for Quick Match')}
+                className="btn-press inline-flex shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-xl bg-white px-4 py-2.5 text-xs font-bold text-[#242035] hover:brightness-95"
+              >
+                <Mic className="h-3.5 w-3.5 text-[#6845d7]" />
+                Quick Match
+              </button>
+            </div>
+          </section>
+
+          {/* Host Live Header & Language Quick Bar */}
+          <section className="space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex flex-wrap items-center gap-2">
+                <h1 className="text-xl font-bold tracking-[-0.03em] text-[#242035] sm:text-2xl">
+                  Host <span className="text-[#107758]">Live</span>
+                </h1>
+                <span className="inline-flex items-center gap-1.5 rounded-full bg-[#ecf8f1] px-2.5 py-0.5 text-xs font-bold text-[#107758]">
+                  <span className="h-2 w-2 rounded-full bg-[#25bb88]" />
+                  {guestOnlineHosts.length} online
+                </span>
+              </div>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-1.5">
+              <button
+                type="button"
+                onClick={() => setHostFilterLang('')}
+                className={`btn-press whitespace-nowrap rounded-full px-3.5 py-1.5 text-xs font-bold ${
+                  hostFilterLang === '' ? 'bg-[#242035] text-white' : 'border border-[#e7e4ed] bg-white text-[#6e6782]'
+                }`}
+              >
+                All hosts
+              </button>
+              {languages.slice(0, 6).map((l) => (
+                <button
+                  key={l.code}
+                  type="button"
+                  onClick={() => setHostFilterLang(l.code)}
+                  className={`btn-press whitespace-nowrap rounded-full px-3.5 py-1.5 text-xs font-bold ${
+                    hostFilterLang === l.code
+                      ? 'bg-[#242035] text-white'
+                      : 'border border-[#e7e4ed] bg-white text-[#6e6782]'
+                  }`}
+                >
+                  {l.label}
+                </button>
+              ))}
+            </div>
+
+            {guestHosts.length === 0 ? (
+              <div className="rounded-[24px] border border-[#e7e4ed] bg-white p-8 text-center">
+                <p className="text-sm font-bold text-[#242035]">No hosts found for this language yet</p>
+                <p className="mt-1 text-xs text-[#6e6782]">
+                  Try All hosts or sign in to get notified when hosts come online.
+                </p>
+              </div>
+            ) : (
+              <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2">
+                {[...guestOnlineHosts, ...guestOtherHosts].map((host) => {
+                  const isPlaying = playingHostId === host.id;
+                  const isLive = host.isOnline && !host.isBusy;
+                  const primaryLang =
+                    languages.find((l) => l.code === host.languages[0])?.label ||
+                    host.languages[0]?.toUpperCase() ||
+                    '';
+                  return (
+                    <article
+                      key={host.id}
+                      className="card-interactive flex flex-col justify-between gap-4 rounded-[24px] border border-[#e7e4ed] bg-white p-4 sm:p-5"
+                    >
+                      <div className="flex items-start justify-between gap-3">
+                        <div className="flex min-w-0 items-center gap-3.5">
+                          <div className="relative shrink-0">
+                            <div
+                              className={`rounded-2xl bg-[#fbfaf8] p-0.5 ring-2 ${
+                                isLive ? 'ring-[#25bb88]/45' : 'ring-[#e7e4ed]'
+                              }`}
+                            >
+                              <AvatarArt avatarId={host.avatarId} nickname={host.nickname} size={60} />
+                            </div>
+                            <span
+                              className={`absolute -bottom-1 -right-1 flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-bold text-white ring-2 ring-white ${
+                                isLive ? 'bg-[#107758]' : host.isBusy ? 'bg-[#f59e0b]' : 'bg-[#6e6782]'
+                              }`}
+                            >
+                              {isLive ? 'Live' : host.isBusy ? 'Busy' : 'Offline'}
+                            </span>
+                          </div>
+
+                          <div className="min-w-0 space-y-1">
+                            <div className="flex items-center gap-1.5">
+                              <h2 className="truncate text-base font-bold tracking-tight text-[#242035]">
+                                {host.nickname}
+                              </h2>
+                              <BadgeCheck className="h-4 w-4 shrink-0 text-[#107758]" />
+                              {typeof host.ratingAvg === 'number' && host.ratingCount ? (
+                                <span className="inline-flex items-center gap-0.5 rounded-full bg-[#fff9eb] px-2 py-0.5 text-[10px] font-bold text-[#b45309]">
+                                  <Star className="h-2.5 w-2.5 fill-current" />
+                                  {host.ratingAvg.toFixed(1)}
+                                </span>
+                              ) : null}
+                            </div>
+                            <div className="flex flex-wrap items-center gap-1.5 text-[11px] font-semibold">
+                              {primaryLang && (
+                                <span className="rounded-full bg-[#fbfaf8] px-2.5 py-0.5 text-[#242035] ring-1 ring-[#e7e4ed]">
+                                  {primaryLang}
+                                </span>
+                              )}
+                              {(host.topVibeTag || host.moods[0]) && (
+                                <span className="rounded-full bg-[#ffe6d7]/70 px-2.5 py-0.5 text-[#4b2331]">
+                                  {host.topVibeTag || host.moods[0]}
+                                </span>
+                              )}
+                              {host.completedCalls ? (
+                                <span className="text-[10px] font-semibold text-[#6e6782]">
+                                  {host.completedCalls}+ calls
+                                </span>
+                              ) : null}
+                            </div>
+                          </div>
+                        </div>
+
+                        <button
+                          type="button"
+                          onClick={() => promptGuestSignIn('Sign in to save favorite hosts')}
+                          title="Sign in to add to Favorites"
+                          className="btn-press flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-[#e7e4ed] bg-[#fbfaf8] text-[#6e6782] hover:bg-[#f0edff]"
+                        >
+                          <Heart className="h-4 w-4" />
+                        </button>
+                      </div>
+
+                      <div className="space-y-2.5">
+                        {host.bio && <p className="line-clamp-2 text-xs leading-relaxed text-[#6e6782]">{host.bio}</p>}
+                        <button
+                          type="button"
+                          onClick={() => playDemoVoiceIntro(host)}
+                          className={`btn-press flex w-full items-center justify-between rounded-2xl px-3.5 py-2 text-xs font-bold transition ${
+                            isPlaying
+                              ? 'bg-[#242035] text-white'
+                              : 'bg-[#fbfaf8] text-[#5833c6] ring-1 ring-[#e7e4ed] hover:bg-[#f0edff]'
+                          }`}
+                        >
+                          <span className="flex items-center gap-2">
+                            <VoiceWave active={isPlaying} />
+                            <span>
+                              {isPlaying
+                                ? 'Playing voice sample'
+                                : host.voiceIntroUrl
+                                  ? 'Hear real voice intro'
+                                  : 'Hear voice preview'}
+                            </span>
+                          </span>
+                          <span className="text-[11px] font-semibold opacity-75">
+                            {isPlaying ? 'Stop' : host.voiceIntroUrl ? 'Recorded' : '5s clip'}
+                          </span>
+                        </button>
+                      </div>
+
+                      <div
+                        className={`grid gap-2 ${
+                          host.acceptsAudio !== false && host.acceptsVideo !== false ? 'grid-cols-2' : 'grid-cols-1'
+                        }`}
+                      >
+                        {host.acceptsAudio !== false && (
+                          <button
+                            type="button"
+                            onClick={() => promptGuestSignIn(`Sign in to start an audio call with ${host.nickname}`)}
+                            className="btn-press inline-flex min-h-[44px] items-center justify-center gap-1.5 whitespace-nowrap rounded-2xl bg-[#6845d7] px-3 py-2.5 text-xs font-bold text-white"
+                          >
+                            <PhoneCall className="h-3.5 w-3.5 shrink-0" />
+                            <span>Audio ({rates.audioCoinsPerMin}♥)</span>
+                          </button>
+                        )}
+                        {host.acceptsVideo !== false && (
+                          <button
+                            type="button"
+                            onClick={() => promptGuestSignIn(`Sign in to start a video call with ${host.nickname}`)}
+                            className="btn-press inline-flex min-h-[44px] items-center justify-center gap-1.5 whitespace-nowrap rounded-2xl bg-[#f0edff] px-3 py-2.5 text-xs font-bold text-[#5833c6]"
+                          >
+                            <Video className="h-3.5 w-3.5 shrink-0" />
+                            <span>Video ({rates.videoCoinsPerMin}♥)</span>
+                          </button>
+                        )}
+                      </div>
+                    </article>
+                  );
+                })}
+              </div>
+            )}
+          </section>
+        </main>
+
+        {/* Bottom Guest CTA Bar on Mobile */}
+        <div className="fixed inset-x-0 bottom-0 z-30 border-t border-[#e7e4ed] bg-white/95 px-4 py-3 backdrop-blur sm:hidden">
+          <div className="flex items-center justify-between gap-3">
+            <div className="min-w-0">
+              <p className="truncate text-xs font-bold text-[#242035]">Browsing as Guest</p>
+              <p className="truncate text-[11px] text-[#6e6782]">First {rates.freeVibeCheckSeconds}s free on OTP login</p>
+            </div>
+            <button
+              type="button"
+              onClick={() => promptGuestSignIn('Sign in with your mobile number to start calling')}
+              className="btn-press shrink-0 rounded-xl bg-[#6845d7] px-4 py-2 text-xs font-bold text-white"
+            >
+              Sign in →
+            </button>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
   // LOGGED-OUT ENTRY & OTP GATE
   if (!token || !me) {
     return (
@@ -2066,6 +2346,18 @@ export default function HomePage() {
                   </div>
                 </div>
               )}
+
+              {/* Guest Mode Entry */}
+              <div className="mt-4">
+                <button
+                  type="button"
+                  onClick={() => setGuestMode(true)}
+                  className="btn-press flex w-full items-center justify-center gap-2 rounded-2xl border border-[#e9e5f2] bg-[#f9f8fc] px-4 py-3 text-sm font-bold text-[#161224] transition hover:border-[#6d28d9]/35 hover:bg-[#f3eeff] hover:text-[#6d28d9]"
+                >
+                  <Sparkles className="h-4 w-4 text-[#6d28d9]" />
+                  Continue as Guest · Browse Host Live
+                </button>
+              </div>
 
               {/* Trust Badge + Terms of Use & Privacy Policy */}
               <div className="mt-5 space-y-2 border-t border-[#e9e5f2] pt-4 text-center">

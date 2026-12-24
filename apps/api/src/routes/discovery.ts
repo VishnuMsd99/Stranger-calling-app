@@ -67,27 +67,11 @@ discoveryRouter.get('/meta', async (_req, res) => {
   });
 });
 
-discoveryRouter.get('/hosts', requireUser, async (req: AuthenticatedRequest, res) => {
-  const language = typeof req.query.language === 'string' ? req.query.language : '';
-  const me = req.user!;
-
-  const blockedRows = await db.query<{ blocked_id: string }>(
-    'SELECT blocked_id FROM user_blocks WHERE blocker_id = $1',
-    [me.id]
-  );
-  const blockedSet = new Set(blockedRows.map((r) => r.blocked_id));
-
-  const hosts = await db.query<UserRow>(
-    `SELECT * FROM users
-     WHERE gender = 'FEMALE'
-       AND is_verified_host = 1
-       AND is_banned = 0
-       AND deleted_at IS NULL
-       AND id != $1
-     ORDER BY is_online DESC, is_busy ASC, trust_score DESC`,
-    [me.id]
-  );
-
+async function enrichPublicHostProfiles(
+  hosts: UserRow[],
+  language: string,
+  blockedSet?: Set<string>
+) {
   const ratingRows = await db.query<{
     rated_user_id: string;
     avg_stars: number;
@@ -111,8 +95,8 @@ discoveryRouter.get('/hosts', requireUser, async (req: AuthenticatedRequest, res
   );
   const completedMap = new Map(completedRows.map((r) => [r.user_id, Number(r.completed_calls)]));
 
-  const filtered = hosts
-    .filter((h) => !blockedSet.has(h.id))
+  return hosts
+    .filter((h) => !blockedSet?.has(h.id))
     .filter((h) => !language || safeJsonParseArray(h.languages).includes(language))
     .map((h) => {
       const pub = toPublicProfile(h);
@@ -130,6 +114,46 @@ discoveryRouter.get('/hosts', requireUser, async (req: AuthenticatedRequest, res
         ...(completed > 0 ? { completedCalls: completed } : {}),
       };
     });
+}
+
+// Public anonymized host preview for Guest Mode (strictly public fields via toPublicProfile)
+discoveryRouter.get('/hosts/preview', async (req, res) => {
+  const language = typeof req.query.language === 'string' ? req.query.language : '';
+  const hosts = await db.query<UserRow>(
+    `SELECT * FROM users
+     WHERE gender = 'FEMALE'
+       AND is_verified_host = 1
+       AND is_banned = 0
+       AND deleted_at IS NULL
+     ORDER BY is_online DESC, is_busy ASC, trust_score DESC`
+  );
+
+  const filtered = await enrichPublicHostProfiles(hosts, language);
+  res.json({ hosts: filtered });
+});
+
+discoveryRouter.get('/hosts', requireUser, async (req: AuthenticatedRequest, res) => {
+  const language = typeof req.query.language === 'string' ? req.query.language : '';
+  const me = req.user!;
+
+  const blockedRows = await db.query<{ blocked_id: string }>(
+    'SELECT blocked_id FROM user_blocks WHERE blocker_id = $1',
+    [me.id]
+  );
+  const blockedSet = new Set(blockedRows.map((r) => r.blocked_id));
+
+  const hosts = await db.query<UserRow>(
+    `SELECT * FROM users
+     WHERE gender = 'FEMALE'
+       AND is_verified_host = 1
+       AND is_banned = 0
+       AND deleted_at IS NULL
+       AND id != $1
+     ORDER BY is_online DESC, is_busy ASC, trust_score DESC`,
+    [me.id]
+  );
+
+  const filtered = await enrichPublicHostProfiles(hosts, language, blockedSet);
 
   const alertRows = await db.query<{ host_id: string }>(
     'SELECT host_id FROM host_free_alerts WHERE watcher_id = $1',
