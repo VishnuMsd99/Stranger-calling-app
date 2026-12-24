@@ -4,6 +4,11 @@ import { AppDatabase, db } from '../db/adapter';
 import { Gender, UserRow } from '../types';
 import { getPlatformSettings } from './settings';
 
+const OTP_RESEND_COOLDOWN_MS = 30 * 1000;
+const OTP_RATE_WINDOW_MS = 15 * 60 * 1000;
+const OTP_MAX_SENDS_PER_WINDOW = 3; // 1 initial + 2 resends per 15 mins
+const otpSendTracker = new Map<string, number[]>();
+
 function hashOtp(phone: string, code: string): string {
   return crypto.createHmac('sha256', config.jwtSecret).update(`${phone}:${code}`).digest('hex');
 }
@@ -21,12 +26,27 @@ export function normalizePhone(rawPhone: string): string {
 export async function sendOtp(
   rawPhone: string,
   database: AppDatabase = db
-): Promise<{ phone: string; devOtp?: string; provider: string }> {
+): Promise<{ phone: string; devOtp?: string; provider: string; resendsRemaining: number }> {
   const phone = normalizePhone(rawPhone);
+  const nowMs = Date.now();
+  const recent = (otpSendTracker.get(phone) ?? []).filter((ts) => nowMs - ts < OTP_RATE_WINDOW_MS);
+
+  if (recent.length > 0) {
+    const sinceLast = nowMs - recent[recent.length - 1];
+    if (sinceLast < OTP_RESEND_COOLDOWN_MS) {
+      const waitSec = Math.ceil((OTP_RESEND_COOLDOWN_MS - sinceLast) / 1000);
+      throw new Error(`Please wait ${waitSec}s before requesting another OTP.`);
+    }
+  }
+  if (recent.length >= OTP_MAX_SENDS_PER_WINDOW) {
+    const waitMin = Math.max(1, Math.ceil((recent[0] + OTP_RATE_WINDOW_MS - nowMs) / 60000));
+    throw new Error(`Too many OTP requests. Please try again in ${waitMin} minute${waitMin === 1 ? '' : 's'}.`);
+  }
+
   const code = config.otpProvider === 'dev' ? '123456' : String(crypto.randomInt(100000, 999999));
   const codeHash = hashOtp(phone, code);
-  const now = new Date();
-  const expiresAt = new Date(now.getTime() + 5 * 60 * 1000).toISOString();
+  const now = new Date(nowMs);
+  const expiresAt = new Date(nowMs + 5 * 60 * 1000).toISOString();
 
   await database.execute(
     `INSERT INTO otp_codes (phone, code_hash, expires_at, attempts, created_at)
@@ -65,11 +85,37 @@ export async function sendOtp(
         otp: code,
       }),
     });
+  } else if (config.otpProvider === 'smsalert' && config.smsalertApiKey && config.smsalertSenderId) {
+    const text = config.smsalertOtpTemplate.replace(/\{otp\}|\[otp\]/gi, code);
+    const params = new URLSearchParams({
+      apikey: config.smsalertApiKey,
+      sender: config.smsalertSenderId,
+      mobileno: phone.replace('+', ''),
+      text,
+    });
+    if (config.smsalertTemplateId) {
+      params.set('templateid', config.smsalertTemplateId);
+    }
+    const smsRes = await fetch('https://www.smsalert.co.in/api/send.json', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+      body: params.toString(),
+    });
+    const smsData = (await smsRes.json().catch(() => ({}))) as { status?: string; description?: { desc?: string } | string };
+    if (!smsRes.ok || smsData.status === 'error') {
+      const desc =
+        typeof smsData.description === 'string' ? smsData.description : smsData.description?.desc || 'SMS Alert request failed';
+      throw new Error(`OTP delivery failed: ${desc}`);
+    }
   }
+
+  recent.push(nowMs);
+  otpSendTracker.set(phone, recent);
 
   return {
     phone,
     provider: config.otpProvider,
+    resendsRemaining: Math.max(0, OTP_MAX_SENDS_PER_WINDOW - recent.length),
     ...(config.otpProvider === 'dev' ? { devOtp: code } : {}),
   };
 }

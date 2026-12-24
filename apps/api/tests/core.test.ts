@@ -293,5 +293,8 @@ test('Host accepts_audio / accepts_video default to 1 and map cleanly into Publi
   assert.equal(pub.acceptsAudio, false);
   assert.equal(pub.acceptsVideo, true);
 
+  // OTP send cooldown guard blocks immediate spam resend
+  await assert.rejects(() => sendOtp('9876543210', database), /Please wait \d+s before requesting another OTP/);
+
   await database.close();
 });

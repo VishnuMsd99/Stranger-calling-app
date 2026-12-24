@@ -122,7 +122,9 @@ authRouter.post('/otp/send', async (req, res) => {
     const result = await sendOtp(body.phone);
     res.json(result);
   } catch (err) {
-    res.status(400).json({ error: err instanceof Error ? err.message : 'Failed to send OTP' });
+    const msg = err instanceof Error ? err.message : 'Failed to send OTP';
+    const isRateLimit = msg.startsWith('Please wait ') || msg.startsWith('Too many OTP requests');
+    res.status(isRateLimit ? 429 : 400).json({ error: msg });
   }
 });
 
