@@ -96,15 +96,22 @@ export async function sendOtp(
     if (config.smsalertTemplateId) {
       params.set('templateid', config.smsalertTemplateId);
     }
-    const smsRes = await fetch('https://www.smsalert.co.in/api/send.json', {
+    const smsRes = await fetch(`https://www.smsalert.co.in/api/push.json?${params.toString()}`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-      body: params.toString(),
+      headers: { Accept: 'application/json' },
     });
-    const smsData = (await smsRes.json().catch(() => ({}))) as { status?: string; description?: { desc?: string } | string };
+    const rawBody = await smsRes.text().catch(() => '');
+    let smsData: { status?: string; description?: { desc?: string } | string; message?: string } = {};
+    try {
+      smsData = JSON.parse(rawBody);
+    } catch {
+      // Non-JSON response
+    }
     if (!smsRes.ok || smsData.status === 'error') {
       const desc =
-        typeof smsData.description === 'string' ? smsData.description : smsData.description?.desc || 'SMS Alert request failed';
+        typeof smsData.description === 'string'
+          ? smsData.description
+          : smsData.description?.desc || smsData.message || `HTTP ${smsRes.status}: ${rawBody.slice(0, 120) || 'SMS Alert request failed'}`;
       throw new Error(`OTP delivery failed: ${desc}`);
     }
   }
