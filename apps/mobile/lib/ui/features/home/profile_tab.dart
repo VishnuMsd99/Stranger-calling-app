@@ -1,8 +1,8 @@
 import 'dart:convert';
-import 'dart:typed_data';
 import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -94,6 +94,231 @@ class _ProfileTabState extends State<ProfileTab> {
     await Navigator.of(context).push<void>(
       MaterialPageRoute<void>(
         builder: (_) => _AccountSettingsPage(appState: widget.appState),
+      ),
+    );
+  }
+
+  Future<void> _openReferralSheet() async {
+    final t = widget.appState.token;
+    if (t == null) return;
+    final codeCtrl = TextEditingController();
+    Map<String, dynamic>? summary;
+    bool loading = true;
+    bool claiming = false;
+
+    if (t == 'preview-demo-token') {
+      summary = {
+        'inviteCode': widget.appState.me?.publicHandle.replaceAll(RegExp(r'[^A-Za-z0-9]'), '').toUpperCase() ?? 'KD8842',
+        'invitedCount': 2,
+        'totalCoinsEarned': 100,
+        'hasRedeemedInvite': false,
+      };
+      loading = false;
+    }
+
+    if (!mounted) return;
+    await showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
+      backgroundColor: AppColors.surface,
+      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(26))),
+      builder: (sheetCtx) => StatefulBuilder(
+        builder: (ctx, setSheetState) {
+          if (loading && t != 'preview-demo-token') {
+            widget.appState.authRepo.fetchReferralSummary(t).then((res) {
+              if (sheetCtx.mounted) {
+                setSheetState(() {
+                  summary = res;
+                  loading = false;
+                });
+              }
+            }).catchError((_) {
+              if (sheetCtx.mounted) setSheetState(() => loading = false);
+            });
+          }
+
+          final inviteCode = (summary?['inviteCode'] as String?) ??
+              widget.appState.me?.publicHandle.replaceAll(RegExp(r'[^A-Za-z0-9]'), '').toUpperCase() ??
+              'CARENLOVE';
+          final invitedCount = (summary?['invitedCount'] as num?)?.toInt() ?? 0;
+          final totalEarned = (summary?['totalCoinsEarned'] as num?)?.toInt() ?? 0;
+          final hasRedeemed = summary?['hasRedeemedInvite'] as bool? ?? false;
+
+          return Padding(
+            padding: EdgeInsets.fromLTRB(20, 14, 20, 20 + MediaQuery.of(ctx).viewInsets.bottom),
+            child: SingleChildScrollView(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Center(
+                    child: Container(
+                      width: 40,
+                      height: 4,
+                      decoration: BoxDecoration(color: AppColors.border, borderRadius: BorderRadius.circular(999)),
+                    ),
+                  ),
+                  const SizedBox(height: 14),
+                  const Text(
+                    'Invite Friends & Earn Hearts',
+                    style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800, color: AppColors.primaryPlum),
+                  ),
+                  const SizedBox(height: 4),
+                  const Text(
+                    'Share your personal invite code. Both you and your friend receive bonus hearts when they join.',
+                    style: TextStyle(fontSize: 12, color: AppColors.textMuted, height: 1.35),
+                  ),
+                  const SizedBox(height: 14),
+                  Container(
+                    padding: const EdgeInsets.all(14),
+                    decoration: BoxDecoration(
+                      color: AppColors.softViolet,
+                      borderRadius: BorderRadius.circular(18),
+                      border: Border.all(color: AppColors.accentViolet.withValues(alpha: 0.25)),
+                    ),
+                    child: Row(
+                      children: [
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              const Text(
+                                'YOUR INVITE CODE',
+                                style: TextStyle(fontSize: 10, fontWeight: FontWeight.w800, color: AppColors.accentViolet),
+                              ),
+                              const SizedBox(height: 2),
+                              Text(
+                                loading ? 'Loading...' : inviteCode,
+                                style: const TextStyle(
+                                  fontSize: 20,
+                                  fontWeight: FontWeight.w900,
+                                  letterSpacing: 1.4,
+                                  color: AppColors.primaryPlum,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                        FilledButton.icon(
+                          onPressed: loading
+                              ? null
+                              : () async {
+                                  await Clipboard.setData(ClipboardData(text: inviteCode));
+                                  if (mounted) {
+                                    ScaffoldMessenger.of(context).showSnackBar(
+                                      SnackBar(content: Text('Invite code $inviteCode copied!')),
+                                    );
+                                  }
+                                },
+                          icon: const Icon(Icons.copy_rounded, size: 16),
+                          label: const Text('Copy'),
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: Container(
+                          padding: const EdgeInsets.all(12),
+                          decoration: BoxDecoration(
+                            color: Colors.white,
+                            borderRadius: BorderRadius.circular(14),
+                            border: Border.all(color: AppColors.border),
+                          ),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text('$invitedCount', style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w800)),
+                              const Text('Friends Invited', style: TextStyle(fontSize: 11, color: AppColors.textMuted)),
+                            ],
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: Container(
+                          padding: const EdgeInsets.all(12),
+                          decoration: BoxDecoration(
+                            color: AppColors.mintBg,
+                            borderRadius: BorderRadius.circular(14),
+                          ),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                '$totalEarned ♥',
+                                style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w800, color: AppColors.mintDark),
+                              ),
+                              const Text('Hearts Earned', style: TextStyle(fontSize: 11, color: AppColors.mintDark)),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                  if (!hasRedeemed) ...[
+                    const SizedBox(height: 14),
+                    const Text(
+                      'Have a friend’s invite code?',
+                      style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w800, color: AppColors.primaryPlum),
+                    ),
+                    const SizedBox(height: 8),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: TextField(
+                            controller: codeCtrl,
+                            textCapitalization: TextCapitalization.characters,
+                            decoration: const InputDecoration(hintText: 'Enter code e.g. KD8842'),
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        ElevatedButton(
+                          onPressed: claiming
+                              ? null
+                              : () async {
+                                  final c = codeCtrl.text.trim();
+                                  if (c.length < 3) return;
+                                  setSheetState(() => claiming = true);
+                                  try {
+                                    if (t == 'preview-demo-token') {
+                                      widget.appState.addCoinsLocally(50);
+                                      if (sheetCtx.mounted) Navigator.pop(sheetCtx);
+                                      if (mounted) {
+                                        ScaffoldMessenger.of(context).showSnackBar(
+                                          const SnackBar(content: Text('+50 bonus hearts added!')),
+                                        );
+                                      }
+                                      return;
+                                    }
+                                    await widget.appState.authRepo.claimReferralCode(t, c);
+                                    await widget.appState.refreshAll();
+                                    if (sheetCtx.mounted) Navigator.pop(sheetCtx);
+                                    if (mounted) {
+                                      ScaffoldMessenger.of(context).showSnackBar(
+                                        const SnackBar(content: Text('Invite code claimed! Bonus hearts added.')),
+                                      );
+                                    }
+                                  } catch (e) {
+                                    setSheetState(() => claiming = false);
+                                    if (mounted) {
+                                      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(e.toString())));
+                                    }
+                                  }
+                                },
+                          child: Text(claiming ? '...' : 'Claim'),
+                        ),
+                      ],
+                    ),
+                  ],
+                ],
+              ),
+            ),
+          );
+        },
       ),
     );
   }
@@ -648,6 +873,15 @@ class _ProfileTabState extends State<ProfileTab> {
                 ),
                 const Divider(height: 1, indent: 60, color: AppColors.border),
                 _ProfileMenuTile(
+                  icon: Icons.card_giftcard_rounded,
+                  iconBg: AppColors.mintBg,
+                  iconColor: AppColors.mintDark,
+                  title: 'Invite & Earn Hearts',
+                  subtitle: 'Share your invite code for bonus hearts',
+                  onTap: _openReferralSheet,
+                ),
+                const Divider(height: 1, indent: 60, color: AppColors.border),
+                _ProfileMenuTile(
                   icon: Icons.rate_review_outlined,
                   iconBg: AppColors.coralBg,
                   iconColor: AppColors.coral,
@@ -1114,7 +1348,9 @@ class _EditProfilePageState extends State<EditProfilePage> {
                         ),
                         const SizedBox(height: 14),
                         TextFormField(
-                          initialValue: me.phone ?? 'Verified via OTP (Private)',
+                          initialValue: (me.phone ?? '').startsWith('google:')
+                              ? 'Google Account (Verified)'
+                              : (me.phone ?? 'Verified via OTP (Private)'),
                           readOnly: true,
                           decoration: const InputDecoration(
                             labelText: 'Phone Number (Private)',

@@ -7,6 +7,7 @@ import { AuthenticatedRequest, requireUser, signUserToken } from '../middleware/
 import {
   completeOtpRegistration,
   loginOrCreateVerifiedPhoneUser,
+  loginWithGoogleIdToken,
   normalizePhone,
   sendOtp,
   verifyOtpAndLogin,
@@ -185,6 +186,35 @@ authRouter.post('/otp/complete-registration', async (req, res) => {
   }
 });
 
+authRouter.post('/google', async (req, res) => {
+  try {
+    const body = z
+      .object({
+        idToken: z.string().min(20),
+        nickname: z.string().min(2).max(24).optional(),
+        gender: z.enum(['MALE', 'FEMALE']).optional(),
+        languages: z.array(z.string().min(2).max(8)).optional(),
+        acceptTerms: z.boolean().optional(),
+        confirm18Plus: z.boolean().optional(),
+      })
+      .parse(req.body);
+
+    const result = await loginWithGoogleIdToken(body);
+    if (result.requiresProfileSetup || !result.user) {
+      res.json({
+        requiresProfileSetup: true,
+        isNewUser: true,
+        registrationToken: result.registrationToken,
+      });
+      return;
+    }
+    const token = signUserToken(result.user);
+    res.json({ token, isNewUser: result.isNewUser, user: toSelfProfile(result.user) });
+  } catch (err) {
+    res.status(400).json({ error: err instanceof Error ? err.message : 'Google login failed' });
+  }
+});
+
 // Quick seeded persona switch for local Web MVP testing only (disabled in production!)
 authRouter.post('/demo-login', async (req, res) => {
   if (!config.allowDemoLogin) {
@@ -312,6 +342,50 @@ authRouter.post('/host-kyc', requireUser, async (req: AuthenticatedRequest, res)
         `INSERT INTO host_verifications (id, user_id, selfie_media_url, voice_sample_url, pan_number, upi_id, status, created_at)
          VALUES ($1, $2, $3, $4, $5, $6, 'PENDING', $7)`,
         [kycId, user.id, body.selfieMediaUrl, body.voiceSampleUrl, body.panNumber ?? null, body.upiId, now]
+      );
+      await tx.execute("UPDATE users SET kyc_status = 'PENDING', role = 'HOST' WHERE id = $1", [user.id]);
+    });
+
+    res.json({ kycId, status: 'PENDING' });
+  } catch (err) {
+    res.status(400).json({ error: err instanceof Error ? err.message : 'Failed to submit KYC' });
+  }
+});
+
+// Mobile Client Host UPI & PAN KYC submission
+authRouter.post('/kyc', requireUser, async (req: AuthenticatedRequest, res) => {
+  try {
+    const user = req.user!;
+    if (user.gender !== 'FEMALE') {
+      res.status(403).json({ error: 'Host earning verification is exclusively for female listeners.' });
+      return;
+    }
+
+    const body = z
+      .object({
+        upiId: z.string().min(4).max(80),
+        panNumber: z.string().max(15).optional(),
+        selfieMediaUrl: z.string().max(350000).optional(),
+        voiceSampleUrl: z.string().max(350000).optional(),
+      })
+      .parse(req.body);
+
+    const now = new Date().toISOString();
+    const kycId = crypto.randomUUID();
+
+    await db.withTransaction(async (tx) => {
+      await tx.execute(
+        `INSERT INTO host_verifications (id, user_id, selfie_media_url, voice_sample_url, pan_number, upi_id, status, created_at)
+         VALUES ($1, $2, $3, $4, $5, $6, 'PENDING', $7)`,
+        [
+          kycId,
+          user.id,
+          body.selfieMediaUrl?.trim() || user.avatar_id || 'mobile-upi-kyc',
+          body.voiceSampleUrl?.trim() || user.voice_intro_url || 'mobile-upi-kyc',
+          body.panNumber?.trim() || null,
+          body.upiId.trim(),
+          now,
+        ]
       );
       await tx.execute("UPDATE users SET kyc_status = 'PENDING', role = 'HOST' WHERE id = $1", [user.id]);
     });

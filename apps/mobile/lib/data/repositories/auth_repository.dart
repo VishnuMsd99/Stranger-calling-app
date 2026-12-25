@@ -57,6 +57,35 @@ class AuthRepository {
     );
   }
 
+  Future<AuthResult> loginWithGoogle({
+    required String idToken,
+    String? nickname,
+    String? gender,
+    List<String>? languages,
+    bool acceptTerms = true,
+    bool confirm18Plus = true,
+  }) async {
+    final res = await _api.postJson(
+      '/api/auth/google',
+      body: {
+        'idToken': idToken,
+        if (nickname != null && nickname.trim().isNotEmpty) 'nickname': nickname.trim(),
+        'gender': ?gender,
+        'languages': ?languages,
+        'acceptTerms': acceptTerms,
+        'confirm18Plus': confirm18Plus,
+      },
+    );
+    final requiresSetup = res['requiresProfileSetup'] as bool? ?? false;
+    return AuthResult(
+      token: (res['token'] as String?) ?? '',
+      isNewUser: res['isNewUser'] as bool? ?? false,
+      requiresProfileSetup: requiresSetup,
+      registrationToken: res['registrationToken'] as String?,
+      user: SelfProfile.fromJson((res['user'] as Map<String, dynamic>?) ?? const {}),
+    );
+  }
+
   Future<AuthResult> completeRegistration({
     required String registrationToken,
     String? nickname,
@@ -133,6 +162,14 @@ class AuthRepository {
       body: {'phoneOrUserId': phoneOrUserId, 'message': message},
     );
     return (res['message'] as String?) ?? 'Appeal received.';
+  }
+
+  Future<Map<String, dynamic>> fetchReferralSummary(String token) {
+    return _api.getJson('/api/auth/referral/summary', token: token);
+  }
+
+  Future<Map<String, dynamic>> claimReferralCode(String token, String code) {
+    return _api.postJson('/api/auth/referral/claim', token: token, body: {'code': code});
   }
 
   Future<List<Map<String, dynamic>>> fetchSupportTickets(String token) async {

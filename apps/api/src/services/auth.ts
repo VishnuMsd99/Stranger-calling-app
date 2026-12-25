@@ -15,6 +15,7 @@ function hashOtp(phone: string, code: string): string {
 }
 
 export function normalizePhone(rawPhone: string): string {
+  if (rawPhone.startsWith('google:')) return rawPhone;
   let digits = rawPhone.replace(/\D/g, '');
   if (digits.length === 11 && digits.startsWith('0')) {
     digits = digits.slice(1);
@@ -202,6 +203,68 @@ export async function completeOtpRegistration(
     {
       phone,
       nickname: params.nickname,
+      gender: params.gender,
+      languages: params.languages,
+      acceptTerms: params.acceptTerms,
+      confirm18Plus: params.confirm18Plus,
+    },
+    database
+  );
+}
+
+export async function loginWithGoogleIdToken(
+  params: {
+    idToken: string;
+    nickname?: string;
+    gender?: Gender;
+    languages?: string[];
+    acceptTerms?: boolean;
+    confirm18Plus?: boolean;
+  },
+  database: AppDatabase = db
+): Promise<{ user?: UserRow; isNewUser: boolean; requiresProfileSetup?: boolean; registrationToken?: string }> {
+  const verifyRes = await fetch(
+    `https://oauth2.googleapis.com/tokeninfo?id_token=${encodeURIComponent(params.idToken.trim())}`,
+    { headers: { Accept: 'application/json' } }
+  );
+  if (!verifyRes.ok) {
+    throw new Error('Google sign-in token verification failed');
+  }
+  const info = (await verifyRes.json()) as {
+    sub?: string;
+    aud?: string;
+    email_verified?: string | boolean;
+    given_name?: string;
+    name?: string;
+  };
+  if (!info.sub) {
+    throw new Error('Invalid Google account token');
+  }
+  if (info.email_verified !== true && info.email_verified !== 'true') {
+    throw new Error('Google account email is not verified');
+  }
+  if (config.googleClientId) {
+    const allowed = config.googleClientId.split(',').map((s) => s.trim()).filter(Boolean);
+    if (allowed.length > 0 && (!info.aud || !allowed.includes(info.aud))) {
+      throw new Error('Google token audience mismatch');
+    }
+  }
+
+  const googleKey = `google:${info.sub}`;
+  const existing = await database.queryOne<UserRow>('SELECT * FROM users WHERE phone = $1', [googleKey]);
+  if (!existing && (!params.gender || !params.acceptTerms || !params.confirm18Plus)) {
+    return {
+      isNewUser: true,
+      requiresProfileSetup: true,
+      registrationToken: signOnboardingToken(googleKey),
+    };
+  }
+
+  const cleanName = (params.nickname || info.given_name || info.name || '').trim().slice(0, 24) || undefined;
+  return loginOrCreateVerifiedPhoneUser(
+    {
+      phone: googleKey,
+      nickname: cleanName,
       gender: params.gender,
       languages: params.languages,
       acceptTerms: params.acceptTerms,

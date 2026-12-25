@@ -396,8 +396,9 @@ void main() {
     );
     await tester.pump(const Duration(milliseconds: 700));
 
-    // Phone entry screen shows Log in or Sign up + tagline and NO Boy/Girl selector yet
+    // Phone entry screen shows Log in or Sign up + Google button and NO Boy/Girl selector yet
     expect(find.text('Log in or Sign up'), findsOneWidget);
+    expect(find.text('Continue with Google (Free)'), findsOneWidget);
     expect(find.text('Enter your phone number to get started'), findsOneWidget);
     expect(find.text('Enter your phone number'), findsOneWidget);
     expect(find.text('Joining as'), findsNothing);
@@ -707,11 +708,13 @@ void main() {
     expect(find.text('Change Language'), findsOneWidget);
     await tester.scrollUntilVisible(find.text('Logout'), 200);
     expect(find.text('Account Settings'), findsOneWidget);
+    expect(find.text('Invite & Earn Hearts'), findsOneWidget);
     expect(find.text('Feedback'), findsOneWidget);
     expect(find.text('Help & Support'), findsOneWidget);
     expect(find.text('Logout'), findsOneWidget);
 
-    await tester.scrollUntilVisible(find.text('Edit'), -200);
+    await tester.scrollUntilVisible(find.text('Profile'), -200);
+    await tester.ensureVisible(find.text('Edit'));
     await tester.tap(find.text('Edit'));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 350));

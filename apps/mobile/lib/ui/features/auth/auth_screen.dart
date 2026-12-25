@@ -1,7 +1,9 @@
 import 'dart:async';
 import 'dart:math';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:google_sign_in/google_sign_in.dart';
 
 import '../../../app/app_state.dart';
 import '../../../app/theme.dart';
@@ -98,6 +100,49 @@ class _AuthScreenState extends State<AuthScreen> with TickerProviderStateMixin {
     }
   }
 
+  static const String _googleServerClientId = String.fromEnvironment(
+    'GOOGLE_SERVER_CLIENT_ID',
+    defaultValue: '',
+  );
+
+  Future<void> _signInWithGoogle() async {
+    if (kIsWeb && _googleServerClientId.isEmpty) {
+      setState(() => _error = 'Google Sign-In requires a configured Google Client ID.');
+      return;
+    }
+    setState(() {
+      _submitting = true;
+      _error = null;
+    });
+    try {
+      final googleSignIn = GoogleSignIn(
+        scopes: const ['email', 'profile'],
+        serverClientId: _googleServerClientId.isEmpty ? null : _googleServerClientId,
+      );
+      final account = await googleSignIn.signIn();
+      if (account == null) {
+        if (mounted) setState(() => _submitting = false);
+        return;
+      }
+      final auth = await account.authentication;
+      final idToken = auth.idToken;
+      if (idToken == null || idToken.isEmpty) {
+        throw Exception('Google ID token unavailable. Configure Google OAuth Web Client ID.');
+      }
+      final registrationToken = await widget.appState.completeGoogleLogin(
+        idToken: idToken,
+        nickname: account.displayName,
+      );
+      if (registrationToken == null || !mounted) return;
+      setState(() => _submitting = false);
+      await _openNewUserIdentityStep(registrationToken, presetNickname: account.displayName);
+    } catch (err) {
+      if (mounted) setState(() => _error = err.toString().replaceFirst('Exception: ', ''));
+    } finally {
+      if (mounted) setState(() => _submitting = false);
+    }
+  }
+
   Future<void> _verifyOtpFirst() async {
     final code = _otpController.text.trim();
     if (code.length < 4) {
@@ -123,7 +168,7 @@ class _AuthScreenState extends State<AuthScreen> with TickerProviderStateMixin {
     }
   }
 
-  Future<void> _openNewUserIdentityStep(String registrationToken) async {
+  Future<void> _openNewUserIdentityStep(String registrationToken, {String? presetNickname}) async {
     await showModalBottomSheet<void>(
       context: context,
       useRootNavigator: false,
@@ -149,6 +194,7 @@ class _AuthScreenState extends State<AuthScreen> with TickerProviderStateMixin {
               try {
                 await widget.appState.completeRegistrationWithToken(
                   registrationToken: registrationToken,
+                  nickname: presetNickname,
                   gender: pickedGender!,
                   confirm18Plus: is18Plus,
                 );
@@ -791,6 +837,44 @@ class _AuthScreenState extends State<AuthScreen> with TickerProviderStateMixin {
                                                   const Icon(Icons.arrow_forward_rounded, size: 17),
                                                 ],
                                               ],
+                                            ),
+                                          ),
+                                        ),
+                                        const SizedBox(height: 10),
+                                        Row(
+                                          children: [
+                                            const Expanded(child: Divider(color: AppColors.border)),
+                                            Padding(
+                                              padding: const EdgeInsets.symmetric(horizontal: 10),
+                                              child: Text(
+                                                'OR',
+                                                style: TextStyle(
+                                                  fontSize: 10.5,
+                                                  fontWeight: FontWeight.w800,
+                                                  color: AppColors.textMuted.withValues(alpha: 0.8),
+                                                ),
+                                              ),
+                                            ),
+                                            const Expanded(child: Divider(color: AppColors.border)),
+                                          ],
+                                        ),
+                                        const SizedBox(height: 10),
+                                        SizedBox(
+                                          height: 46,
+                                          child: OutlinedButton.icon(
+                                            onPressed: _submitting ? null : _signInWithGoogle,
+                                            style: OutlinedButton.styleFrom(
+                                              backgroundColor: Colors.white,
+                                              foregroundColor: AppColors.primaryPlum,
+                                              side: const BorderSide(color: AppColors.border),
+                                              shape: RoundedRectangleBorder(
+                                                borderRadius: BorderRadius.circular(12),
+                                              ),
+                                            ),
+                                            icon: const Icon(Icons.g_mobiledata_rounded, size: 24, color: Color(0xFF4285F4)),
+                                            label: const Text(
+                                              'Continue with Google (Free)',
+                                              style: TextStyle(fontSize: 13, fontWeight: FontWeight.w800),
                                             ),
                                           ),
                                         ),

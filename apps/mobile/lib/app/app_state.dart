@@ -173,6 +173,27 @@ class AppState extends ChangeNotifier {
     return null;
   }
 
+  Future<String?> completeGoogleLogin({
+    required String idToken,
+    String? nickname,
+    String? gender,
+    bool confirm18Plus = true,
+  }) async {
+    final res = await authRepo.loginWithGoogle(
+      idToken: idToken,
+      nickname: nickname,
+      gender: gender,
+      languages: [selectedLanguage],
+      acceptTerms: true,
+      confirm18Plus: confirm18Plus,
+    );
+    if (res.requiresProfileSetup && res.registrationToken != null) {
+      return res.registrationToken;
+    }
+    await _finishAuthSession(res.token, res.user, isNewUser: res.isNewUser);
+    return null;
+  }
+
   Future<void> completeRegistrationWithToken({
     required String registrationToken,
     String? nickname,

@@ -267,11 +267,18 @@ class _WalletStudioTabState extends State<WalletStudioTab> {
   Future<void> _submitKyc() async {
     final t = widget.appState.token;
     if (t == null) return;
+    final upi = _upiCtrl.text.trim();
+    if (upi.length < 4 || !upi.contains('@')) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Enter a valid UPI ID (e.g. name@okaxis)')),
+      );
+      return;
+    }
     setState(() => _busy = true);
     try {
       await widget.appState.authRepo.submitKyc(
         t,
-        upiId: _upiCtrl.text.trim(),
+        upiId: upi,
         panNumber: _panCtrl.text.trim().toUpperCase(),
       );
       await widget.appState.refreshAll();
@@ -1529,11 +1536,25 @@ class _WalletStudioTabState extends State<WalletStudioTab> {
                                       );
                                       return;
                                     }
-                                    await appState.authRepo.updateProfile(
-                                      appState.token!,
-                                      availabilityHours: _hoursCtrl.text.trim(),
-                                    );
-                                    await appState.refreshAll();
+                                    setState(() => _busy = true);
+                                    try {
+                                      await appState.authRepo.updateProfile(
+                                        appState.token!,
+                                        availabilityHours: _hoursCtrl.text.trim(),
+                                      );
+                                      await appState.refreshAll();
+                                      if (context.mounted) {
+                                        ScaffoldMessenger.of(context).showSnackBar(
+                                          const SnackBar(content: Text('Schedule saved!')),
+                                        );
+                                      }
+                                    } catch (e) {
+                                      if (context.mounted) {
+                                        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(e.toString())));
+                                      }
+                                    } finally {
+                                      if (mounted) setState(() => _busy = false);
+                                    }
                                   },
                             child: const Text('Save Schedule'),
                           ),
