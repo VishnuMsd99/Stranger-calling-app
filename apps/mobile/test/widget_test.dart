@@ -398,7 +398,7 @@ void main() {
 
     // Phone entry screen shows Log in or Sign up + Google button and NO Boy/Girl selector yet
     expect(find.text('Log in or Sign up'), findsOneWidget);
-    expect(find.text('Continue with Google (Free)'), findsOneWidget);
+    expect(find.text('Continue with Google'), findsOneWidget);
     expect(find.text('Enter your phone number to get started'), findsOneWidget);
     expect(find.text('Enter your phone number'), findsOneWidget);
     expect(find.text('Joining as'), findsNothing);

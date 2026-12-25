@@ -1021,12 +1021,13 @@ export default function CareNloveClient({ seoLanding }: { seoLanding?: React.Rea
             handleGoogleCredential(resp.credential);
           },
         });
+        const btnWidth = Math.min(340, Math.max(220, container.clientWidth || 260));
         gsi.renderButton(container, {
           theme: 'outline',
           size: 'large',
           shape: 'pill',
           text: 'continue_with',
-          width: 340,
+          width: btnWidth,
         });
         return true;
       };
@@ -2553,7 +2554,7 @@ export default function CareNloveClient({ seoLanding }: { seoLanding?: React.Rea
         {/* Web OTP Login Modal (Opened only from Guest Mode or Download Modal Web option) */}
         {webLoginOpen && (
           <div className="fixed inset-0 z-50 flex items-center justify-center overflow-y-auto bg-[#201635]/55 p-4 backdrop-blur-sm">
-            <div className="animate-modal-pop w-full max-w-md rounded-[24px] border border-[#e9e5f2] bg-white p-6 shadow-2xl">
+            <div className="animate-modal-pop max-h-[90dvh] w-full max-w-md overflow-y-auto rounded-[24px] border border-[#e9e5f2] bg-white p-5 shadow-2xl sm:p-6">
               <div className="flex items-center justify-between gap-2">
                 <div>
                   <h2 className="text-lg font-bold tracking-tight text-[#161224]">Verify Mobile Number</h2>
@@ -2644,7 +2645,7 @@ export default function CareNloveClient({ seoLanding }: { seoLanding?: React.Rea
                         <span>OR</span>
                         <span className="h-px flex-1 bg-[#e9e5f2]" />
                       </div>
-                      <div ref={googleBtnRef} className="flex min-h-[42px] justify-center" />
+                      <div ref={googleBtnRef} className="flex min-h-[44px] w-full justify-center overflow-hidden" />
                     </div>
                   )}
                 </form>

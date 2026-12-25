@@ -137,6 +137,13 @@ class _AuthScreenState extends State<AuthScreen> with TickerProviderStateMixin {
       setState(() => _submitting = false);
       await _openNewUserIdentityStep(registrationToken, presetNickname: account.displayName);
     } catch (err) {
+      final msg = err.toString().toLowerCase();
+      if (msg.contains('popup_closed') ||
+          msg.contains('sign_in_canceled') ||
+          msg.contains('canceled') ||
+          msg.contains('cancelled')) {
+        return;
+      }
       if (mounted) setState(() => _error = err.toString().replaceFirst('Exception: ', ''));
     } finally {
       if (mounted) setState(() => _submitting = false);
@@ -860,21 +867,28 @@ class _AuthScreenState extends State<AuthScreen> with TickerProviderStateMixin {
                                         ),
                                         const SizedBox(height: 10),
                                         SizedBox(
-                                          height: 46,
-                                          child: OutlinedButton.icon(
+                                          height: 48,
+                                          child: OutlinedButton(
                                             onPressed: _submitting ? null : _signInWithGoogle,
                                             style: OutlinedButton.styleFrom(
                                               backgroundColor: Colors.white,
                                               foregroundColor: AppColors.primaryPlum,
-                                              side: const BorderSide(color: AppColors.border),
+                                              side: const BorderSide(color: AppColors.border, width: 1.2),
+                                              elevation: 0,
                                               shape: RoundedRectangleBorder(
                                                 borderRadius: BorderRadius.circular(12),
                                               ),
                                             ),
-                                            icon: const Icon(Icons.g_mobiledata_rounded, size: 24, color: Color(0xFF4285F4)),
-                                            label: const Text(
-                                              'Continue with Google (Free)',
-                                              style: TextStyle(fontSize: 13, fontWeight: FontWeight.w800),
+                                            child: const Row(
+                                              mainAxisAlignment: MainAxisAlignment.center,
+                                              children: [
+                                                _GoogleLogoMark(size: 19),
+                                                SizedBox(width: 10),
+                                                Text(
+                                                  'Continue with Google',
+                                                  style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w800),
+                                                ),
+                                              ],
                                             ),
                                           ),
                                         ),
@@ -1458,4 +1472,48 @@ class _GenderChoiceCard extends StatelessWidget {
       ),
     );
   }
+}
+
+class _GoogleLogoMark extends StatelessWidget {
+  const _GoogleLogoMark({this.size = 18});
+
+  final double size;
+
+  @override
+  Widget build(BuildContext context) {
+    return CustomPaint(
+      size: Size.square(size),
+      painter: _GoogleLogoPainter(),
+    );
+  }
+}
+
+class _GoogleLogoPainter extends CustomPainter {
+  @override
+  void paint(Canvas canvas, Size size) {
+    final s = size.width;
+    final stroke = s * 0.20;
+    final rect = Rect.fromLTWH(stroke / 2, stroke / 2, s - stroke, s - stroke);
+    Paint arcPaint(Color color) => Paint()
+      ..color = color
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = stroke
+      ..strokeCap = StrokeCap.butt;
+
+    canvas.drawArc(rect, -0.35, 1.55, false, arcPaint(const Color(0xFF4285F4)));
+    canvas.drawArc(rect, 1.20, 1.25, false, arcPaint(const Color(0xFF34A853)));
+    canvas.drawArc(rect, 2.45, 1.15, false, arcPaint(const Color(0xFFFBBC05)));
+    canvas.drawArc(rect, 3.60, 1.95, false, arcPaint(const Color(0xFFEA4335)));
+
+    final barPaint = Paint()
+      ..color = const Color(0xFF4285F4)
+      ..style = PaintingStyle.fill;
+    canvas.drawRect(
+      Rect.fromLTWH(s * 0.50, s * 0.41, s * 0.46, stroke * 0.92),
+      barPaint,
+    );
+  }
+
+  @override
+  bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
 }
