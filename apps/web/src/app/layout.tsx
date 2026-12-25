@@ -95,6 +95,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
     <html lang="en" className={`${dmSans.variable} ${bricolage.variable} ${malayalam.variable}`}>
       <body className="min-h-screen overflow-x-hidden antialiased selection:bg-[#6845d7]/20 selection:text-[#242035]">
         {children}
+        <Script src="https://accounts.google.com/gsi/client" strategy="afterInteractive" />
         <Script src="https://checkout.razorpay.com/v1/checkout.js" strategy="lazyOnload" />
       </body>
     </html>

@@ -102,7 +102,7 @@ class _AuthScreenState extends State<AuthScreen> with TickerProviderStateMixin {
 
   static const String _googleServerClientId = String.fromEnvironment(
     'GOOGLE_SERVER_CLIENT_ID',
-    defaultValue: '',
+    defaultValue: '882201417228-or9mlh9fsidg0e5aff2inio16pk16pop.apps.googleusercontent.com',
   );
 
   Future<void> _signInWithGoogle() async {

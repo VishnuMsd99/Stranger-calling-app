@@ -196,10 +196,24 @@ interface SavedAccount {
 declare global {
   interface Window {
     Razorpay?: new (options: Record<string, unknown>) => { open: () => void };
+    google?: {
+      accounts?: {
+        id?: {
+          initialize: (opts: {
+            client_id: string;
+            callback: (res: { credential?: string }) => void;
+          }) => void;
+          renderButton: (el: HTMLElement, opts: Record<string, unknown>) => void;
+        };
+      };
+    };
   }
 }
 
 const DEFAULT_APP_NAME = process.env.NEXT_PUBLIC_APP_NAME || 'CareNlove';
+const GOOGLE_WEB_CLIENT_ID =
+  process.env.NEXT_PUBLIC_GOOGLE_CLIENT_ID ||
+  '882201417228-or9mlh9fsidg0e5aff2inio16pk16pop.apps.googleusercontent.com';
 const ANDROID_APP_URL =
   process.env.NEXT_PUBLIC_ANDROID_APP_URL ||
   'https://play.google.com/store/apps/details?id=com.webtooliner.webtooliner_mobile';
@@ -282,6 +296,7 @@ export default function CareNloveClient({ seoLanding }: { seoLanding?: React.Rea
   const [legalModalTab, setLegalModalTab] = useState<'terms' | 'privacy' | null>(null);
   const phoneInputRef = useRef<HTMLInputElement | null>(null);
   const otpInputRef = useRef<HTMLInputElement | null>(null);
+  const googleBtnRef = useRef<HTMLDivElement | null>(null);
 
   // Discovery / Meet state
   const [languages, setLanguages] = useState<LanguageMeta[]>(DEFAULT_INDIAN_LANGUAGES);
@@ -948,7 +963,84 @@ export default function CareNloveClient({ seoLanding }: { seoLanding?: React.Rea
     await requestOtpForNumber();
   }
 
-  async function handleVerifyOtp(e: React.FormEvent) {
+    const handleGoogleCredential = useCallback(
+      async (credential?: string) => {
+        if (!credential) return;
+        setVerifyingOtp(true);
+        setOtpError(null);
+        try {
+          const res = await apiFetch<{
+            token?: string;
+            isNewUser?: boolean;
+            requiresProfileSetup?: boolean;
+            registrationToken?: string;
+            user?: SelfProfile;
+          }>('/api/auth/google', {
+            method: 'POST',
+            body: JSON.stringify({ idToken: credential }),
+          });
+          if (res.requiresProfileSetup && res.registrationToken) {
+            setOtpPhone('Google Account');
+            setOtpSent(true);
+            setRegistrationToken(res.registrationToken);
+            setConfirm18Plus(false);
+            return;
+          }
+          if (!res.token || !res.user) {
+            throw new Error('Unexpected Google login response');
+          }
+          localStorage.setItem('app_auth_token', res.token);
+          rememberAccount(res.token, res.user);
+          setWebLoginOpen(false);
+          setShowLanguageGate(false);
+          setToken(res.token);
+          await refreshProfileAndData(res.token);
+        } catch (err) {
+          const msg = err instanceof Error ? err.message : 'Google login failed';
+          setOtpError(msg);
+          notify(msg);
+        } finally {
+          setVerifyingOtp(false);
+        }
+      },
+      [notify, refreshProfileAndData, rememberAccount]
+    );
+
+    useEffect(() => {
+      if (!webLoginOpen || otpSent || !GOOGLE_WEB_CLIENT_ID) return;
+      let cancelled = false;
+      const tryRender = () => {
+        if (cancelled) return true;
+        const gsi = window.google?.accounts?.id;
+        const container = googleBtnRef.current;
+        if (!gsi || !container) return false;
+        container.innerHTML = '';
+        gsi.initialize({
+          client_id: GOOGLE_WEB_CLIENT_ID,
+          callback: (resp) => {
+            handleGoogleCredential(resp.credential);
+          },
+        });
+        gsi.renderButton(container, {
+          theme: 'outline',
+          size: 'large',
+          shape: 'pill',
+          text: 'continue_with',
+          width: 340,
+        });
+        return true;
+      };
+      if (tryRender()) return;
+      const timer = setInterval(() => {
+        if (tryRender()) clearInterval(timer);
+      }, 250);
+      return () => {
+        cancelled = true;
+        clearInterval(timer);
+      };
+    }, [webLoginOpen, otpSent, handleGoogleCredential]);
+
+    async function handleVerifyOtp(e: React.FormEvent) {
     e.preventDefault();
     setOtpError(null);
 
@@ -2140,6 +2232,13 @@ export default function CareNloveClient({ seoLanding }: { seoLanding?: React.Rea
               </a>
               <button
                 type="button"
+                onClick={() => setWebLoginOpen(true)}
+                className="btn-press inline-flex items-center rounded-full border border-[#e9e5f2] bg-white px-3.5 py-2 text-[#6d28d9] hover:bg-[#f3eeff]"
+              >
+                Log in
+              </button>
+              <button
+                type="button"
                 onClick={() => setAppDownloadOpen(true)}
                 className="btn-press inline-flex items-center gap-1.5 rounded-full bg-[#161224] px-3.5 py-2 text-white hover:opacity-90"
               >
@@ -2537,6 +2636,17 @@ export default function CareNloveClient({ seoLanding }: { seoLanding?: React.Rea
                   >
                     {sendingOtp ? 'Sending OTP...' : 'Get OTP →'}
                   </button>
+
+                  {GOOGLE_WEB_CLIENT_ID && (
+                    <div className="space-y-2.5 pt-1">
+                      <div className="flex items-center gap-3 text-[11px] font-bold text-[#706b80]">
+                        <span className="h-px flex-1 bg-[#e9e5f2]" />
+                        <span>OR</span>
+                        <span className="h-px flex-1 bg-[#e9e5f2]" />
+                      </div>
+                      <div ref={googleBtnRef} className="flex min-h-[42px] justify-center" />
+                    </div>
+                  )}
                 </form>
               ) : (
                 <form onSubmit={handleVerifyOtp} className="animate-page-enter mt-4 space-y-4">
@@ -2895,7 +3005,7 @@ export default function CareNloveClient({ seoLanding }: { seoLanding?: React.Rea
                   className="btn-press flex min-h-[44px] w-full items-center justify-center gap-2 rounded-2xl border border-[#e9e5f2] bg-[#f9f8fc] px-4 py-2.5 text-xs font-bold text-[#161224] hover:bg-[#f3eeff] hover:text-[#6d28d9]"
                 >
                   <PhoneCall className="h-3.5 w-3.5 text-[#6d28d9]" />
-                  Or Verify OTP &amp; Call on Web
+                  Or Continue with Google / OTP on Web
                 </button>
               </div>
             </div>
