@@ -22,6 +22,7 @@ const malayalam = Noto_Sans_Malayalam({
 });
 
 const APP_NAME = process.env.NEXT_PUBLIC_APP_NAME || 'CareNlove';
+const SITE_URL = process.env.NEXT_PUBLIC_SITE_URL || 'https://carenlove.in';
 
 export const viewport: Viewport = {
   width: 'device-width',
@@ -31,9 +32,54 @@ export const viewport: Viewport = {
 };
 
 export const metadata: Metadata = {
-  title: `${APP_NAME} — Private Voice, Video & Conversations`,
+  metadataBase: new URL(SITE_URL),
+  title: {
+    default: `${APP_NAME} — Free Random Stranger Calling & Private Voice Chat App`,
+    template: `%s | ${APP_NAME}`,
+  },
   description:
-    'Private voice, text, and consent-based video conversations in Malayalam & Indian languages. First 15 seconds free before per-second billing.',
+    'CareNlove is India’s 18+ private stranger calling app. Auto-match for free random voice calls or consent-based video talks in Malayalam, Tamil, Hindi, Telugu, Kannada, and English with zero phone number leaks.',
+  keywords: [
+    'CareNlove',
+    'stranger calling app',
+    'free random voice call',
+    'Malayalam stranger call app',
+    'Omegle alternative India',
+    'anonymous voice chat app',
+    'private audio and video call',
+    'CareNlove Android app download',
+  ],
+  alternates: {
+    canonical: '/',
+  },
+  openGraph: {
+    type: 'website',
+    url: SITE_URL,
+    siteName: APP_NAME,
+    title: `${APP_NAME} — Free Random Stranger Calling & Private Voice App`,
+    description:
+      'Instant Omegle-style random stranger voice & consent-video calling in Indian languages. Download the CareNlove Android app or try free online.',
+    images: [
+      {
+        url: '/carenlove-icon.png',
+        width: 512,
+        height: 512,
+        alt: `${APP_NAME} Logo`,
+      },
+    ],
+    locale: 'en_IN',
+  },
+  twitter: {
+    card: 'summary',
+    title: `${APP_NAME} — Free Stranger Calling & Private Voice App`,
+    description:
+      'Auto-match for free random stranger voice calls and consent-gated video chats in Malayalam & Indian languages.',
+    images: ['/carenlove-icon.png'],
+  },
+  robots: {
+    index: true,
+    follow: true,
+  },
   icons: {
     icon: '/carenlove-icon.png',
     apple: '/carenlove-icon.png',
