@@ -1,6 +1,7 @@
 import React from 'react';
 import Link from 'next/link';
 import {
+  ArrowRight,
   CheckCircle2,
   Download,
   EyeOff,
@@ -16,6 +17,7 @@ import {
   Video,
 } from 'lucide-react';
 import { BrandWordmark, WaveMarkLogo } from '@/components/AvatarArt';
+import { BLOG_POSTS } from '@/lib/blogPosts';
 
 const ANDROID_APP_URL =
   process.env.NEXT_PUBLIC_ANDROID_APP_URL ||
@@ -295,6 +297,56 @@ export function SeoLandingSections() {
         </div>
       </section>
 
+      {/* SEO Blog Highlights */}
+      <section aria-labelledby="blog-guides-heading" className="space-y-4">
+        <div className="flex flex-col justify-between gap-2 sm:flex-row sm:items-end">
+          <div className="space-y-1">
+            <h2 id="blog-guides-heading" className="text-xl font-extrabold tracking-tight text-[#161224] sm:text-2xl">
+              Stranger calling guides &amp; voice chat tips
+            </h2>
+            <p className="text-xs text-[#6b657d] sm:text-sm">
+              Learn how free random voice calls, consent video, and caller privacy work online
+            </p>
+          </div>
+          <Link
+            href="/blog"
+            className="inline-flex items-center gap-1.5 text-xs font-bold text-[#6d28d9] hover:underline"
+          >
+            Read all guides
+            <ArrowRight className="h-3.5 w-3.5" />
+          </Link>
+        </div>
+
+        <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
+          {BLOG_POSTS.slice(0, 3).map((post) => (
+            <article
+              key={post.slug}
+              className="card-interactive flex flex-col justify-between rounded-[24px] border border-[#e9e5f2] bg-white p-5 shadow-xs"
+            >
+              <div className="space-y-2.5">
+                <div className="flex items-center justify-between text-[11px] font-bold">
+                  <span className="rounded-full bg-[#f3eeff] px-2.5 py-0.5 text-[#6d28d9]">{post.category}</span>
+                  <span className="text-[#6b657d]">{post.readTime}</span>
+                </div>
+                <h3 className="text-sm font-extrabold leading-snug text-[#161224] sm:text-base">
+                  <Link href={`/blog/${post.slug}`} className="hover:text-[#6d28d9]">
+                    {post.title}
+                  </Link>
+                </h3>
+                <p className="text-xs leading-relaxed text-[#6b657d]">{post.excerpt}</p>
+              </div>
+              <Link
+                href={`/blog/${post.slug}`}
+                className="mt-4 inline-flex items-center gap-1.5 text-xs font-bold text-[#6d28d9] hover:underline"
+              >
+                Read article
+                <ArrowRight className="h-3.5 w-3.5" />
+              </Link>
+            </article>
+          ))}
+        </div>
+      </section>
+
       {/* Safety & FAQ */}
       <section id="safety" aria-labelledby="faq-heading" className="grid grid-cols-1 gap-6 lg:grid-cols-12">
         <div className="rounded-[24px] border border-[#e9e5f2] bg-[#ecfdf5]/60 p-5 sm:rounded-[28px] sm:p-8 lg:col-span-5">
@@ -352,6 +404,9 @@ export function SeoLandingSections() {
           <span className="font-normal text-[#6b657d]">18+ Private Stranger Calling</span>
         </div>
         <nav aria-label="Footer links" className="flex flex-wrap items-center justify-center gap-4 font-semibold">
+          <Link href="/blog" className="hover:text-[#161224]">
+            Blog
+          </Link>
           <Link href="/privacy" className="hover:text-[#161224]">
             Privacy
           </Link>

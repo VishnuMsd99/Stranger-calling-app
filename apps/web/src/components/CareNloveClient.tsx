@@ -2231,6 +2231,12 @@ export default function CareNloveClient({ seoLanding }: { seoLanding?: React.Rea
               >
                 Safety
               </a>
+              <Link
+                href="/blog"
+                className="rounded-full px-3 py-2 text-[#6b657d] hover:text-[#161224]"
+              >
+                Blog
+              </Link>
               <button
                 type="button"
                 onClick={() => setWebLoginOpen(true)}

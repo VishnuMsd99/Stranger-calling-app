@@ -1,8 +1,24 @@
 import type { MetadataRoute } from 'next';
+import { BLOG_POSTS } from '@/lib/blogPosts';
 
 export default function sitemap(): MetadataRoute.Sitemap {
   const baseUrl = 'https://carenlove.in';
   const lastModified = new Date('2026-12-25');
+
+  const blogEntries: MetadataRoute.Sitemap = [
+    {
+      url: `${baseUrl}/blog`,
+      lastModified,
+      changeFrequency: 'weekly',
+      priority: 0.9,
+    },
+    ...BLOG_POSTS.map((post) => ({
+      url: `${baseUrl}/blog/${post.slug}`,
+      lastModified: new Date(post.updatedAt),
+      changeFrequency: 'weekly' as const,
+      priority: 0.8,
+    })),
+  ];
 
   return [
     {
@@ -11,6 +27,7 @@ export default function sitemap(): MetadataRoute.Sitemap {
       changeFrequency: 'daily',
       priority: 1,
     },
+    ...blogEntries,
     {
       url: `${baseUrl}/privacy`,
       lastModified,
