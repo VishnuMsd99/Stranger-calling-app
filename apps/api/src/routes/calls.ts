@@ -5,6 +5,7 @@ import { db } from '../db/adapter';
 import { AuthenticatedRequest, requireUser } from '../middleware/auth';
 import { matchmakingQueue } from '../services/matchmaking';
 import { createMediaSession } from '../services/media';
+import { sendIncomingCallPush } from '../services/push';
 import { getPlatformSettings } from '../services/settings';
 import { CallRow, processCallHeartbeat, sendVirtualGift } from '../services/wallet';
 import { toPublicProfile, UserRow } from '../types';
@@ -483,6 +484,11 @@ callsRouter.post('/start', requireUser, async (req: AuthenticatedRequest, res) =
       callStatus: 'RINGING',
       durationSeconds: 0,
     });
+    sendIncomingCallPush(callee.id, {
+      callId,
+      callType: body.callType,
+      callerAlias: caller.nickname,
+    });
 
     res.json({
       callId,
@@ -602,6 +608,11 @@ callsRouter.post('/roulette/join', requireUser, async (req: AuthenticatedRequest
       callStatus: 'ACTIVE',
       durationSeconds: 0,
       isInitiator: peerRow.id === caller.id,
+    });
+    sendIncomingCallPush(peerRow.id, {
+      callId,
+      callType: body.callType,
+      callerAlias: seeker.nickname,
     });
 
     res.json({

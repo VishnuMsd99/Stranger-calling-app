@@ -37,5 +37,7 @@ export const config = {
   razorpayXAccountNumber: process.env.RAZORPAYX_ACCOUNT_NUMBER || '',
   truecallerPartnerKey: process.env.TRUECALLER_PARTNER_KEY || '',
   googleClientId: process.env.GOOGLE_CLIENT_ID || '',
+  firebaseServiceAccountJson: process.env.FIREBASE_SERVICE_ACCOUNT_JSON || '',
+  firebaseServiceAccountPath: process.env.FIREBASE_SERVICE_ACCOUNT_PATH || '',
   googlePlayPackageName: process.env.GOOGLE_PLAY_PACKAGE_NAME || 'in.carenlove.app',
 };

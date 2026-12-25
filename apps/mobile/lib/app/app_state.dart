@@ -10,6 +10,7 @@ import '../data/repositories/auth_repository.dart';
 import '../data/repositories/call_repository.dart';
 import '../data/repositories/wallet_repository.dart';
 import '../data/services/api_client.dart';
+import '../data/services/push_service.dart';
 import '../data/services/security_bridge.dart';
 import '../data/services/socket_service.dart';
 
@@ -361,6 +362,23 @@ class AppState extends ChangeNotifier {
   void _connectSocketAndPollers() {
     final t = token;
     if (t == null) return;
+
+    PushService.registerForUser(
+      authToken: t,
+      authRepo: authRepo,
+      onForegroundData: (data) async {
+        if (data['type'] == 'INCOMING_CALL' && incomingCall == null && activeCall == null) {
+          try {
+            final pending = await callRepo.fetchIncomingCall(t);
+            if (pending != null && activeCall == null) {
+              incomingCall = pending;
+              await SecurityBridge.startRingtone();
+              notifyListeners();
+            }
+          } catch (_) {}
+        }
+      },
+    );
 
     socketService.connect(
       token: t,

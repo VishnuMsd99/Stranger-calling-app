@@ -491,6 +491,31 @@ authRouter.post('/referral/claim', requireUser, async (req: AuthenticatedRequest
   }
 });
 
+authRouter.post('/push-token', requireUser, async (req: AuthenticatedRequest, res) => {
+  try {
+    const body = z
+      .object({
+        fcmToken: z.string().min(20).max(512),
+        platform: z.enum(['android', 'ios', 'web']).default('android'),
+      })
+      .parse(req.body);
+
+    const now = new Date().toISOString();
+    await db.execute(
+      `INSERT INTO user_push_tokens (user_id, fcm_token, platform, updated_at)
+       VALUES ($1, $2, $3, $4)
+       ON CONFLICT (user_id) DO UPDATE SET
+         fcm_token = EXCLUDED.fcm_token,
+         platform = EXCLUDED.platform,
+         updated_at = EXCLUDED.updated_at`,
+      [req.user!.id, body.fcmToken, body.platform, now]
+    );
+    res.json({ saved: true });
+  } catch (err) {
+    res.status(400).json({ error: err instanceof Error ? err.message : 'Failed to save push token' });
+  }
+});
+
 // Transparent Appeal submission (supports userId, phone number, or public handle)
 authRouter.post('/appeal', async (req, res) => {
   try {

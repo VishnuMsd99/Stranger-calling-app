@@ -174,6 +174,14 @@ class AuthRepository {
     return _api.postJson('/api/auth/referral/claim', token: token, body: {'code': code});
   }
 
+  Future<void> savePushToken(String token, String fcmToken, {String platform = 'android'}) async {
+    await _api.postJson(
+      '/api/auth/push-token',
+      token: token,
+      body: {'fcmToken': fcmToken, 'platform': platform},
+    );
+  }
+
   Future<List<Map<String, dynamic>>> fetchSupportTickets(String token) async {
     final res = await _api.getJson('/api/auth/support', token: token);
     return (res['tickets'] as List<dynamic>? ?? []).whereType<Map<String, dynamic>>().toList();

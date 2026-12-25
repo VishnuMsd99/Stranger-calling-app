@@ -1,0 +1,39 @@
+{
+  "project_info": {
+    "project_number": "882201417228",
+    "project_id": "carenlove",
+    "storage_bucket": "carenlove.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:882201417228:android:d8181019fab2bbfb3d4029",
+        "android_client_info": {
+          "package_name": "com.webtooliner.webtooliner_mobile"
+        }
+      },
+      "oauth_client": [
+        {
+          "client_id": "882201417228-or9mlh9fsidg0e5aff2inio16pk16pop.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
+      "api_key": [
+        {
+          "current_key": "AIzaSyAHMu8l7q6lAvuHyrKCOvXuiQll3JU6a1U"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": [
+            {
+              "client_id": "882201417228-or9mlh9fsidg0e5aff2inio16pk16pop.apps.googleusercontent.com",
+              "client_type": 3
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

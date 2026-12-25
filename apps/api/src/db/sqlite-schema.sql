@@ -273,3 +273,10 @@ CREATE TABLE IF NOT EXISTS support_tickets (
   created_at TEXT NOT NULL,
   resolved_at TEXT
 );
+
+CREATE TABLE IF NOT EXISTS user_push_tokens (
+  user_id TEXT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+  fcm_token TEXT NOT NULL,
+  platform TEXT NOT NULL DEFAULT 'android',
+  updated_at TEXT NOT NULL
+);
