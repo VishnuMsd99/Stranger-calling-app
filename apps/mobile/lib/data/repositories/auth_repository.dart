@@ -125,6 +125,7 @@ class AuthRepository {
     String? bio,
     String? availabilityHours,
     String? avatarId,
+    String? voiceIntroUrl,
   }) async {
     final res = await _api.patchJson(
       '/api/auth/me',
@@ -136,6 +137,7 @@ class AuthRepository {
         'bio': ?bio,
         'availabilityHours': ?availabilityHours,
         'avatarId': ?avatarId,
+        'voiceIntroUrl': ?voiceIntroUrl,
       },
     );
     return SelfProfile.fromJson((res['user'] as Map<String, dynamic>?) ?? const {});

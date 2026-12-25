@@ -1,9 +1,14 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:ui' as ui;
 
+import 'package:audioplayers/audioplayers.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:image_picker/image_picker.dart';
+import 'package:path_provider/path_provider.dart';
+import 'package:record/record.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../../app/app_state.dart';
@@ -1005,6 +1010,13 @@ class _EditProfilePageState extends State<EditProfilePage> {
   final _dobCtrl = TextEditingController();
   DateTime? _selectedDob;
   String? _pendingAvatarId;
+  String? _pendingVoiceIntroUrl;
+  AudioRecorder? _voiceRecorder;
+  AudioPlayer? _previewPlayer;
+  Timer? _recordTimer;
+  bool _recordingVoice = false;
+  bool _playingVoicePreview = false;
+  int _recordSeconds = 0;
   bool _saving = false;
   String? _error;
 
@@ -1015,6 +1027,7 @@ class _EditProfilePageState extends State<EditProfilePage> {
     _nameCtrl.text = me?.nickname ?? '';
     _bioCtrl.text = me?.bio ?? '';
     _pendingAvatarId = me?.avatarId;
+    _pendingVoiceIntroUrl = me?.voiceIntroUrl;
     _loadSavedDob();
   }
 
@@ -1141,6 +1154,120 @@ class _EditProfilePageState extends State<EditProfilePage> {
     }
   }
 
+  Future<void> _toggleVoiceRecord() async {
+    if (_recordingVoice) {
+      await _stopVoiceRecord();
+      return;
+    }
+    try {
+      final recorder = _voiceRecorder ??= AudioRecorder();
+      final allowed = await recorder.hasPermission();
+      if (!allowed) {
+        if (mounted) setState(() => _error = 'Allow microphone permission to record your 15s voice intro.');
+        return;
+      }
+      String pathArg = '';
+      if (!kIsWeb) {
+        final dir = await getTemporaryDirectory();
+        pathArg = '${dir.path}/carenlove_voice_intro_${DateTime.now().millisecondsSinceEpoch}.m4a';
+      }
+      await recorder.start(
+        const RecordConfig(
+          encoder: kIsWeb ? AudioEncoder.opus : AudioEncoder.aacLc,
+          bitRate: 24000,
+          sampleRate: 22050,
+          numChannels: 1,
+        ),
+        path: pathArg,
+      );
+      _recordTimer?.cancel();
+      if (mounted) {
+        setState(() {
+          _recordingVoice = true;
+          _recordSeconds = 0;
+          _error = null;
+        });
+      }
+      _recordTimer = Timer.periodic(const Duration(seconds: 1), (t) {
+        if (!mounted) {
+          t.cancel();
+          return;
+        }
+        setState(() => _recordSeconds += 1);
+        if (_recordSeconds >= 15) {
+          _stopVoiceRecord();
+        }
+      });
+    } catch (e) {
+      if (mounted) setState(() => _error = 'Could not start recording: $e');
+    }
+  }
+
+  Future<void> _stopVoiceRecord() async {
+    _recordTimer?.cancel();
+    _recordTimer = null;
+    try {
+      final recordedPath = await _voiceRecorder?.stop();
+      if (mounted) setState(() => _recordingVoice = false);
+      if (recordedPath == null || recordedPath.isEmpty) return;
+
+      if (recordedPath.startsWith('data:')) {
+        if (mounted) setState(() => _pendingVoiceIntroUrl = recordedPath);
+        return;
+      }
+      final bytes = await XFile(recordedPath).readAsBytes();
+      if (bytes.length > 240000) {
+        if (mounted) {
+          setState(() => _error = 'Voice clip exceeded 240 KB. Please keep it within 15 seconds.');
+        }
+        return;
+      }
+      final b64 = base64Encode(bytes);
+      const mime = kIsWeb ? 'audio/webm' : 'audio/mp4';
+      if (mounted) {
+        setState(() {
+          _pendingVoiceIntroUrl = 'data:$mime;base64,$b64';
+          _error = null;
+        });
+      }
+    } catch (e) {
+      if (mounted) {
+        setState(() {
+          _recordingVoice = false;
+          _error = 'Failed to save voice clip: $e';
+        });
+      }
+    }
+  }
+
+  Future<void> _togglePreviewVoice() async {
+    final src = _pendingVoiceIntroUrl;
+    if (src == null || src.isEmpty) return;
+    try {
+      final player = _previewPlayer ??= AudioPlayer();
+      if (_playingVoicePreview) {
+        await player.stop();
+        if (mounted) setState(() => _playingVoicePreview = false);
+        return;
+      }
+      player.onPlayerComplete.listen((_) {
+        if (mounted) setState(() => _playingVoicePreview = false);
+      });
+      if (src.startsWith('data:')) {
+        final commaIdx = src.indexOf(',');
+        if (commaIdx > 0) {
+          final bytes = base64Decode(src.substring(commaIdx + 1));
+          await player.play(BytesSource(bytes));
+        }
+      } else {
+        await player.play(UrlSource(src));
+      }
+      if (mounted) setState(() => _playingVoicePreview = true);
+    } catch (_) {
+      if (mounted) setState(() => _playingVoicePreview = false);
+    }
+  }
+
   Future<void> _save() async {
     final name = _nameCtrl.text.trim();
     if (name.length < 2) {
@@ -1171,6 +1298,7 @@ class _EditProfilePageState extends State<EditProfilePage> {
         nickname: name,
         bio: _bioCtrl.text.trim(),
         avatarId: _pendingAvatarId,
+        voiceIntroUrl: _pendingVoiceIntroUrl,
       );
       if (mounted) {
         Navigator.pop(context);
@@ -1187,6 +1315,9 @@ class _EditProfilePageState extends State<EditProfilePage> {
 
   @override
   void dispose() {
+    _recordTimer?.cancel();
+    _voiceRecorder?.dispose();
+    _previewPlayer?.dispose();
     _nameCtrl.dispose();
     _bioCtrl.dispose();
     _dobCtrl.dispose();
@@ -1374,6 +1505,90 @@ class _EditProfilePageState extends State<EditProfilePage> {
                             counterText: '',
                           ),
                         ),
+                        if (isFemale) ...[
+                          const SizedBox(height: 16),
+                          Container(
+                            padding: const EdgeInsets.all(14),
+                            decoration: BoxDecoration(
+                              color: AppColors.background,
+                              borderRadius: BorderRadius.circular(18),
+                              border: Border.all(color: AppColors.border),
+                            ),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              children: [
+                                Row(
+                                  children: [
+                                    const Icon(Icons.mic_rounded, size: 18, color: AppColors.accentViolet),
+                                    const SizedBox(width: 8),
+                                    const Expanded(
+                                      child: Text(
+                                        '15s Voice Intro (Host Live)',
+                                        style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w800),
+                                      ),
+                                    ),
+                                    Container(
+                                      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                                      decoration: BoxDecoration(
+                                        color: _recordingVoice
+                                            ? AppColors.dangerBg
+                                            : (_pendingVoiceIntroUrl != null ? AppColors.mintBg : Colors.white),
+                                        borderRadius: BorderRadius.circular(999),
+                                      ),
+                                      child: Text(
+                                        _recordingVoice
+                                            ? '0:${_recordSeconds.toString().padLeft(2, '0')} / 0:15'
+                                            : (_pendingVoiceIntroUrl != null ? 'Recorded' : '0:15 max'),
+                                        style: TextStyle(
+                                          fontSize: 11,
+                                          fontWeight: FontWeight.w800,
+                                          color: _recordingVoice
+                                              ? AppColors.danger
+                                              : (_pendingVoiceIntroUrl != null ? AppColors.mintDark : AppColors.textMuted),
+                                        ),
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                                const SizedBox(height: 6),
+                                const Text(
+                                  'Record a friendly 15-second greeting so callers can hear your voice before dialing.',
+                                  style: TextStyle(fontSize: 11.5, color: AppColors.textMuted, height: 1.35),
+                                ),
+                                const SizedBox(height: 10),
+                                Wrap(
+                                  spacing: 8,
+                                  runSpacing: 8,
+                                  children: [
+                                    ElevatedButton.icon(
+                                      onPressed: _toggleVoiceRecord,
+                                      style: ElevatedButton.styleFrom(
+                                        backgroundColor: _recordingVoice ? AppColors.danger : AppColors.accentViolet,
+                                        minimumSize: const Size(150, 40),
+                                        padding: const EdgeInsets.symmetric(horizontal: 14),
+                                      ),
+                                      icon: Icon(_recordingVoice ? Icons.stop_rounded : Icons.mic_rounded, size: 17),
+                                      label: Text(_recordingVoice ? 'Stop (${15 - _recordSeconds}s)' : 'Record 15s Intro'),
+                                    ),
+                                    if (_pendingVoiceIntroUrl != null && !_recordingVoice)
+                                      OutlinedButton.icon(
+                                        onPressed: _togglePreviewVoice,
+                                        style: OutlinedButton.styleFrom(
+                                          minimumSize: const Size(100, 40),
+                                          padding: const EdgeInsets.symmetric(horizontal: 14),
+                                        ),
+                                        icon: Icon(
+                                          _playingVoicePreview ? Icons.stop_rounded : Icons.play_arrow_rounded,
+                                          size: 18,
+                                        ),
+                                        label: Text(_playingVoicePreview ? 'Stop' : 'Play'),
+                                      ),
+                                  ],
+                                ),
+                              ],
+                            ),
+                          ),
+                        ],
                         if (_error != null) ...[
                           const SizedBox(height: 14),
                           Container(

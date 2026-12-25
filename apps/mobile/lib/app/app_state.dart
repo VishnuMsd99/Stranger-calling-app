@@ -243,6 +243,7 @@ class AppState extends ChangeNotifier {
     String? nickname,
     String? bio,
     String? avatarId,
+    String? voiceIntroUrl,
   }) async {
     if (token == null || me == null) return;
     if (token == 'preview-demo-token') {
@@ -250,6 +251,7 @@ class AppState extends ChangeNotifier {
         nickname: nickname ?? me!.nickname,
         bio: bio ?? me!.bio,
         avatarId: avatarId ?? me!.avatarId,
+        voiceIntroUrl: voiceIntroUrl ?? me!.voiceIntroUrl,
       );
       if (me!.isFemale) {
         hosts = hosts.map((h) {
@@ -265,6 +267,7 @@ class AppState extends ChangeNotifier {
               avatarId: me!.avatarId,
               bio: me!.bio,
               availabilityHours: h.availabilityHours,
+              voiceIntroUrl: me!.voiceIntroUrl,
               isVerifiedHost: h.isVerifiedHost,
               trustScore: h.trustScore,
               isOnline: h.isOnline,
@@ -310,6 +313,7 @@ class AppState extends ChangeNotifier {
       nickname: nickname,
       bio: bio,
       avatarId: avatarId,
+      voiceIntroUrl: voiceIntroUrl,
     );
     notifyListeners();
     await refreshAll();

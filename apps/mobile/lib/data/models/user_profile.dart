@@ -139,6 +139,7 @@ class SelfProfile {
     String? bio,
     String? availabilityHours,
     String? avatarId,
+    String? voiceIntroUrl,
     String? kycStatus,
   }) {
     return SelfProfile(
@@ -153,7 +154,7 @@ class SelfProfile {
       avatarId: avatarId ?? this.avatarId,
       bio: bio ?? this.bio,
       availabilityHours: availabilityHours ?? this.availabilityHours,
-      voiceIntroUrl: voiceIntroUrl,
+      voiceIntroUrl: voiceIntroUrl ?? this.voiceIntroUrl,
       isVerifiedHost: isVerifiedHost,
       trustScore: trustScore,
       isOnline: isOnline ?? this.isOnline,

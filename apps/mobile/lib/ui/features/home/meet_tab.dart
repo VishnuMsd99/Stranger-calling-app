@@ -1,5 +1,7 @@
 import 'dart:async';
+import 'dart:convert';
 
+import 'package:audioplayers/audioplayers.dart';
 import 'package:flutter/material.dart';
 
 import '../../../app/app_state.dart';
@@ -20,6 +22,8 @@ class MeetTab extends StatefulWidget {
 
 class _MeetTabState extends State<MeetTab> {
   String? _playingIntroId;
+  AudioPlayer? _introPlayer;
+  StreamSubscription<void>? _introCompleteSub;
   bool _hideOfferBanner = false;
   bool _reminderSet = false;
   final Set<String> _watchingBusy = {};
@@ -43,6 +47,8 @@ class _MeetTabState extends State<MeetTab> {
 
   @override
   void dispose() {
+    _introCompleteSub?.cancel();
+    _introPlayer?.dispose();
     _promoTimer?.cancel();
     _promoSliderCtrl.dispose();
     super.dispose();
@@ -150,17 +156,48 @@ class _MeetTabState extends State<MeetTab> {
     );
   }
 
-  void _toggleIntro(String hostId) {
-    setState(() {
-      _playingIntroId = _playingIntroId == hostId ? null : hostId;
-    });
+  Future<void> _toggleIntro(PublicProfile host) async {
+    final hostId = host.id;
     if (_playingIntroId == hostId) {
-      Future<void>.delayed(const Duration(seconds: 4), () {
-        if (mounted && _playingIntroId == hostId) {
-          setState(() => _playingIntroId = null);
-        }
-      });
+      await _introPlayer?.stop();
+      if (mounted) setState(() => _playingIntroId = null);
+      return;
     }
+
+    await _introPlayer?.stop();
+    setState(() => _playingIntroId = hostId);
+
+    final voiceUrl = host.voiceIntroUrl;
+    if (voiceUrl != null && voiceUrl.isNotEmpty) {
+      try {
+        final player = _introPlayer ??= AudioPlayer();
+        _introCompleteSub?.cancel();
+        _introCompleteSub = player.onPlayerComplete.listen((_) {
+          if (mounted && _playingIntroId == hostId) {
+            setState(() => _playingIntroId = null);
+          }
+        });
+        if (voiceUrl.startsWith('data:')) {
+          final commaIdx = voiceUrl.indexOf(',');
+          if (commaIdx > 0) {
+            final bytes = base64Decode(voiceUrl.substring(commaIdx + 1));
+            await player.play(BytesSource(bytes));
+            return;
+          }
+        } else if (voiceUrl.startsWith('http')) {
+          await player.play(UrlSource(voiceUrl));
+          return;
+        }
+      } catch (_) {
+        // Fall back to timed preview indicator if native audio plugin is unavailable (e.g. unit tests)
+      }
+    }
+
+    Future<void>.delayed(const Duration(seconds: 4), () {
+      if (mounted && _playingIntroId == hostId) {
+        setState(() => _playingIntroId = null);
+      }
+    });
   }
 
   @override
@@ -657,7 +694,7 @@ class _MeetTabState extends State<MeetTab> {
                         // 15s Voice Intro Preview Bar (PDF Page 2 Screen 2 & Page 3 Section 3)
                         InkWell(
                           borderRadius: BorderRadius.circular(14),
-                          onTap: () => _toggleIntro(h.id),
+                          onTap: () => _toggleIntro(h),
                           child: Container(
                             padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 9),
                             decoration: BoxDecoration(

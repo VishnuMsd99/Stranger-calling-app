@@ -719,8 +719,10 @@ void main() {
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 350));
 
-    // Separate Edit Profile page shows Upload Photo for Girls, NO Gender selector
+    // Separate Edit Profile page shows Upload Photo & 15s Voice Intro for Girls, NO Gender selector
     expect(find.text('Upload Photo'), findsOneWidget);
+    expect(find.text('15s Voice Intro (Host Live)'), findsOneWidget);
+    expect(find.text('Record 15s Intro'), findsOneWidget);
     expect(find.text('Boy / Male'), findsNothing);
     expect(find.text('Girl / Free'), findsNothing);
 
