@@ -80,7 +80,7 @@ class _TestOtpAppState extends AppState {
   _TestOtpAppState({required super.apiClient});
 
   @override
-  Future<void> completeOtpLogin({
+  Future<String?> completeOtpLogin({
     required String phone,
     required String code,
     String? nickname,
@@ -90,6 +90,31 @@ class _TestOtpAppState extends AppState {
     final res = await authRepo.verifyOtp(
       phone: phone,
       code: code,
+      nickname: nickname,
+      gender: gender,
+      languages: [selectedLanguage],
+      acceptTerms: true,
+      confirm18Plus: confirm18Plus,
+    );
+    if (res.requiresProfileSetup && res.registrationToken != null) {
+      return res.registrationToken;
+    }
+    token = res.token;
+    me = res.user;
+    needsLanguageOnboarding = res.isNewUser;
+    notifyListeners();
+    return null;
+  }
+
+  @override
+  Future<void> completeRegistrationWithToken({
+    required String registrationToken,
+    String? nickname,
+    required String gender,
+    bool confirm18Plus = true,
+  }) async {
+    final res = await authRepo.completeRegistration(
+      registrationToken: registrationToken,
       nickname: nickname,
       gender: gender,
       languages: [selectedLanguage],
@@ -303,8 +328,9 @@ void main() {
     expect(find.text('Pin+Note'), findsNothing);
   });
 
-  testWidgets('AuthScreen asks Boy/Girl and 18+ confirmation only after OTP entry', (tester) async {
+  testWidgets('AuthScreen asks Boy/Girl and 18+ confirmation only for new users after OTP entry', (tester) async {
     Map<String, dynamic>? capturedVerifyBody;
+    Map<String, dynamic>? capturedRegBody;
 
     final mockHttp = MockClient((req) async {
       final path = req.url.path;
@@ -313,6 +339,17 @@ void main() {
       }
       if (path == '/api/auth/otp/verify') {
         capturedVerifyBody = jsonDecode(req.body) as Map<String, dynamic>;
+        return http.Response(
+          jsonEncode({
+            'requiresProfileSetup': true,
+            'isNewUser': true,
+            'registrationToken': 'reg-tok-synth-1',
+          }),
+          200,
+        );
+      }
+      if (path == '/api/auth/otp/complete-registration') {
+        capturedRegBody = jsonDecode(req.body) as Map<String, dynamic>;
         return http.Response(
           jsonEncode({
             'token': 'tok-synth-1',
@@ -374,17 +411,17 @@ void main() {
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 300));
 
-    // OTP entry step shows Continue (not instant verify with silent default)
+    // OTP entry step shows Verify & Continue
     expect(find.text('Enter 6-digit OTP'), findsOneWidget);
-    expect(find.text('Continue'), findsOneWidget);
+    expect(find.text('Verify & Continue'), findsOneWidget);
 
     await tester.enterText(find.byType(TextField).first, '123456');
-    await tester.ensureVisible(find.text('Continue'));
-    await tester.tap(find.text('Continue'));
+    await tester.ensureVisible(find.text('Verify & Continue'));
+    await tester.tap(find.text('Verify & Continue'));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 400));
 
-    // Post-OTP sheet prompts for Boy/Girl + explicit 18+ confirmation
+    // Post-OTP sheet prompts new users for Boy/Girl + explicit 18+ confirmation
     expect(find.text('Are you 18+? Choose your profile'), findsOneWidget);
     expect(find.text('Select Boy or Girl to continue'), findsOneWidget);
 
@@ -400,10 +437,85 @@ void main() {
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 350));
 
-    expect(capturedVerifyBody?['gender'], 'FEMALE');
-    expect(capturedVerifyBody?['confirm18Plus'], isTrue);
     expect(capturedVerifyBody?['code'], '123456');
+    expect(capturedRegBody?['registrationToken'], 'reg-tok-synth-1');
+    expect(capturedRegBody?['gender'], 'FEMALE');
+    expect(capturedRegBody?['confirm18Plus'], isTrue);
     expect(authState.me?.gender, 'FEMALE');
+
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pump();
+  });
+
+  testWidgets('AuthScreen logs existing users directly in without Boy/Girl sheet', (tester) async {
+    final mockHttp = MockClient((req) async {
+      final path = req.url.path;
+      if (path == '/api/auth/otp/send') {
+        return http.Response(jsonEncode({'phone': '+919900011223', 'provider': 'dev', 'devOtp': '123456'}), 200);
+      }
+      if (path == '/api/auth/otp/verify') {
+        return http.Response(
+          jsonEncode({
+            'token': 'tok-existing-1',
+            'isNewUser': false,
+            'user': {
+              'id': 'f-existing-1',
+              'publicHandle': 'KD-8811',
+              'nickname': 'Nila_M',
+              'gender': 'FEMALE',
+              'role': 'HOST',
+              'languages': ['ml'],
+              'moods': ['Chill Talk'],
+              'avatarId': 'av-1',
+              'bio': '',
+              'isVerifiedHost': true,
+              'trustScore': 100,
+              'isOnline': true,
+              'isBusy': false,
+              'kycStatus': 'VERIFIED',
+              'coinBalance': 0,
+              'hostEarningsPaise': 0,
+              'is18PlusConfirmed': true,
+            },
+          }),
+          200,
+        );
+      }
+      return http.Response(jsonEncode(<String, dynamic>{}), 200);
+    });
+
+    tester.view.physicalSize = const Size(1280, 900);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.reset);
+
+    final authState = _TestOtpAppState(
+      apiClient: ApiClient(baseUrl: 'http://127.0.0.1:0', client: mockHttp),
+    )..initialized = true;
+
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: buildWebtoolinerTheme(),
+        home: AuthScreen(appState: authState),
+      ),
+    );
+    await tester.pump(const Duration(milliseconds: 700));
+
+    await tester.enterText(find.byType(TextField).first, '9900011223');
+    await tester.ensureVisible(find.text('Get OTP'));
+    await tester.tap(find.text('Get OTP'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+
+    await tester.enterText(find.byType(TextField).first, '123456');
+    await tester.ensureVisible(find.text('Verify & Continue'));
+    await tester.tap(find.text('Verify & Continue'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+
+    expect(find.text('Are you 18+? Choose your profile'), findsNothing);
+    expect(authState.token, 'tok-existing-1');
+    expect(authState.me?.nickname, 'Nila_M');
+    expect(authState.needsLanguageOnboarding, isFalse);
 
     await tester.pumpWidget(const SizedBox.shrink());
     await tester.pump();

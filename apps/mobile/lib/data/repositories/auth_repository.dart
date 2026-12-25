@@ -4,11 +4,15 @@ import '../services/api_client.dart';
 class AuthResult {
   final String token;
   final bool isNewUser;
+  final bool requiresProfileSetup;
+  final String? registrationToken;
   final SelfProfile user;
 
   const AuthResult({
     required this.token,
     required this.isNewUser,
+    this.requiresProfileSetup = false,
+    this.registrationToken,
     required this.user,
   });
 }
@@ -43,9 +47,38 @@ class AuthRepository {
         'confirm18Plus': confirm18Plus,
       },
     );
+    final requiresSetup = res['requiresProfileSetup'] as bool? ?? false;
     return AuthResult(
       token: (res['token'] as String?) ?? '',
       isNewUser: res['isNewUser'] as bool? ?? false,
+      requiresProfileSetup: requiresSetup,
+      registrationToken: res['registrationToken'] as String?,
+      user: SelfProfile.fromJson((res['user'] as Map<String, dynamic>?) ?? const {}),
+    );
+  }
+
+  Future<AuthResult> completeRegistration({
+    required String registrationToken,
+    String? nickname,
+    required String gender,
+    List<String>? languages,
+    bool acceptTerms = true,
+    bool confirm18Plus = true,
+  }) async {
+    final res = await _api.postJson(
+      '/api/auth/otp/complete-registration',
+      body: {
+        'registrationToken': registrationToken,
+        if (nickname != null && nickname.trim().isNotEmpty) 'nickname': nickname.trim(),
+        'gender': gender,
+        'languages': ?languages,
+        'acceptTerms': acceptTerms,
+        'confirm18Plus': confirm18Plus,
+      },
+    );
+    return AuthResult(
+      token: (res['token'] as String?) ?? '',
+      isNewUser: res['isNewUser'] as bool? ?? true,
       user: SelfProfile.fromJson((res['user'] as Map<String, dynamic>?) ?? const {}),
     );
   }

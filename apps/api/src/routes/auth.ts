@@ -4,7 +4,13 @@ import { z } from 'zod';
 import { config } from '../config';
 import { db } from '../db/adapter';
 import { AuthenticatedRequest, requireUser, signUserToken } from '../middleware/auth';
-import { loginOrCreateVerifiedPhoneUser, normalizePhone, sendOtp, verifyOtpAndLogin } from '../services/auth';
+import {
+  completeOtpRegistration,
+  loginOrCreateVerifiedPhoneUser,
+  normalizePhone,
+  sendOtp,
+  verifyOtpAndLogin,
+} from '../services/auth';
 import { toSelfProfile, UserRow } from '../types';
 
 export const authRouter = Router();
@@ -142,11 +148,40 @@ authRouter.post('/otp/verify', async (req, res) => {
       })
       .parse(req.body);
 
-    const { user, isNewUser } = await verifyOtpAndLogin(body);
+    const result = await verifyOtpAndLogin(body);
+    if (result.requiresProfileSetup || !result.user) {
+      res.json({
+        requiresProfileSetup: true,
+        isNewUser: true,
+        registrationToken: result.registrationToken,
+      });
+      return;
+    }
+    const token = signUserToken(result.user);
+    res.json({ token, isNewUser: result.isNewUser, user: toSelfProfile(result.user) });
+  } catch (err) {
+    res.status(400).json({ error: err instanceof Error ? err.message : 'OTP verification failed' });
+  }
+});
+
+authRouter.post('/otp/complete-registration', async (req, res) => {
+  try {
+    const body = z
+      .object({
+        registrationToken: z.string().min(10),
+        nickname: z.string().min(2).max(24).optional(),
+        gender: z.enum(['MALE', 'FEMALE']),
+        languages: z.array(z.string().min(2).max(8)).optional(),
+        acceptTerms: z.boolean().default(true),
+        confirm18Plus: z.boolean(),
+      })
+      .parse(req.body);
+
+    const { user, isNewUser } = await completeOtpRegistration(body);
     const token = signUserToken(user);
     res.json({ token, isNewUser, user: toSelfProfile(user) });
   } catch (err) {
-    res.status(400).json({ error: err instanceof Error ? err.message : 'OTP verification failed' });
+    res.status(400).json({ error: err instanceof Error ? err.message : 'Registration failed' });
   }
 });
 

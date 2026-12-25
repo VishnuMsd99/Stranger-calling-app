@@ -27,6 +27,20 @@ export function signAdminToken(email: string): string {
   });
 }
 
+export function signOnboardingToken(phone: string): string {
+  return jwt.sign({ sub: phone, purpose: 'otp-register' }, config.jwtSecret, {
+    expiresIn: '10m',
+  });
+}
+
+export function verifyOnboardingToken(token: string): string {
+  const payload = jwt.verify(token, config.jwtSecret) as { sub?: string; purpose?: string };
+  if (payload.purpose !== 'otp-register' || !payload.sub) {
+    throw new Error('Invalid or expired registration session. Please verify OTP again.');
+  }
+  return payload.sub;
+}
+
 export function verifyToken(token: string): AuthTokenPayload {
   return jwt.verify(token, config.jwtSecret) as AuthTokenPayload;
 }

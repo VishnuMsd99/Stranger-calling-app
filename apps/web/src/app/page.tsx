@@ -263,6 +263,7 @@ export default function HomePage() {
   const [verifyingOtp, setVerifyingOtp] = useState(false);
   const [otpError, setOtpError] = useState<string | null>(null);
   const [devOtpHint, setDevOtpHint] = useState<string | null>(null);
+  const [registrationToken, setRegistrationToken] = useState<string | null>(null);
   const [nickname, setNickname] = useState('');
   const [gender, setGender] = useState<'MALE' | 'FEMALE'>('MALE');
   const [confirm18Plus, setConfirm18Plus] = useState(true);
@@ -939,6 +940,46 @@ export default function HomePage() {
 
   async function handleVerifyOtp(e: React.FormEvent) {
     e.preventDefault();
+    setOtpError(null);
+
+    if (registrationToken) {
+      if (!confirm18Plus) {
+        setOtpError('Confirm you are 18+ to continue.');
+        return;
+      }
+      setVerifyingOtp(true);
+      try {
+        const res = await apiFetch<{ token: string; isNewUser?: boolean; user: SelfProfile }>(
+          '/api/auth/otp/complete-registration',
+          {
+            method: 'POST',
+            body: JSON.stringify({
+              registrationToken,
+              nickname: nickname.trim() || undefined,
+              gender,
+              languages: [selectedLang, 'en'],
+              acceptTerms: true,
+              confirm18Plus,
+            }),
+          }
+        );
+        localStorage.setItem('app_auth_token', res.token);
+        rememberAccount(res.token, res.user);
+        setRegistrationToken(null);
+        setLangGateSelection(res.user.languages?.[0] || selectedLang || 'ml');
+        setShowLanguageGate(true);
+        setToken(res.token);
+        await refreshProfileAndData(res.token);
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : 'Registration failed';
+        setOtpError(msg);
+        notify(msg);
+      } finally {
+        setVerifyingOtp(false);
+      }
+      return;
+    }
+
     const cleanedOtp = otpCode.replace(/\D/g, '').slice(0, 6);
     if (cleanedOtp.length < 4) {
       setOtpError('Enter the 6-digit OTP code.');
@@ -946,20 +987,28 @@ export default function HomePage() {
       return;
     }
     setVerifyingOtp(true);
-    setOtpError(null);
     try {
-      const res = await apiFetch<{ token: string; isNewUser?: boolean; user: SelfProfile }>('/api/auth/otp/verify', {
+      const res = await apiFetch<{
+        token?: string;
+        isNewUser?: boolean;
+        requiresProfileSetup?: boolean;
+        registrationToken?: string;
+        user?: SelfProfile;
+      }>('/api/auth/otp/verify', {
         method: 'POST',
         body: JSON.stringify({
           phone: otpPhone || phone,
           code: cleanedOtp,
-          nickname: nickname.trim() || undefined,
-          gender,
-          languages: [selectedLang, 'en'],
-          acceptTerms: true,
-          confirm18Plus,
         }),
       });
+      if (res.requiresProfileSetup && res.registrationToken) {
+        setRegistrationToken(res.registrationToken);
+        setConfirm18Plus(false);
+        return;
+      }
+      if (!res.token || !res.user) {
+        throw new Error('Unexpected login response');
+      }
       localStorage.setItem('app_auth_token', res.token);
       rememberAccount(res.token, res.user);
       const alreadyChosen =
@@ -2160,13 +2209,16 @@ export default function HomePage() {
                 <form onSubmit={handleVerifyOtp} className="animate-page-enter mt-4 space-y-4">
                   <div className="flex items-center justify-between gap-2 rounded-2xl bg-[#fbfaf8] px-3.5 py-2.5 ring-1 ring-[#e7e4ed]">
                     <div className="min-w-0">
-                      <p className="text-[11px] font-bold uppercase tracking-wider text-[#706b80]">OTP sent to</p>
+                      <p className="text-[11px] font-bold uppercase tracking-wider text-[#706b80]">
+                        {registrationToken ? 'New account · Mobile verified' : 'OTP sent to'}
+                      </p>
                       <p className="truncate text-sm font-bold text-[#242035]">{otpPhone || `+91 ${phone}`}</p>
                     </div>
                     <button
                       type="button"
                       onClick={() => {
                         setOtpSent(false);
+                        setRegistrationToken(null);
                         setOtpError(null);
                         setTimeout(() => phoneInputRef.current?.focus(), 60);
                       }}
@@ -2176,150 +2228,172 @@ export default function HomePage() {
                     </button>
                   </div>
 
-                  {devOtpHint && (
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setOtpCode(devOtpHint);
-                        setOtpError(null);
-                      }}
-                      className="flex w-full items-center justify-between rounded-2xl bg-[#ecf8f1] px-3.5 py-2 text-xs font-bold text-[#107758]"
-                    >
-                      <span>Test OTP ready: {devOtpHint}</span>
-                      <span className="underline">Tap to fill</span>
-                    </button>
-                  )}
+                  {!registrationToken ? (
+                    <>
+                      {devOtpHint && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setOtpCode(devOtpHint);
+                            setOtpError(null);
+                          }}
+                          className="flex w-full items-center justify-between rounded-2xl bg-[#ecf8f1] px-3.5 py-2 text-xs font-bold text-[#107758]"
+                        >
+                          <span>Test OTP ready: {devOtpHint}</span>
+                          <span className="underline">Tap to fill</span>
+                        </button>
+                      )}
 
-                  {/* Clean 6-Box Segmented OTP Input with single accessible SMS-autofill input overlay */}
-                  <div>
-                    <label className="mb-2 block text-xs font-bold text-[#242035]">Enter 6-digit OTP</label>
-                    <div
-                      onClick={() => otpInputRef.current?.focus()}
-                      className="relative cursor-text select-none"
-                    >
-                      <input
-                        ref={otpInputRef}
-                        type="tel"
-                        inputMode="numeric"
-                        autoComplete="one-time-code"
-                        maxLength={6}
-                        value={otpCode}
-                        onChange={(e) => {
-                          setOtpCode(e.target.value.replace(/\D/g, '').slice(0, 6));
-                          if (otpError) setOtpError(null);
-                        }}
-                        aria-label="6-digit OTP code"
-                        className="absolute inset-0 z-10 h-full w-full cursor-text opacity-0"
-                      />
-                      <div className="grid grid-cols-6 gap-2">
-                        {[0, 1, 2, 3, 4, 5].map((idx) => {
-                          const digit = otpCode[idx] || '';
-                          const isActive = idx === Math.min(otpCode.length, 5);
-                          return (
-                            <div
-                              key={idx}
-                              className={`flex h-12 items-center justify-center rounded-2xl border text-lg font-bold transition sm:h-14 ${
-                                otpError
-                                  ? 'border-[#fc6149] bg-[#fff6f7] text-[#b62f3d]'
-                                  : isActive
-                                    ? 'border-[#6845d7] bg-[#f0edff]/60 text-[#242035] ring-2 ring-[#6845d7]/20'
-                                    : digit
-                                      ? 'border-[#6845d7]/40 bg-white text-[#242035]'
-                                      : 'border-[#e7e4ed] bg-[#fbfaf8] text-[#706b80]'
+                      {/* Clean 6-Box Segmented OTP Input with single accessible SMS-autofill input overlay */}
+                      <div>
+                        <label className="mb-2 block text-xs font-bold text-[#242035]">Enter 6-digit OTP</label>
+                        <div
+                          onClick={() => otpInputRef.current?.focus()}
+                          className="relative cursor-text select-none"
+                        >
+                          <input
+                            ref={otpInputRef}
+                            type="tel"
+                            inputMode="numeric"
+                            autoComplete="one-time-code"
+                            maxLength={6}
+                            value={otpCode}
+                            onChange={(e) => {
+                              setOtpCode(e.target.value.replace(/\D/g, '').slice(0, 6));
+                              if (otpError) setOtpError(null);
+                            }}
+                            aria-label="6-digit OTP code"
+                            className="absolute inset-0 z-10 h-full w-full cursor-text opacity-0"
+                          />
+                          <div className="grid grid-cols-6 gap-2">
+                            {[0, 1, 2, 3, 4, 5].map((idx) => {
+                              const digit = otpCode[idx] || '';
+                              const isActive = idx === Math.min(otpCode.length, 5);
+                              return (
+                                <div
+                                  key={idx}
+                                  className={`flex h-12 items-center justify-center rounded-2xl border text-lg font-bold transition sm:h-14 ${
+                                    otpError
+                                      ? 'border-[#fc6149] bg-[#fff6f7] text-[#b62f3d]'
+                                      : isActive
+                                        ? 'border-[#6845d7] bg-[#f0edff]/60 text-[#242035] ring-2 ring-[#6845d7]/20'
+                                        : digit
+                                          ? 'border-[#6845d7]/40 bg-white text-[#242035]'
+                                          : 'border-[#e7e4ed] bg-[#fbfaf8] text-[#706b80]'
+                                  }`}
+                                >
+                                  {digit || (isActive ? <span className="h-5 w-0.5 animate-pulse bg-[#6845d7]" /> : '•')}
+                                </div>
+                              );
+                            })}
+                          </div>
+                        </div>
+                      </div>
+
+                      {otpError && (
+                        <p className="rounded-xl bg-[#fff1f4] px-3 py-2 text-xs font-bold text-[#f43f5e]">{otpError}</p>
+                      )}
+
+                      <button
+                        type="submit"
+                        disabled={verifyingOtp || otpCode.length < 4}
+                        className="btn-press min-h-[48px] w-full rounded-2xl bg-[#6d28d9] py-3 text-sm font-bold text-white transition hover:brightness-95 disabled:opacity-50"
+                      >
+                        {verifyingOtp ? 'Verifying...' : 'Verify & Continue'}
+                      </button>
+
+                      <div className="flex items-center justify-between pt-1 text-xs">
+                        <span className="text-[#706b80]">Didn’t receive code?</span>
+                        <button
+                          type="button"
+                          disabled={otpCooldown > 0 || sendingOtp || otpResendsRemaining <= 0}
+                          onClick={() => requestOtpForNumber(otpPhone || phone)}
+                          className="font-bold text-[#6d28d9] hover:underline disabled:text-[#6b657d] disabled:no-underline"
+                        >
+                          {otpCooldown > 0
+                            ? `Resend in ${otpCooldown}s`
+                            : sendingOtp
+                              ? 'Sending...'
+                              : otpResendsRemaining <= 0
+                                ? 'Limit reached (15m)'
+                                : `Resend OTP (${otpResendsRemaining} left)`}
+                        </button>
+                      </div>
+                    </>
+                  ) : (
+                    <>
+                      <div className="rounded-2xl bg-[#f3eeff] px-3.5 py-2.5 text-xs font-semibold text-[#5833c6]">
+                        Are you 18+? Choose your profile once to create your new account.
+                      </div>
+
+                      <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+                        <div>
+                          <div className="flex items-center justify-between">
+                            <label className="block text-xs font-bold text-[#161224]">Alias (Optional)</label>
+                            <button
+                              type="button"
+                              onClick={pickRandomAlias}
+                              className="inline-flex items-center gap-1 text-[11px] font-bold text-[#6d28d9] hover:underline"
+                            >
+                              <Shuffle className="h-3 w-3" />
+                              Random
+                            </button>
+                          </div>
+                          <input
+                            value={nickname}
+                            onChange={(e) => setNickname(e.target.value)}
+                            placeholder="e.g. Violet Fox"
+                            className="mt-1 w-full rounded-2xl border border-[#e9e5f2] bg-[#f9f8fc] px-3 py-2 text-xs font-medium text-[#161224] outline-none focus:border-[#6d28d9]"
+                          />
+                        </div>
+                        <div>
+                          <label className="block text-xs font-bold text-[#161224]">Joining as (Boy / Girl)</label>
+                          <div className="mt-1 grid grid-cols-2 gap-1 rounded-2xl bg-[#f3eeff] p-1">
+                            <button
+                              type="button"
+                              onClick={() => setGender('MALE')}
+                              className={`rounded-xl py-1.5 text-[11px] font-bold transition ${
+                                gender === 'MALE' ? 'bg-white text-[#6d28d9] shadow-sm' : 'text-[#6b657d]'
                               }`}
                             >
-                              {digit || (isActive ? <span className="h-5 w-0.5 animate-pulse bg-[#6845d7]" /> : '•')}
-                            </div>
-                          );
-                        })}
+                              Boy / Male
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => setGender('FEMALE')}
+                              className={`rounded-xl py-1.5 text-[11px] font-bold transition ${
+                                gender === 'FEMALE' ? 'bg-white text-[#f43f5e] shadow-sm' : 'text-[#6b657d]'
+                              }`}
+                            >
+                              Girl / Free
+                            </button>
+                          </div>
+                        </div>
                       </div>
-                    </div>
-                  </div>
 
-                  <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
-                    <div>
-                      <div className="flex items-center justify-between">
-                        <label className="block text-xs font-bold text-[#161224]">Alias (Optional)</label>
-                        <button
-                          type="button"
-                          onClick={pickRandomAlias}
-                          className="inline-flex items-center gap-1 text-[11px] font-bold text-[#6d28d9] hover:underline"
-                        >
-                          <Shuffle className="h-3 w-3" />
-                          Random
-                        </button>
-                      </div>
-                      <input
-                        value={nickname}
-                        onChange={(e) => setNickname(e.target.value)}
-                        placeholder="e.g. Violet Fox"
-                        className="mt-1 w-full rounded-2xl border border-[#e9e5f2] bg-[#f9f8fc] px-3 py-2 text-xs font-medium text-[#161224] outline-none focus:border-[#6d28d9]"
-                      />
-                    </div>
-                    <div>
-                      <label className="block text-xs font-bold text-[#161224]">Joining as (Boy / Girl)</label>
-                      <div className="mt-1 grid grid-cols-2 gap-1 rounded-2xl bg-[#f3eeff] p-1">
-                        <button
-                          type="button"
-                          onClick={() => setGender('MALE')}
-                          className={`rounded-xl py-1.5 text-[11px] font-bold transition ${
-                            gender === 'MALE' ? 'bg-white text-[#6d28d9] shadow-sm' : 'text-[#6b657d]'
-                          }`}
-                        >
-                          Boy / Male
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => setGender('FEMALE')}
-                          className={`rounded-xl py-1.5 text-[11px] font-bold transition ${
-                            gender === 'FEMALE' ? 'bg-white text-[#f43f5e] shadow-sm' : 'text-[#6b657d]'
-                          }`}
-                        >
-                          Girl / Free
-                        </button>
-                      </div>
-                    </div>
-                  </div>
+                      <label className="flex cursor-pointer items-center gap-2.5 rounded-2xl border border-[#e9e5f2] bg-[#f9f8fc] px-3.5 py-2.5 text-xs font-bold text-[#161224]">
+                        <input
+                          type="checkbox"
+                          checked={confirm18Plus}
+                          onChange={(e) => setConfirm18Plus(e.target.checked)}
+                          className="h-4 w-4 accent-[#6d28d9]"
+                        />
+                        <span>I confirm I am 18+ years old</span>
+                      </label>
 
-                  <label className="flex cursor-pointer items-center gap-2.5 rounded-2xl border border-[#e9e5f2] bg-[#f9f8fc] px-3.5 py-2.5 text-xs font-bold text-[#161224]">
-                    <input
-                      type="checkbox"
-                      checked={confirm18Plus}
-                      onChange={(e) => setConfirm18Plus(e.target.checked)}
-                      className="h-4 w-4 accent-[#6d28d9]"
-                    />
-                    <span>I confirm I am 18+ years old</span>
-                  </label>
+                      {otpError && (
+                        <p className="rounded-xl bg-[#fff1f4] px-3 py-2 text-xs font-bold text-[#f43f5e]">{otpError}</p>
+                      )}
 
-                  {otpError && (
-                    <p className="rounded-xl bg-[#fff1f4] px-3 py-2 text-xs font-bold text-[#f43f5e]">{otpError}</p>
+                      <button
+                        type="submit"
+                        disabled={verifyingOtp || !confirm18Plus}
+                        className="btn-press min-h-[48px] w-full rounded-2xl bg-[#6d28d9] py-3 text-sm font-bold text-white transition hover:brightness-95 disabled:opacity-50"
+                      >
+                        {verifyingOtp ? 'Creating account...' : 'Confirm & Enter'}
+                      </button>
+                    </>
                   )}
-
-                  <button
-                    type="submit"
-                    disabled={verifyingOtp || otpCode.length < 4 || !confirm18Plus}
-                    className="btn-press min-h-[48px] w-full rounded-2xl bg-[#6d28d9] py-3 text-sm font-bold text-white transition hover:brightness-95 disabled:opacity-50"
-                  >
-                    {verifyingOtp ? 'Verifying...' : 'Verify & Enter'}
-                  </button>
-
-                  <div className="flex items-center justify-between pt-1 text-xs">
-                    <span className="text-[#706b80]">Didn’t receive code?</span>
-                    <button
-                      type="button"
-                      disabled={otpCooldown > 0 || sendingOtp || otpResendsRemaining <= 0}
-                      onClick={() => requestOtpForNumber(otpPhone || phone)}
-                      className="font-bold text-[#6d28d9] hover:underline disabled:text-[#6b657d] disabled:no-underline"
-                    >
-                      {otpCooldown > 0
-                        ? `Resend in ${otpCooldown}s`
-                        : sendingOtp
-                          ? 'Sending...'
-                          : otpResendsRemaining <= 0
-                            ? 'Limit reached (15m)'
-                            : `Resend OTP (${otpResendsRemaining} left)`}
-                    </button>
-                  </div>
                 </form>
               )}
 

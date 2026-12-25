@@ -98,14 +98,32 @@ class _AuthScreenState extends State<AuthScreen> with TickerProviderStateMixin {
     }
   }
 
-  Future<void> _openIdentityStep() async {
+  Future<void> _verifyOtpFirst() async {
     final code = _otpController.text.trim();
     if (code.length < 4) {
       setState(() => _error = 'Enter the 6-digit OTP.');
       return;
     }
-    setState(() => _error = null);
+    setState(() {
+      _submitting = true;
+      _error = null;
+    });
+    try {
+      final registrationToken = await widget.appState.completeOtpLogin(
+        phone: _normalizedPhone(),
+        code: code,
+      );
+      if (registrationToken == null || !mounted) return;
+      setState(() => _submitting = false);
+      await _openNewUserIdentityStep(registrationToken);
+    } catch (err) {
+      if (mounted) setState(() => _error = err.toString());
+    } finally {
+      if (mounted) setState(() => _submitting = false);
+    }
+  }
 
+  Future<void> _openNewUserIdentityStep(String registrationToken) async {
     await showModalBottomSheet<void>(
       context: context,
       useRootNavigator: false,
@@ -129,10 +147,9 @@ class _AuthScreenState extends State<AuthScreen> with TickerProviderStateMixin {
               _confirmed18Plus = is18Plus;
 
               try {
-                await widget.appState.completeOtpLogin(
-                  phone: _normalizedPhone(),
-                  code: code,
-                  gender: pickedGender,
+                await widget.appState.completeRegistrationWithToken(
+                  registrationToken: registrationToken,
+                  gender: pickedGender!,
                   confirm18Plus: is18Plus,
                 );
                 if (sheetCtx.mounted) {
@@ -884,11 +901,11 @@ class _AuthScreenState extends State<AuthScreen> with TickerProviderStateMixin {
                                         SizedBox(
                                           height: 48,
                                           child: ElevatedButton(
-                                            onPressed: _submitting ? null : _openIdentityStep,
+                                            onPressed: _submitting ? null : _verifyOtpFirst,
                                             style: ElevatedButton.styleFrom(
                                               shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
                                             ),
-                                            child: const Text('Continue'),
+                                            child: Text(_submitting ? 'Verifying...' : 'Verify & Continue'),
                                           ),
                                         ),
                                         Row(

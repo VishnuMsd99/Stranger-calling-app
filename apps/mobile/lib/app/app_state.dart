@@ -150,7 +150,7 @@ class AppState extends ChangeNotifier {
     });
   }
 
-  Future<void> completeOtpLogin({
+  Future<String?> completeOtpLogin({
     required String phone,
     required String code,
     String? nickname,
@@ -166,12 +166,41 @@ class AppState extends ChangeNotifier {
       acceptTerms: true,
       confirm18Plus: confirm18Plus,
     );
-    token = res.token;
-    me = res.user;
-    needsLanguageOnboarding = res.isNewUser;
-    selectedLanguage = res.user.languages.isNotEmpty ? res.user.languages.first : 'ml';
+    if (res.requiresProfileSetup && res.registrationToken != null) {
+      return res.registrationToken;
+    }
+    await _finishAuthSession(res.token, res.user, isNewUser: res.isNewUser);
+    return null;
+  }
+
+  Future<void> completeRegistrationWithToken({
+    required String registrationToken,
+    String? nickname,
+    required String gender,
+    bool confirm18Plus = true,
+  }) async {
+    final res = await authRepo.completeRegistration(
+      registrationToken: registrationToken,
+      nickname: nickname,
+      gender: gender,
+      languages: [selectedLanguage],
+      acceptTerms: true,
+      confirm18Plus: confirm18Plus,
+    );
+    await _finishAuthSession(res.token, res.user, isNewUser: res.isNewUser);
+  }
+
+  Future<void> _finishAuthSession(
+    String newToken,
+    SelfProfile user, {
+    required bool isNewUser,
+  }) async {
+    token = newToken;
+    me = user;
+    needsLanguageOnboarding = isNewUser;
+    selectedLanguage = user.languages.isNotEmpty ? user.languages.first : 'ml';
     final prefs = await SharedPreferences.getInstance();
-    await prefs.setString('wt_token', res.token);
+    await prefs.setString('wt_token', newToken);
     _connectSocketAndPollers();
     await refreshAll();
     notifyListeners();

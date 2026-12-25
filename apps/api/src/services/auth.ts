@@ -1,6 +1,7 @@
 import crypto from 'node:crypto';
 import { config } from '../config';
 import { AppDatabase, db } from '../db/adapter';
+import { signOnboardingToken, verifyOnboardingToken } from '../middleware/auth';
 import { Gender, UserRow } from '../types';
 import { getPlatformSettings } from './settings';
 
@@ -138,7 +139,7 @@ export async function verifyOtpAndLogin(
     confirm18Plus?: boolean;
   },
   database: AppDatabase = db
-): Promise<{ user: UserRow; isNewUser: boolean }> {
+): Promise<{ user?: UserRow; isNewUser: boolean; requiresProfileSetup?: boolean; registrationToken?: string }> {
   const phone = normalizePhone(params.phone);
   const otpRow = await database.queryOne<{ phone: string; code_hash: string; expires_at: string; attempts: number }>(
     'SELECT * FROM otp_codes WHERE phone = $1',
@@ -163,6 +164,40 @@ export async function verifyOtpAndLogin(
 
   await database.execute('DELETE FROM otp_codes WHERE phone = $1', [phone]);
 
+  const existing = await database.queryOne<UserRow>('SELECT * FROM users WHERE phone = $1', [phone]);
+  if (!existing && (!params.gender || !params.acceptTerms || !params.confirm18Plus)) {
+    return {
+      isNewUser: true,
+      requiresProfileSetup: true,
+      registrationToken: signOnboardingToken(phone),
+    };
+  }
+
+  return loginOrCreateVerifiedPhoneUser(
+    {
+      phone,
+      nickname: params.nickname,
+      gender: params.gender,
+      languages: params.languages,
+      acceptTerms: params.acceptTerms,
+      confirm18Plus: params.confirm18Plus,
+    },
+    database
+  );
+}
+
+export async function completeOtpRegistration(
+  params: {
+    registrationToken: string;
+    nickname?: string;
+    gender: Gender;
+    languages?: string[];
+    acceptTerms: boolean;
+    confirm18Plus: boolean;
+  },
+  database: AppDatabase = db
+): Promise<{ user: UserRow; isNewUser: boolean }> {
+  const phone = verifyOnboardingToken(params.registrationToken);
   return loginOrCreateVerifiedPhoneUser(
     {
       phone,

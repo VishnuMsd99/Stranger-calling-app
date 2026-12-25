@@ -9,7 +9,6 @@ redis:
 turn:
   enabled: true
   domain: livekit.carenlove.in
-  tls_port: 5349
   udp_port: 3478
 keys:
   # Replace these keys before production deployment!
