@@ -14,6 +14,35 @@ import '../data/services/push_service.dart';
 import '../data/services/security_bridge.dart';
 import '../data/services/socket_service.dart';
 
+class AppNoticeItem {
+  const AppNoticeItem({
+    required this.id,
+    required this.title,
+    required this.body,
+    required this.createdAt,
+    this.read = false,
+    this.targetTab,
+  });
+
+  final String id;
+  final String title;
+  final String body;
+  final DateTime createdAt;
+  final bool read;
+  final int? targetTab;
+
+  AppNoticeItem copyWith({bool? read}) {
+    return AppNoticeItem(
+      id: id,
+      title: title,
+      body: body,
+      createdAt: createdAt,
+      read: read ?? this.read,
+      targetTab: targetTab,
+    );
+  }
+}
+
 class AppState extends ChangeNotifier {
   AppState({
     ApiClient? apiClient,
@@ -75,8 +104,42 @@ class AppState extends ChangeNotifier {
   CallEndSummary? callReceipt;
 
   String? bannerNotice;
+  List<AppNoticeItem> pushNotices = const [];
   Timer? _incomingPoller;
   Timer? _previewRingTimer;
+
+  int get actionableAlertCount {
+    final unreadPush = pushNotices.where((n) => !n.read).length;
+    final reconnectCount = reconnects.length;
+    final kycPendingCount =
+        (me?.isFemale == true && me?.kycStatus != 'APPROVED' && me?.kycStatus != 'VERIFIED') ? 1 : 0;
+    return unreadPush + reconnectCount + kycPendingCount;
+  }
+
+  void recordPushNotice({
+    required String title,
+    required String body,
+    int? targetTab,
+  }) {
+    final cleanTitle = title.trim();
+    final cleanBody = body.trim();
+    if (cleanTitle.isEmpty && cleanBody.isEmpty) return;
+    final item = AppNoticeItem(
+      id: 'notice-${DateTime.now().microsecondsSinceEpoch}',
+      title: cleanTitle.isNotEmpty ? cleanTitle : 'CareNlove Alert',
+      body: cleanBody.isNotEmpty ? cleanBody : cleanTitle,
+      createdAt: DateTime.now(),
+      targetTab: targetTab,
+    );
+    pushNotices = [item, ...pushNotices.take(19)];
+    notifyListeners();
+  }
+
+  void markAllNoticesRead() {
+    if (pushNotices.every((n) => n.read)) return;
+    pushNotices = pushNotices.map((n) => n.copyWith(read: true)).toList();
+    notifyListeners();
+  }
 
   Future<void> init() async {
     final prefs = await SharedPreferences.getInstance();
@@ -367,7 +430,17 @@ class AppState extends ChangeNotifier {
       authToken: t,
       authRepo: authRepo,
       onForegroundData: (data) async {
-        if (data['type'] == 'INCOMING_CALL' && incomingCall == null && activeCall == null) {
+        final type = (data['type'] as String?) ?? '';
+        final title = (data['title'] as String?) ?? '';
+        final body = (data['body'] as String?) ?? '';
+        if (title.isNotEmpty || body.isNotEmpty) {
+          recordPushNotice(
+            title: title,
+            body: body,
+            targetTab: type == 'INCOMING_CALL' ? 1 : null,
+          );
+        }
+        if (type == 'INCOMING_CALL' && incomingCall == null && activeCall == null) {
           try {
             final pending = await callRepo.fetchIncomingCall(t);
             if (pending != null && activeCall == null) {

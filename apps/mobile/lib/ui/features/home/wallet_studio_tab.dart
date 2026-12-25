@@ -1358,6 +1358,14 @@ class _WalletStudioTabState extends State<WalletStudioTab> {
                     ),
                     const SizedBox(height: 14),
 
+                    // Host Weekly Auto-Payout Schedule Card
+                    _HostAutoPayoutScheduleCard(
+                      kycStatus: me.kycStatus,
+                      hasMinimumBalance: remainingForMin == 0,
+                      minPayoutInr: (minPayoutPaise / 100).round(),
+                    ),
+                    const SizedBox(height: 14),
+
                     // Recent UPI Payout Requests (if any)
                     if (payouts.isNotEmpty) ...[
                       Container(
@@ -1779,7 +1787,7 @@ class _WalletStudioTabState extends State<WalletStudioTab> {
                       ),
                     ),
                     const Text(
-                      'Razorpay UPI · Instant credit',
+                      kIsWeb ? 'Razorpay UPI · Instant credit' : 'Google Play Billing · Instant credit',
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: TextStyle(fontSize: 11, color: AppColors.textMuted, fontWeight: FontWeight.w600),
@@ -1806,6 +1814,149 @@ class _WalletStudioTabState extends State<WalletStudioTab> {
           ),
         ),
       ],
+    );
+  }
+}
+
+class _HostAutoPayoutScheduleCard extends StatelessWidget {
+  const _HostAutoPayoutScheduleCard({
+    required this.kycStatus,
+    required this.hasMinimumBalance,
+    required this.minPayoutInr,
+  });
+
+  final String kycStatus;
+  final bool hasMinimumBalance;
+  final int minPayoutInr;
+
+  String _nextCycleLabel() {
+    final now = DateTime.now();
+    // 2x weekly automated cycle preview: Monday & Thursday
+    for (var offset = 0; offset <= 7; offset++) {
+      final candidate = now.add(Duration(days: offset));
+      if (candidate.weekday == DateTime.monday || candidate.weekday == DateTime.thursday) {
+        if (offset == 0) return 'Today · Next batch 6:00 PM IST';
+        if (offset == 1) return 'Tomorrow · Scheduled batch';
+        final dayName = candidate.weekday == DateTime.monday ? 'Monday' : 'Thursday';
+        return 'Next window: $dayName';
+      }
+    }
+    return 'Mon & Thu cycle';
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final kycVerified = kycStatus == 'APPROVED' || kycStatus == 'VERIFIED';
+    final cycleLabel = _nextCycleLabel();
+
+    return Container(
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(20),
+        border: Border.all(color: AppColors.border),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              Expanded(
+                child: Row(
+                  children: [
+                    Container(
+                      width: 30,
+                      height: 30,
+                      decoration: BoxDecoration(
+                        color: AppColors.mintBg,
+                        borderRadius: BorderRadius.circular(9),
+                      ),
+                      child: const Icon(Icons.event_repeat_rounded, color: AppColors.mintDark, size: 17),
+                    ),
+                    const SizedBox(width: 8),
+                    const Flexible(
+                      child: Text(
+                        'Weekly Auto-Payout Cycle',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(fontSize: 14.5, fontWeight: FontWeight.w800, color: AppColors.primaryPlum),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(width: 8),
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                decoration: BoxDecoration(
+                  color: AppColors.mintBg,
+                  borderRadius: BorderRadius.circular(999),
+                ),
+                child: const Text(
+                  '2x Weekly',
+                  style: TextStyle(fontSize: 10, fontWeight: FontWeight.w800, color: AppColors.mintDark),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 8),
+          Text(
+            'Automatic bank & UPI settlements run on Mon / Thu cycles once your KYC is verified, minimum ₹$minPayoutInr balance is reached, and payout gateway rails are active.',
+            style: const TextStyle(fontSize: 11.5, color: AppColors.textMuted, height: 1.4),
+          ),
+          const SizedBox(height: 10),
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+            decoration: BoxDecoration(
+              color: AppColors.background,
+              borderRadius: BorderRadius.circular(14),
+              border: Border.all(color: AppColors.border),
+            ),
+            child: Column(
+              children: [
+                Row(
+                  children: [
+                    const Icon(Icons.schedule_rounded, size: 15, color: AppColors.accentViolet),
+                    const SizedBox(width: 6),
+                    Expanded(
+                      child: Text(
+                        cycleLabel,
+                        style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w800, color: AppColors.primaryPlum),
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 6),
+                Row(
+                  children: [
+                    Icon(
+                      kycVerified ? Icons.verified_rounded : Icons.info_outline_rounded,
+                      size: 14,
+                      color: kycVerified ? AppColors.mintDark : AppColors.accentViolet,
+                    ),
+                    const SizedBox(width: 6),
+                    Expanded(
+                      child: Text(
+                        kycVerified
+                            ? (hasMinimumBalance
+                                ? 'KYC verified & threshold met · Eligible for next payout batch'
+                                : 'KYC verified · Reach ₹$minPayoutInr balance to qualify automatically')
+                            : 'Complete Private UPI & PAN KYC below to enable auto-credit',
+                        style: TextStyle(
+                          fontSize: 11,
+                          fontWeight: FontWeight.w600,
+                          color: kycVerified ? AppColors.mintDark : AppColors.textMuted,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
     );
   }
 }

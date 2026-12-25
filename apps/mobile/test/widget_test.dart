@@ -18,8 +18,11 @@ import 'package:webtooliner_mobile/ui/features/call/active_call_screen.dart';
 import 'package:webtooliner_mobile/ui/features/call/post_call_screen.dart';
 import 'package:webtooliner_mobile/ui/features/call/pre_call_screen.dart';
 import 'package:webtooliner_mobile/ui/features/home/home_shell.dart';
+import 'package:webtooliner_mobile/ui/features/home/legal_safety_page.dart';
+import 'package:webtooliner_mobile/ui/features/home/notifications_page.dart';
 import 'package:webtooliner_mobile/ui/features/home/pin_favorites_tab.dart';
 import 'package:webtooliner_mobile/ui/features/home/profile_tab.dart';
+import 'package:webtooliner_mobile/ui/features/home/wallet_studio_tab.dart';
 
 SelfProfile _makeSelf({required String id, required String gender, required String nickname}) {
   return SelfProfile(
@@ -1443,5 +1446,89 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Video Call'), findsOneWidget);
     expect(find.text('Audio'), findsNothing);
+  });
+
+  testWidgets('Wallet shows Google Play Billing on native, Weekly Auto-Payout for host, Legal & Notifications open cleanly', (
+    WidgetTester tester,
+  ) async {
+    SharedPreferences.setMockInitialValues({});
+    tester.view.physicalSize = const Size(1280, 900);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.reset);
+
+    // 1. Caller Wallet shows Google Play Billing on non-web build
+    final boyState = AppState()
+      ..initialized = true
+      ..token = 'preview-demo-token'
+      ..me = _makeSelf(id: 'm-wallet', gender: 'MALE', nickname: 'Arjun_99').copyWith(coinBalance: 640)
+      ..packs = [
+        const CoinPack(
+          id: 'p-1',
+          title: 'Starter',
+          priceInrPaise: 4900,
+          priceInr: 49,
+          coins: 120,
+          bonusCoins: 0,
+          totalCoins: 120,
+          playSku: 'coins_starter_49',
+        ),
+      ];
+
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: buildWebtoolinerTheme(),
+        home: Scaffold(body: WalletStudioTab(appState: boyState)),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Google Play Billing · Instant credit'), findsOneWidget);
+    expect(find.text('Razorpay UPI · Instant credit'), findsNothing);
+    boyState.dispose();
+
+    // 2. Host Earnings shows Weekly Auto-Payout Cycle
+    final girlState = AppState()
+      ..initialized = true
+      ..token = 'preview-demo-token'
+      ..me = _makeSelf(id: 'f-payout', gender: 'FEMALE', nickname: 'Nila_M');
+    girlState.recordPushNotice(title: 'Payout update', body: 'Monday batch ready', targetTab: 3);
+
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: buildWebtoolinerTheme(),
+        home: Scaffold(body: WalletStudioTab(appState: girlState)),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Weekly Auto-Payout Cycle'), findsOneWidget);
+    expect(find.text('2x Weekly'), findsOneWidget);
+    expect(find.textContaining('KYC verified'), findsOneWidget);
+
+    // 3. NotificationsPage displays recorded foreground push notice & clears unread on Mark read
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: buildWebtoolinerTheme(),
+        home: NotificationsPage(appState: girlState, onOpenTab: (_) {}),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Payout update'), findsOneWidget);
+    expect(find.text('Mark read'), findsOneWidget);
+    await tester.tap(find.text('Mark read'));
+    await tester.pumpAndSettle();
+    expect(find.text('Mark read'), findsNothing);
+    girlState.dispose();
+
+    // 4. LegalSafetyPage switches tabs cleanly
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: buildWebtoolinerTheme(),
+        home: const LegalSafetyPage(),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Privacy Policy'), findsOneWidget);
+    await tester.tap(find.text('18+ Safety'));
+    await tester.pumpAndSettle();
+    expect(find.text('Child Safety Standards (18+ & Zero CSAE)'), findsOneWidget);
   });
 }

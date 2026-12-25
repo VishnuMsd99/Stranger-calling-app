@@ -8,6 +8,7 @@ import '../call/incoming_call_screen.dart';
 import 'again_tab.dart';
 import 'host_home_tab.dart';
 import 'meet_tab.dart';
+import 'notifications_page.dart';
 import 'pin_favorites_tab.dart';
 import 'profile_tab.dart';
 import 'wallet_studio_tab.dart';
@@ -166,6 +167,32 @@ class _HomeShellState extends State<HomeShell> {
                     ),
                   ),
                 ),
+              Padding(
+                padding: const EdgeInsets.only(right: 4),
+                child: IconButton(
+                  tooltip: 'Alerts & Activity',
+                  onPressed: () {
+                    Navigator.of(context).push<void>(
+                      MaterialPageRoute<void>(
+                        builder: (_) => NotificationsPage(
+                          appState: appState,
+                          onOpenTab: (i) => setState(() => _tabIndex = i),
+                        ),
+                      ),
+                    );
+                  },
+                  icon: Badge(
+                    isLabelVisible: appState.actionableAlertCount > 0,
+                    backgroundColor: AppColors.coral,
+                    label: Text('${appState.actionableAlertCount}'),
+                    child: const Icon(
+                      Icons.notifications_none_rounded,
+                      color: AppColors.primaryPlum,
+                      size: 23,
+                    ),
+                  ),
+                ),
+              ),
               Padding(
                 padding: const EdgeInsets.only(right: 12),
                 child: InkWell(

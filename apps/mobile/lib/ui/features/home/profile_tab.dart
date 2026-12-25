@@ -15,6 +15,7 @@ import '../../../app/app_state.dart';
 import '../../../app/theme.dart';
 import '../../core/avatar_art.dart';
 import '../../core/widgets.dart';
+import 'legal_safety_page.dart';
 
 class ProfileTab extends StatefulWidget {
   const ProfileTab({
@@ -902,6 +903,21 @@ class _ProfileTabState extends State<ProfileTab> {
                   title: 'Help & Support',
                   subtitle: '${appState.supportTickets.length} tickets · 24/7 assistance',
                   onTap: _openHelpSupport,
+                ),
+                const Divider(height: 1, indent: 60, color: AppColors.border),
+                _ProfileMenuTile(
+                  icon: Icons.policy_outlined,
+                  iconBg: AppColors.mintBg,
+                  iconColor: AppColors.mintDark,
+                  title: 'Privacy, Terms & Safety',
+                  subtitle: '18+ rules, data privacy & child safety policy',
+                  onTap: () {
+                    Navigator.of(context).push<void>(
+                      MaterialPageRoute<void>(
+                        builder: (_) => const LegalSafetyPage(),
+                      ),
+                    );
+                  },
                 ),
               ],
             ),
@@ -1834,22 +1850,54 @@ class _AccountSettingsPageState extends State<_AccountSettingsPage> {
                         borderRadius: BorderRadius.circular(22),
                         border: Border.all(color: AppColors.border),
                       ),
-                      child: const Column(
+                      child: Column(
                         crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: [
-                          Text(
+                          const Text(
                             'Privacy, Terms & Child Safety (18+)',
                             style: TextStyle(fontSize: 15, fontWeight: FontWeight.w800, color: AppColors.primaryPlum),
                           ),
-                          SizedBox(height: 6),
-                          Text(
+                          const SizedBox(height: 6),
+                          const Text(
                             'CareNlove is strictly 18+. Real phone numbers and UPI/PAN details are never shown to other users. Zero tolerance for nudity, harassment, or CSAE.',
                             style: TextStyle(fontSize: 12, color: AppColors.textMuted, height: 1.4),
                           ),
-                          SizedBox(height: 10),
-                          Text(
-                            'Web links:\n• carenlove.in/privacy\n• carenlove.in/terms\n• carenlove.in/child-safety\n• carenlove.in/delete-account',
-                            style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w600, color: AppColors.accentViolet, height: 1.45),
+                          const SizedBox(height: 12),
+                          Wrap(
+                            spacing: 8,
+                            runSpacing: 8,
+                            children: [
+                              OutlinedButton(
+                                onPressed: () {
+                                  Navigator.of(context).push<void>(
+                                    MaterialPageRoute<void>(
+                                      builder: (_) => const LegalSafetyPage(initialTab: LegalSafetyTab.privacy),
+                                    ),
+                                  );
+                                },
+                                child: const Text('Privacy Policy', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700)),
+                              ),
+                              OutlinedButton(
+                                onPressed: () {
+                                  Navigator.of(context).push<void>(
+                                    MaterialPageRoute<void>(
+                                      builder: (_) => const LegalSafetyPage(initialTab: LegalSafetyTab.terms),
+                                    ),
+                                  );
+                                },
+                                child: const Text('Terms of Use', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700)),
+                              ),
+                              OutlinedButton(
+                                onPressed: () {
+                                  Navigator.of(context).push<void>(
+                                    MaterialPageRoute<void>(
+                                      builder: (_) => const LegalSafetyPage(initialTab: LegalSafetyTab.childSafety),
+                                    ),
+                                  );
+                                },
+                                child: const Text('18+ Child Safety', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700)),
+                              ),
+                            ],
                           ),
                         ],
                       ),
