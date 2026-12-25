@@ -8,7 +8,7 @@ redis:
   address: 127.0.0.1:6379
 turn:
   enabled: true
-  domain: stranger-calling.webtooliner.com
+  domain: livekit.carenlove.in
   tls_port: 5349
   udp_port: 3478
 keys:

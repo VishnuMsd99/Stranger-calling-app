@@ -1,4 +1,4 @@
-stranger-calling.webtooliner.com {
+carenlove.in {
     handle /api/* {
         reverse_proxy 127.0.0.1:4000
     }

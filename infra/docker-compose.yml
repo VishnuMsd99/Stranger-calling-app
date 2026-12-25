@@ -19,6 +19,8 @@ services:
     image: redis:7-alpine
     restart: unless-stopped
     command: ["redis-server", "--appendonly", "yes"]
+    ports:
+      - "127.0.0.1:6379:6379"
     volumes:
       - redis_data:/data
 
@@ -58,7 +60,7 @@ services:
       context: ..
       dockerfile: infra/Dockerfile.web
       args:
-        NEXT_PUBLIC_API_URL: ${PUBLIC_API_URL:-https://stranger-calling.webtooliner.com}
+        NEXT_PUBLIC_API_URL: ${PUBLIC_API_URL:-https://carenlove.in}
         NEXT_PUBLIC_RAZORPAY_KEY_ID: ${RAZORPAY_KEY_ID:-}
     restart: unless-stopped
     environment:
