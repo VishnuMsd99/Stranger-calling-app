@@ -41,7 +41,7 @@ import {
   X,
 } from 'lucide-react';
 import { io, Socket } from 'socket.io-client';
-import { AvatarArt, BrandWordmark, BuddyPairIllustration, resizeProfilePhoto, VoiceWave, WaveMarkLogo } from '@/components/AvatarArt';
+import { AvatarArt, BrandWordmark, resizeProfilePhoto, VoiceWave, WaveMarkLogo } from '@/components/AvatarArt';
 const ActiveCallStage = dynamic(() => import('@/components/ActiveCallStage'), {
   ssr: false,
   loading: () => (
@@ -255,6 +255,7 @@ export default function CareNloveClient({ seoLanding }: { seoLanding?: React.Rea
   const [tab, setTab] = useState<TabKey>('meet');
   const [toast, setToast] = useState<string | null>(null);
   const [guestMode, setGuestMode] = useState(false);
+  const [webLoginOpen, setWebLoginOpen] = useState(false);
   const [appDownloadOpen, setAppDownloadOpen] = useState(false);
   const [strangerSimMode, setStrangerSimMode] = useState<'AUDIO' | 'VIDEO'>('AUDIO');
   const [strangerSimLang, setStrangerSimLang] = useState('ml');
@@ -1823,6 +1824,7 @@ export default function CareNloveClient({ seoLanding }: { seoLanding?: React.Rea
   if (!token && guestMode) {
     const promptGuestSignIn = (reason?: string) => {
       setGuestMode(false);
+      setWebLoginOpen(true);
       notify(reason || 'Sign in with your mobile number to continue');
     };
     const guestHosts = hosts.filter(
@@ -2154,32 +2156,37 @@ export default function CareNloveClient({ seoLanding }: { seoLanding?: React.Rea
           </div>
         </header>
 
-        <main className="animate-page-enter mx-auto max-w-6xl px-4 pb-6 pt-6 sm:px-6 sm:pt-10">
-          <div className="grid grid-cols-1 items-start gap-8 lg:grid-cols-12 lg:gap-10">
-            {/* Left Column: SEO Hero + Omegle-Style Random Stranger Calling Widget */}
+        <main className="animate-page-enter mx-auto max-w-6xl px-4 pb-6 pt-5 sm:px-6 sm:pt-10">
+          <div className="grid grid-cols-1 items-center gap-8 lg:grid-cols-12 lg:gap-10">
+            {/* Left Column: SEO Hero + Random Stranger Calling Widget */}
             <section id="stranger-call" className="space-y-5 lg:col-span-7">
-              <div className="inline-flex items-center gap-2 rounded-full border border-[#e9e5f2] bg-white px-3.5 py-1.5 text-xs font-bold text-[#107758]">
-                <span className="h-2 w-2 rounded-full bg-[#25bb88]" />
-                Free Random Stranger Calling · {hosts.filter((h) => h.isOnline).length || 'Live'} speakers online
+              <div className="flex justify-center sm:justify-start">
+                <div className="inline-flex items-center gap-2 rounded-full border border-[#e9e5f2] bg-white px-3.5 py-1.5 text-xs font-bold text-[#107758] shadow-xs">
+                  <span className="h-2 w-2 animate-pulse rounded-full bg-[#25bb88]" />
+                  <span>
+                    {hosts.filter((h) => h.isOnline).length > 0
+                      ? `${hosts.filter((h) => h.isOnline).length} live speakers ready now`
+                      : 'Live voice and video rooms open'}
+                  </span>
+                </div>
               </div>
 
-              <div className="space-y-3">
-                <h1 className="text-3xl font-extrabold leading-[1.12] tracking-tight text-[#161224] sm:text-5xl">
-                  Instant random stranger calls in your language
+              <div className="space-y-3 text-center sm:text-left">
+                <h1 className="text-[30px] font-extrabold leading-[1.1] tracking-tight text-[#161224] sm:text-5xl">
+                  Talk freely in your own language
                 </h1>
-                <p className="max-w-xl text-sm leading-relaxed text-[#6b657d] sm:text-base">
-                  Auto-match 1-on-1 like Omegle for private voice chats or consent-based video talks in Malayalam,
-                  Tamil, Hindi, Telugu, Kannada, and English. Free calling in the CareNlove mobile app with zero phone
-                  number leaks.
+                <p className="mx-auto max-w-xl text-sm leading-relaxed text-[#6b657d] sm:mx-0 sm:text-base">
+                  Connect 1-on-1 for spontaneous voice chats or consent video calls on CareNlove. Your mobile number
+                  stays completely hidden behind an anonymous alias.
                 </p>
               </div>
 
-              {/* Omegle-Style Random Stranger Auto-Match Card */}
-              <div className="hero-banner rounded-[26px] p-5 text-white shadow-sm sm:p-6">
+              {/* Random Stranger Auto-Match Card */}
+              <div className="hero-banner rounded-[28px] p-4.5 text-white shadow-lg sm:p-6">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <span className="inline-flex items-center gap-2 text-xs font-bold text-[#8ff0c9]">
                     <Shuffle className="h-4 w-4" />
-                    Omegle-Style Auto Match · Free Intro
+                    Instant Random Auto Match
                   </span>
                   <div className="flex rounded-xl bg-white/15 p-0.5 text-xs font-bold">
                     <button
@@ -2203,19 +2210,38 @@ export default function CareNloveClient({ seoLanding }: { seoLanding?: React.Rea
                   </div>
                 </div>
 
-                <div className="mt-4 flex flex-wrap gap-1.5">
+                {/* Smooth Language Picker Strip */}
+                <div className="no-scrollbar mt-4 flex flex-nowrap gap-1.5 overflow-x-auto pb-1 sm:flex-wrap sm:overflow-visible sm:pb-0">
                   {languages.slice(0, 6).map((lang) => (
                     <button
                       key={lang.code}
                       type="button"
                       onClick={() => setStrangerSimLang(lang.code)}
-                      className={`rounded-full px-3 py-1 text-xs font-bold transition ${
+                      className={`shrink-0 rounded-full px-3.5 py-1.5 text-xs font-bold transition ${
                         strangerSimLang === lang.code
-                          ? 'bg-white text-[#242035]'
+                          ? 'bg-white text-[#242035] shadow-xs'
                           : 'bg-white/12 text-white/90 hover:bg-white/20'
                       }`}
                     >
                       {lang.label}
+                    </button>
+                  ))}
+                </div>
+
+                {/* Quick Vibe Selector */}
+                <div className="no-scrollbar mt-2.5 flex flex-nowrap gap-1.5 overflow-x-auto pb-1 sm:flex-wrap sm:overflow-visible sm:pb-0">
+                  {['Chill Talk', 'Music & Films', 'Late Night', 'Friendship'].map((moodLabel) => (
+                    <button
+                      key={moodLabel}
+                      type="button"
+                      onClick={() => setSelectedMood(moodLabel)}
+                      className={`shrink-0 rounded-full px-3 py-1 text-[11px] font-semibold transition ${
+                        selectedMood === moodLabel
+                          ? 'bg-[#25bb88] text-white'
+                          : 'border border-white/20 bg-white/5 text-white/85 hover:bg-white/15'
+                      }`}
+                    >
+                      {moodLabel}
                     </button>
                   ))}
                 </div>
@@ -2225,7 +2251,7 @@ export default function CareNloveClient({ seoLanding }: { seoLanding?: React.Rea
                     type="button"
                     onClick={startLandingStrangerCall}
                     disabled={strangerSearching}
-                    className="btn-press inline-flex min-h-[48px] flex-1 items-center justify-center gap-2 rounded-2xl bg-white px-5 py-3 text-sm font-extrabold text-[#161224] hover:brightness-95"
+                    className="btn-press inline-flex min-h-[52px] flex-1 items-center justify-center gap-2 rounded-2xl bg-white px-5 py-3 text-sm font-extrabold text-[#161224] shadow-sm hover:brightness-95"
                   >
                     {strangerSearching ? (
                       <>
@@ -2245,35 +2271,205 @@ export default function CareNloveClient({ seoLanding }: { seoLanding?: React.Rea
                   </button>
                   <button
                     type="button"
-                    onClick={() => setAppDownloadOpen(true)}
+                    onClick={() => setGuestMode(true)}
                     className="btn-press inline-flex min-h-[48px] items-center justify-center gap-2 rounded-2xl border border-white/25 bg-white/10 px-4 py-3 text-xs font-bold text-white hover:bg-white/20"
                   >
-                    <Smartphone className="h-4 w-4" />
-                    Android App
+                    <Sparkles className="h-4 w-4" />
+                    Browse Live Hosts
                   </button>
                 </div>
 
-                <p className="mt-3 text-[11px] text-[#efeaff]">
-                  Anonymous alias only · Tap to connect via CareNlove Android App (free calls) or OTP web login.
+                <p className="mt-3 text-center text-[11px] text-[#efeaff] sm:text-left">
+                  18+ anonymous alias protection enabled with instant skip and block controls
                 </p>
               </div>
             </section>
 
-            {/* Right Column: Clean Login / Sign Up Card */}
-            <section className="w-full lg:col-span-5">
-              <div className="mx-auto w-full max-w-md lg:max-w-none">
-            <div className="card-interactive rounded-[24px] border border-[#e9e5f2] bg-white p-6 shadow-sm sm:p-7">
-              <div className="flex items-center justify-between gap-2">
-                <h2 className="text-xl font-bold tracking-tight text-[#161224]">Log in or Sign up</h2>
-                <span className="rounded-full bg-[#f3eeff] px-2.5 py-1 text-[11px] font-bold text-[#6d28d9]">
-                  18+ Safe
-                </span>
-              </div>
-              <p className="mt-1 text-xs leading-relaxed text-[#6b657d]">
-                Enter your phone number to get started — strangers only see your alias.
-              </p>
+            {/* Right Column: Sleek Mobile App Phone Frame Preview */}
+            <section className="relative w-full lg:col-span-5">
+              <div
+                aria-hidden="true"
+                className="pointer-events-none absolute inset-x-8 top-6 -z-10 h-72 rounded-full bg-gradient-to-br from-[#6d28d9]/25 via-[#f43f5e]/20 to-[#10b981]/20 blur-3xl"
+              />
+              <div className="mx-auto w-full max-w-[340px] rounded-[36px] border-[6px] border-[#161224] bg-[#f9f8fc] p-4 shadow-2xl">
+                <div className="mx-auto mb-3 h-1.5 w-14 rounded-full bg-[#e0dbea]" />
 
-              {/* One-Tap Connected Accounts (Truecaller / Saved Verified Numbers on this device) */}
+                <div className="flex items-center justify-between">
+                  <div className="flex items-center gap-2">
+                    <WaveMarkLogo size={28} />
+                    <BrandWordmark appName={appName} className="text-sm font-extrabold" />
+                  </div>
+                  <span className="inline-flex items-center gap-1 rounded-full bg-[#ecfdf5] px-2.5 py-0.5 text-[10px] font-bold text-[#107758]">
+                    <span className="h-1.5 w-1.5 rounded-full bg-[#25bb88]" />
+                    Free App
+                  </span>
+                </div>
+
+                <div className="hero-banner mt-3.5 rounded-[22px] p-3.5 text-white">
+                  <div className="flex items-center justify-between text-[10px] font-bold text-[#8ff0c9]">
+                    <span>RANDOM STRANGER CALL</span>
+                    <span>{selectedSimLangLabel}</span>
+                  </div>
+                  <p className="mt-1 text-sm font-extrabold">Auto-connect in 1 tap</p>
+                  <div className="mt-2.5 flex items-center justify-between rounded-xl bg-white/15 px-3 py-2 text-[11px] font-bold">
+                    <span className="flex items-center gap-2">
+                      <VoiceWave active />
+                      {selectedMood}
+                    </span>
+                    <span className="rounded-lg bg-white px-2 py-0.5 text-[#6d28d9]">Free</span>
+                  </div>
+                </div>
+
+                <div className="mt-3 space-y-2.5 rounded-[22px] border border-[#e9e5f2] bg-white p-3">
+                  <div className="flex items-center justify-between">
+                    <div className="flex items-center gap-2.5">
+                      <AvatarArt avatarId="avatar-lotus" nickname="Nila_M" size={38} />
+                      <div>
+                        <p className="flex items-center gap-1 text-xs font-bold text-[#161224]">
+                          Nila_M
+                          <BadgeCheck className="h-3.5 w-3.5 text-[#107758]" />
+                        </p>
+                        <p className="text-[10px] font-semibold text-[#6b657d]">
+                          {selectedSimLangLabel} speaker online
+                        </p>
+                      </div>
+                    </div>
+                    <span className="rounded-full bg-[#ecfdf5] px-2.5 py-1 text-[10px] font-bold text-[#107758]">
+                      Live
+                    </span>
+                  </div>
+
+                  <div className="flex items-center justify-between rounded-2xl bg-[#f9f8fc] px-2.5 py-2">
+                    <div className="flex items-center gap-2">
+                      <AvatarArt avatarId="avatar-moon" nickname="Ananya" size={30} />
+                      <div>
+                        <p className="text-[11px] font-bold text-[#161224]">Ananya</p>
+                        <p className="text-[10px] text-[#6b657d]">15s free preview</p>
+                      </div>
+                    </div>
+                    <span className="rounded-full bg-[#f3eeff] px-2 py-0.5 text-[10px] font-bold text-[#6d28d9]">
+                      Ready
+                    </span>
+                  </div>
+
+                  <div className="grid grid-cols-2 gap-1.5 pt-0.5">
+                    <button
+                      type="button"
+                      onClick={() => setAppDownloadOpen(true)}
+                      className="btn-press rounded-xl bg-[#6d28d9] py-2 text-[11px] font-bold text-white"
+                    >
+                      Audio Call
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setAppDownloadOpen(true)}
+                      className="btn-press rounded-xl bg-[#f3eeff] py-2 text-[11px] font-bold text-[#5833c6]"
+                    >
+                      Video Call
+                    </button>
+                  </div>
+                </div>
+
+                <a
+                  href={ANDROID_APP_URL}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="btn-press mt-3 flex min-h-[46px] w-full items-center justify-center gap-2 rounded-2xl bg-[#161224] px-4 py-2.5 text-xs font-bold text-white hover:opacity-90"
+                >
+                  <Download className="h-3.5 w-3.5" />
+                  Download Android App
+                </a>
+              </div>
+            </section>
+          </div>
+
+          {/* 4-Card Smooth Ease & Trust Strip */}
+          <section className="mt-8 w-full sm:mt-10">
+            <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+              <div className="rounded-[22px] border border-[#e9e5f2] bg-white p-4 shadow-xs">
+                <div className="inline-flex h-8 w-8 items-center justify-center rounded-xl bg-[#f3eeff] text-[#6d28d9]">
+                  <Shuffle className="h-4 w-4" />
+                </div>
+                <p className="mt-2.5 text-xs font-extrabold text-[#161224]">1-Tap Match</p>
+                <p className="mt-1 text-[11px] leading-snug text-[#6b657d]">
+                  Pick a language and start talking in seconds
+                </p>
+              </div>
+              <div className="rounded-[22px] border border-[#e9e5f2] bg-white p-4 shadow-xs">
+                <div className="inline-flex h-8 w-8 items-center justify-center rounded-xl bg-[#ecfdf5] text-[#107758]">
+                  <Mic className="h-4 w-4" />
+                </div>
+                <p className="mt-2.5 text-xs font-extrabold text-[#161224]">Free Intro</p>
+                <p className="mt-1 text-[11px] leading-snug text-[#6b657d]">
+                  First {rates.freeVibeCheckSeconds} seconds free plus free mobile calls
+                </p>
+              </div>
+              <div className="rounded-[22px] border border-[#e9e5f2] bg-white p-4 shadow-xs">
+                <div className="inline-flex h-8 w-8 items-center justify-center rounded-xl bg-[#fff1f4] text-[#f43f5e]">
+                  <EyeOff className="h-4 w-4" />
+                </div>
+                <p className="mt-2.5 text-xs font-extrabold text-[#161224]">Consent Video</p>
+                <p className="mt-1 text-[11px] leading-snug text-[#6b657d]">
+                  Camera stays hidden until both speakers accept
+                </p>
+              </div>
+              <div className="rounded-[22px] border border-[#e9e5f2] bg-white p-4 shadow-xs">
+                <div className="inline-flex h-8 w-8 items-center justify-center rounded-xl bg-[#fff9eb] text-[#b45309]">
+                  <ShieldCheck className="h-4 w-4" />
+                </div>
+                <p className="mt-2.5 text-xs font-extrabold text-[#161224]">Hidden Phone</p>
+                <p className="mt-1 text-[11px] leading-snug text-[#6b657d]">
+                  Real mobile number is never shared with anyone
+                </p>
+              </div>
+            </div>
+          </section>
+        </main>
+
+        {/* SSR SEO Landing Sections (Mobile App Details, How Stranger Calling Works, Safety, FAQ) */}
+        {seoLanding}
+
+        {/* Sticky Mobile App CTA Bar */}
+        <div className="fixed inset-x-0 bottom-0 z-30 border-t border-[#e9e5f2] bg-white/95 px-4 py-2.5 backdrop-blur sm:hidden">
+          <div className="flex items-center justify-between gap-3">
+            <div className="flex min-w-0 items-center gap-2.5">
+              <WaveMarkLogo size={32} />
+              <div className="min-w-0">
+                <p className="truncate text-xs font-extrabold text-[#161224]">{appName} Mobile App</p>
+                <p className="truncate text-[10px] font-semibold text-[#107758]">Free Random Stranger Calls</p>
+              </div>
+            </div>
+            <a
+              href={ANDROID_APP_URL}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="btn-press inline-flex shrink-0 items-center gap-1.5 rounded-xl bg-[#6d28d9] px-3.5 py-2 text-xs font-bold text-white"
+            >
+              <Download className="h-3.5 w-3.5" />
+              Get App
+            </a>
+          </div>
+        </div>
+
+        {/* Web OTP Login Modal (Opened only from Guest Mode or Download Modal Web option) */}
+        {webLoginOpen && (
+          <div className="fixed inset-0 z-50 flex items-center justify-center overflow-y-auto bg-[#201635]/55 p-4 backdrop-blur-sm">
+            <div className="animate-modal-pop w-full max-w-md rounded-[24px] border border-[#e9e5f2] bg-white p-6 shadow-2xl">
+              <div className="flex items-center justify-between gap-2">
+                <div>
+                  <h2 className="text-lg font-bold tracking-tight text-[#161224]">Verify Mobile Number</h2>
+                  <p className="text-xs text-[#6b657d]">Strangers only see your anonymous alias.</p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setWebLoginOpen(false)}
+                  aria-label="Close login dialog"
+                  className="flex h-9 w-9 items-center justify-center rounded-full border border-[#e9e5f2] bg-[#f9f8fc]"
+                >
+                  <X className="h-4 w-4" />
+                </button>
+              </div>
+
               {!otpSent && savedAccounts.length > 0 && (
                 <div className="mt-4 space-y-2 rounded-2xl bg-[#fbfaf8] p-3 ring-1 ring-[#e7e4ed]">
                   <p className="text-[11px] font-bold uppercase tracking-wider text-[#706b80]">
@@ -2295,7 +2491,7 @@ export default function CareNloveClient({ seoLanding }: { seoLanding?: React.Rea
                           <p className="truncate text-[11px] font-medium text-[#706b80]">{acc.phone}</p>
                         </div>
                         <span className="shrink-0 rounded-full bg-[#ecf8f1] px-2.5 py-1 text-[11px] font-bold text-[#107758]">
-                          Tap to Enter
+                          Enter
                         </span>
                       </button>
                       <button
@@ -2381,7 +2577,6 @@ export default function CareNloveClient({ seoLanding }: { seoLanding?: React.Rea
                         </button>
                       )}
 
-                      {/* Clean 6-Box Segmented OTP Input with single accessible SMS-autofill input overlay */}
                       <div>
                         <label className="mb-2 block text-xs font-bold text-[#242035]">Enter 6-digit OTP</label>
                         <div
@@ -2409,7 +2604,7 @@ export default function CareNloveClient({ seoLanding }: { seoLanding?: React.Rea
                               return (
                                 <div
                                   key={idx}
-                                  className={`flex h-12 items-center justify-center rounded-2xl border text-lg font-bold transition sm:h-14 ${
+                                  className={`flex h-12 items-center justify-center rounded-2xl border text-lg font-bold transition ${
                                     otpError
                                       ? 'border-[#fc6149] bg-[#fff6f7] text-[#b62f3d]'
                                       : isActive
@@ -2534,7 +2729,6 @@ export default function CareNloveClient({ seoLanding }: { seoLanding?: React.Rea
                 </form>
               )}
 
-              {/* Quick Demo Accounts (shown only when ALLOW_DEMO_LOGIN is enabled) */}
               {allowDemoLogin && (
                 <div className="mt-5 border-t border-[#e9e5f2] pt-4">
                   <p className="text-[11px] font-bold uppercase tracking-wider text-[#6b657d]">
@@ -2559,157 +2753,91 @@ export default function CareNloveClient({ seoLanding }: { seoLanding?: React.Rea
                 </div>
               )}
 
-              {/* Guest Mode Entry */}
-              <div className="mt-4">
+              <p className="mt-4 text-center text-[11px] leading-relaxed text-[#706b80]">
+                By tapping, you confirm 18+ and agree to our{' '}
                 <button
                   type="button"
-                  onClick={() => setGuestMode(true)}
-                  className="btn-press flex w-full items-center justify-center gap-2 rounded-2xl border border-[#e9e5f2] bg-[#f9f8fc] px-4 py-3 text-sm font-bold text-[#161224] transition hover:border-[#6d28d9]/35 hover:bg-[#f3eeff] hover:text-[#6d28d9]"
+                  onClick={() => setLegalModalTab('terms')}
+                  className="font-bold text-[#6845d7] underline"
                 >
-                  <Sparkles className="h-4 w-4 text-[#6d28d9]" />
-                  Continue as Guest · Browse Host Live
-                </button>
-              </div>
-
-              {/* Trust Badge + Terms of Use & Privacy Policy */}
-              <div className="mt-5 space-y-2 border-t border-[#e9e5f2] pt-4 text-center">
-                <div className="inline-flex items-center justify-center gap-1.5 rounded-full border border-[#e9e5f2] bg-white px-3 py-1 text-[11px] font-bold text-[#161224]">
-                  <ShieldCheck className="h-3.5 w-3.5 shrink-0 text-[#10b981]" />
-                  100% Private · Verified Hosts · Trust Protected
-                </div>
-                <p className="text-[11px] leading-relaxed text-[#706b80]">
-                  By tapping, you confirm you are 18+ and agree to our{' '}
-                  <button
-                    type="button"
-                    onClick={() => setLegalModalTab('terms')}
-                    className="font-bold text-[#6845d7] underline"
-                  >
-                    Terms of Use
-                  </button>{' '}
-                  and{' '}
-                  <button
-                    type="button"
-                    onClick={() => setLegalModalTab('privacy')}
-                    className="font-bold text-[#6845d7] underline"
-                  >
-                    Privacy Policy
-                  </button>
-                  .
-                </p>
-                <p className="pt-1 text-[11px]">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setAppealIdentifier(phone ? `+91${phone}` : '');
-                      setAppealSuccess(null);
-                      setAppealOpen(true);
-                    }}
-                    className="font-bold text-[#6e6782] underline hover:text-[#242035]"
-                  >
-                    Account suspended? Submit moderation appeal
-                  </button>
-                </p>
-              </div>
-            </div>
-              </div>
-            </section>
-          </div>
-
-          {/* Suspended Account Appeal Modal */}
-          {appealOpen && (
-            <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#201635]/50 p-4 backdrop-blur-sm">
-              <form
-                onSubmit={handleSubmitAppeal}
-                className="animate-modal-pop w-full max-w-md space-y-4 rounded-[25px] bg-[#fbfaf8] p-6 shadow-xl"
-              >
-                <div className="flex items-center justify-between">
-                  <h3 className="text-lg font-bold text-[#242035]">Account Suspension Appeal</h3>
-                  <button
-                    type="button"
-                    onClick={() => setAppealOpen(false)}
-                    className="flex h-9 w-9 items-center justify-center rounded-full border border-[#e7e4ed] bg-white"
-                  >
-                    <X className="h-4 w-4" />
-                  </button>
-                </div>
-                <p className="text-xs leading-relaxed text-[#6e6782]">
-                  Enter your registered phone number or handle and explain why your account should be reviewed.
-                </p>
-                <input
-                  required
-                  value={appealIdentifier}
-                  onChange={(e) => setAppealIdentifier(e.target.value)}
-                  placeholder="+91 98765 43210 or KD-7741"
-                  className="w-full rounded-2xl border border-[#e7e4ed] bg-white px-4 py-2.5 text-sm outline-none focus:border-[#6845d7]"
-                />
-                <textarea
-                  required
-                  minLength={10}
-                  maxLength={500}
-                  rows={3}
-                  value={appealMessage}
-                  onChange={(e) => setAppealMessage(e.target.value)}
-                  placeholder="Describe what happened..."
-                  className="w-full rounded-2xl border border-[#e7e4ed] bg-white px-4 py-2.5 text-sm outline-none focus:border-[#6845d7]"
-                />
-                {appealSuccess && (
-                  <p className="rounded-xl bg-[#ecf8f1] px-3 py-2 text-xs font-bold text-[#107758]">{appealSuccess}</p>
-                )}
+                  Terms
+                </button>{' '}
+                &amp;{' '}
                 <button
-                  type="submit"
-                  disabled={submittingAppeal}
-                  className="btn-press min-h-[46px] w-full rounded-2xl bg-[#6845d7] py-3 text-sm font-bold text-white disabled:opacity-60"
+                  type="button"
+                  onClick={() => setLegalModalTab('privacy')}
+                  className="font-bold text-[#6845d7] underline"
                 >
-                  {submittingAppeal ? 'Submitting appeal...' : 'Submit appeal'}
+                  Privacy
                 </button>
-              </form>
+                .{' '}
+                <button
+                  type="button"
+                  onClick={() => {
+                    setWebLoginOpen(false);
+                    setAppealIdentifier(phone ? `+91${phone}` : '');
+                    setAppealSuccess(null);
+                    setAppealOpen(true);
+                  }}
+                  className="font-bold text-[#6e6782] underline hover:text-[#242035]"
+                >
+                  Appeal
+                </button>
+              </p>
             </div>
-          )}
+          </div>
+        )}
 
-          {/* Feature Highlight Hero Card BELOW Quick Login */}
-          <section className="mt-8 w-full">
-            <div className="hero-banner rounded-[28px] p-5 text-white shadow-sm sm:p-7">
-              <div className="flex items-center justify-between text-xs font-bold text-[#efeaff]">
-                <span className="inline-flex items-center gap-2">
-                  <span className="h-2 w-2 rounded-full bg-[#25bb88]" />
-                  {rates.freeVibeCheckSeconds}s free intro · Paid after
-                </span>
-                <span className="rounded-full bg-white/15 px-3 py-1">Malayalam + 21</span>
+        {/* Suspended Account Appeal Modal */}
+        {appealOpen && (
+          <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#201635]/50 p-4 backdrop-blur-sm">
+            <form
+              onSubmit={handleSubmitAppeal}
+              className="animate-modal-pop w-full max-w-md space-y-4 rounded-[25px] bg-[#fbfaf8] p-6 shadow-xl"
+            >
+              <div className="flex items-center justify-between">
+                <h3 className="text-lg font-bold text-[#242035]">Account Suspension Appeal</h3>
+                <button
+                  type="button"
+                  onClick={() => setAppealOpen(false)}
+                  className="flex h-9 w-9 items-center justify-center rounded-full border border-[#e7e4ed] bg-white"
+                >
+                  <X className="h-4 w-4" />
+                </button>
               </div>
-              <div className="mt-3 flex flex-col items-center text-center">
-                <h2 className="text-xl font-bold tracking-tight text-white sm:text-2xl">Who’s on your wave?</h2>
-                <BuddyPairIllustration className="mx-auto my-2 max-h-32 w-full sm:max-h-36" />
-              </div>
-
-              <div className="mt-3 grid grid-cols-1 gap-2.5 sm:grid-cols-3">
-                <div className="rounded-2xl bg-white/12 p-3.5 backdrop-blur-sm">
-                  <p className="text-xs font-bold text-white">{rates.freeVibeCheckSeconds}s Free Check</p>
-                  <p className="mt-1 text-[11px] leading-snug text-[#efeaff]">
-                    0 hearts charged in first {rates.freeVibeCheckSeconds}s; {rates.audioCoinsPerMin}♥/min after.
-                  </p>
-                </div>
-                <div className="rounded-2xl bg-white/12 p-3.5 backdrop-blur-sm">
-                  <p className="flex items-center gap-1 text-xs font-bold text-white">
-                    <EyeOff className="h-3.5 w-3.5" />
-                    Consent Video
-                  </p>
-                  <p className="mt-1 text-[11px] leading-snug text-[#efeaff]">
-                    Zero camera frames transmitted until both people agree.
-                  </p>
-                </div>
-                <div className="rounded-2xl bg-white/12 p-3.5 backdrop-blur-sm">
-                  <p className="text-xs font-bold text-[#fff4b5]">Hosts Earn Safely</p>
-                  <p className="mt-1 text-[11px] leading-snug text-[#efeaff]">
-                    Women join free &amp; verified hosts earn INR rewards per paid call.
-                  </p>
-                </div>
-              </div>
-            </div>
-          </section>
-        </main>
-
-        {/* SSR SEO Landing Sections (Mobile App Details, How Stranger Calling Works, Safety, FAQ) */}
-        {seoLanding}
+              <p className="text-xs leading-relaxed text-[#6e6782]">
+                Enter your registered phone number or handle and explain why your account should be reviewed.
+              </p>
+              <input
+                required
+                value={appealIdentifier}
+                onChange={(e) => setAppealIdentifier(e.target.value)}
+                placeholder="+91 98765 43210 or KD-7741"
+                className="w-full rounded-2xl border border-[#e7e4ed] bg-white px-4 py-2.5 text-sm outline-none focus:border-[#6845d7]"
+              />
+              <textarea
+                required
+                minLength={10}
+                maxLength={500}
+                rows={3}
+                value={appealMessage}
+                onChange={(e) => setAppealMessage(e.target.value)}
+                placeholder="Describe what happened..."
+                className="w-full rounded-2xl border border-[#e7e4ed] bg-white px-4 py-2.5 text-sm outline-none focus:border-[#6845d7]"
+              />
+              {appealSuccess && (
+                <p className="rounded-xl bg-[#ecf8f1] px-3 py-2 text-xs font-bold text-[#107758]">{appealSuccess}</p>
+              )}
+              <button
+                type="submit"
+                disabled={submittingAppeal}
+                className="btn-press min-h-[46px] w-full rounded-2xl bg-[#6845d7] py-3 text-sm font-bold text-white disabled:opacity-60"
+              >
+                {submittingAppeal ? 'Submitting appeal...' : 'Submit appeal'}
+              </button>
+            </form>
+          </div>
+        )}
 
         {/* Mobile App Download & Stranger Call Connect Modal */}
         {appDownloadOpen && (
@@ -2739,8 +2867,8 @@ export default function CareNloveClient({ seoLanding }: { seoLanding?: React.Rea
                   {selectedSimLangLabel}!
                 </p>
                 <p className="mt-1 text-[#6b657d]">
-                  Download the dedicated CareNlove Android app for free stranger calls, instant Omegle-style matching,
-                  and background call notifications — or verify with OTP on web.
+                  Download the dedicated CareNlove Android app for free stranger calls and instant 1-tap auto matching
+                  with background call alerts or verify with OTP on web.
                 </p>
               </div>
 
@@ -2761,8 +2889,8 @@ export default function CareNloveClient({ seoLanding }: { seoLanding?: React.Rea
                     setAppDownloadOpen(false);
                     setSelectedLang(strangerSimLang);
                     setRouletteCallType(strangerSimMode);
-                    setTimeout(() => phoneInputRef.current?.focus(), 80);
-                    notify('Verify your mobile number with OTP to join Stranger Quick Match');
+                    setWebLoginOpen(true);
+                    setTimeout(() => phoneInputRef.current?.focus(), 120);
                   }}
                   className="btn-press flex min-h-[44px] w-full items-center justify-center gap-2 rounded-2xl border border-[#e9e5f2] bg-[#f9f8fc] px-4 py-2.5 text-xs font-bold text-[#161224] hover:bg-[#f3eeff] hover:text-[#6d28d9]"
                 >

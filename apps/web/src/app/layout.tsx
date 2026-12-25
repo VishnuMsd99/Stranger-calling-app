@@ -44,7 +44,6 @@ export const metadata: Metadata = {
     'stranger calling app',
     'free random voice call',
     'Malayalam stranger call app',
-    'Omegle alternative India',
     'anonymous voice chat app',
     'private audio and video call',
     'CareNlove Android app download',
@@ -58,7 +57,7 @@ export const metadata: Metadata = {
     siteName: APP_NAME,
     title: `${APP_NAME} — Free Random Stranger Calling & Private Voice App`,
     description:
-      'Instant Omegle-style random stranger voice & consent-video calling in Indian languages. Download the CareNlove Android app or try free online.',
+      'Instant random stranger voice and consent-video calling in Indian languages. Download the CareNlove Android app or try free online.',
     images: [
       {
         url: '/carenlove-icon.png',
