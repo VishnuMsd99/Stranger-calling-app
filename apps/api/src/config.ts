@@ -39,5 +39,7 @@ export const config = {
   googleClientId: process.env.GOOGLE_CLIENT_ID || '',
   firebaseServiceAccountJson: process.env.FIREBASE_SERVICE_ACCOUNT_JSON || '',
   firebaseServiceAccountPath: process.env.FIREBASE_SERVICE_ACCOUNT_PATH || '',
-  googlePlayPackageName: process.env.GOOGLE_PLAY_PACKAGE_NAME || 'in.carenlove.app',
+  googlePlayPackageName: process.env.GOOGLE_PLAY_PACKAGE_NAME || 'com.webtooliner.webtooliner_mobile',
+  googlePlayServiceAccountJson: process.env.GOOGLE_PLAY_SERVICE_ACCOUNT_JSON || '',
+  googlePlayServiceAccountPath: process.env.GOOGLE_PLAY_SERVICE_ACCOUNT_PATH || '',
 };

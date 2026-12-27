@@ -1,6 +1,7 @@
 import crypto from 'node:crypto';
 import { config } from '../config';
 import { AppDatabase, db } from '../db/adapter';
+import { getGoogleAccessToken, parseServiceAccountConfig } from './googleServiceAccount';
 import { getPlatformSettings } from './settings';
 
 export interface CoinPackRow {
@@ -183,10 +184,63 @@ export async function confirmCoinOrder(
   });
 }
 
+export interface GooglePlayVerificationResult {
+  orderId?: string;
+  purchaseState: number; // 0 = Purchased, 1 = Canceled, 2 = Pending
+}
+
+export type VerifyGooglePlayProductFn = (
+  packageName: string,
+  productId: string,
+  purchaseToken: string
+) => Promise<GooglePlayVerificationResult>;
+
+export function isGooglePlayVerificationConfigured(): boolean {
+  return Boolean(
+    parseServiceAccountConfig(config.googlePlayServiceAccountJson, config.googlePlayServiceAccountPath)
+  );
+}
+
+export async function verifyGooglePlayProductPurchase(
+  packageName: string,
+  productId: string,
+  purchaseToken: string
+): Promise<GooglePlayVerificationResult> {
+  const sa = parseServiceAccountConfig(config.googlePlayServiceAccountJson, config.googlePlayServiceAccountPath);
+  if (!sa) {
+    throw new Error('Google Play billing verification is not configured on server');
+  }
+
+  const accessToken = await getGoogleAccessToken(
+    sa,
+    'https://www.googleapis.com/auth/androidpublisher',
+    `play:${packageName}`
+  );
+  if (!accessToken) {
+    throw new Error('Failed to authenticate with Google Play Developer API');
+  }
+
+  const url =
+    `https://androidpublisher.googleapis.com/androidpublisher/v3/applications/${encodeURIComponent(packageName)}` +
+    `/purchases/products/${encodeURIComponent(productId)}/tokens/${encodeURIComponent(purchaseToken)}`;
+
+  const res = await fetch(url, {
+    headers: { Authorization: `Bearer ${accessToken}` },
+  });
+  if (!res.ok) {
+    throw new Error('Google Play purchase could not be verified');
+  }
+
+  const data = (await res.json()) as { purchaseState?: number; orderId?: string };
+  return {
+    orderId: typeof data.orderId === 'string' ? data.orderId : undefined,
+    purchaseState: typeof data.purchaseState === 'number' ? data.purchaseState : -1,
+  };
+}
+
 /**
  * Records a verified Google Play Billing (or India Alternative Billing) purchase from the Flutter Android app.
- * Note: In production, call Google Play Developer API `purchases.products.get` with your service account
- * before crediting coins.
+ * Uses Google Play Developer API `purchases.products.get` when configured (and fails closed in live production).
  */
 export async function recordGooglePlayPurchase(
   params: {
@@ -195,12 +249,46 @@ export async function recordGooglePlayPurchase(
     purchaseToken: string;
     isAlternativeBilling?: boolean;
   },
-  database: AppDatabase = db
+  database: AppDatabase = db,
+  options?: {
+    verifyFn?: VerifyGooglePlayProductFn;
+    requireServerVerification?: boolean;
+  }
 ): Promise<{ coinBalance: number; coinsAdded: number }> {
   const pack = await database.queryOne<CoinPackRow>('SELECT * FROM coin_packs WHERE id = $1 AND is_active = 1', [
     params.packId,
   ]);
   if (!pack) throw new Error('Coin pack not found');
+
+  const existingDuplicate = await database.queryOne<{ id: string }>(
+    "SELECT id FROM payment_orders WHERE provider = 'GOOGLE_PLAY' AND provider_payment_id = $1",
+    [params.purchaseToken]
+  );
+  if (existingDuplicate) {
+    const user = await database.queryOne<{ coin_balance: number }>('SELECT coin_balance FROM users WHERE id = $1', [
+      params.userId,
+    ]);
+    return { coinBalance: Number(user?.coin_balance ?? 0), coinsAdded: 0 };
+  }
+
+  let verifiedOrderId = pack.play_sku;
+  const hasServiceAccount = isGooglePlayVerificationConfigured();
+  const requireStrict =
+    options?.requireServerVerification ?? (config.nodeEnv === 'production' && !config.allowDemoLogin);
+
+  if (options?.verifyFn || hasServiceAccount || requireStrict) {
+    const verifier = options?.verifyFn ?? verifyGooglePlayProductPurchase;
+    const verification = await verifier(config.googlePlayPackageName, pack.play_sku, params.purchaseToken);
+    if (verification.purchaseState === 2) {
+      throw new Error('Google Play purchase is still pending');
+    }
+    if (verification.purchaseState !== 0) {
+      throw new Error('Google Play purchase was cancelled or invalid');
+    }
+    if (verification.orderId && verification.orderId.trim()) {
+      verifiedOrderId = verification.orderId.trim();
+    }
+  }
 
   const settings = await getPlatformSettings(database);
   const gstPaise = Math.round((pack.price_inr_paise * settings.gstPercent) / (100 + settings.gstPercent));
@@ -229,7 +317,7 @@ export async function recordGooglePlayPurchase(
         orderId,
         params.userId,
         pack.id,
-        pack.play_sku,
+        verifiedOrderId,
         params.purchaseToken,
         pack.price_inr_paise,
         gstPaise,

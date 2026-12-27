@@ -5,7 +5,7 @@ import { AppDatabase } from '../src/db/adapter';
 import { seedDatabase } from '../src/db/seed';
 import { sendOtp, verifyOtpAndLogin } from '../src/services/auth';
 import { matchmakingQueue } from '../src/services/matchmaking';
-import { confirmCoinOrder, createWebCoinOrder } from '../src/services/payments';
+import { confirmCoinOrder, createWebCoinOrder, recordGooglePlayPurchase } from '../src/services/payments';
 import { calculateHostTdsPaise } from '../src/services/payouts';
 import { buildHostLeaderboard } from '../src/routes/discovery';
 import { getHostEarningsStats } from '../src/routes/wallet';
@@ -295,6 +295,86 @@ test('Host accepts_audio / accepts_video default to 1 and map cleanly into Publi
 
   // OTP send cooldown guard blocks immediate spam resend
   await assert.rejects(() => sendOtp('9876543210', database), /Please wait \d+s before requesting another OTP/);
+
+  await database.close();
+});
+
+test('Google Play purchase verification credits once on purchaseState=0 and blocks cancelled/pending/unconfigured', async () => {
+  const database = await setupMemoryDb();
+  const pack = await database.queryOne<{ id: string; coins: number; bonus_coins: number; play_sku: string }>(
+    'SELECT id, coins, bonus_coins, play_sku FROM coin_packs WHERE is_active = 1 LIMIT 1'
+  );
+  assert.ok(pack);
+
+  const beforeUser = await database.queryOne<{ coin_balance: number }>('SELECT coin_balance FROM users WHERE id = $1', [
+    'user-caller-1',
+  ]);
+  assert.ok(beforeUser);
+  const expectedAdded = pack.coins + pack.bonus_coins;
+
+  // Fail closed when requireServerVerification=true without configured service account
+  await assert.rejects(
+    () =>
+      recordGooglePlayPurchase(
+        { userId: 'user-caller-1', packId: pack.id, purchaseToken: 'tok-unconfigured-1' },
+        database,
+        { requireServerVerification: true }
+      ),
+    /not configured/
+  );
+
+  // Pending purchaseState=2 must not credit
+  await assert.rejects(
+    () =>
+      recordGooglePlayPurchase(
+        { userId: 'user-caller-1', packId: pack.id, purchaseToken: 'tok-pending-1' },
+        database,
+        {
+          verifyFn: async () => ({ purchaseState: 2 }),
+        }
+      ),
+    /pending/
+  );
+
+  // Cancelled purchaseState=1 must not credit
+  await assert.rejects(
+    () =>
+      recordGooglePlayPurchase(
+        { userId: 'user-caller-1', packId: pack.id, purchaseToken: 'tok-cancel-1' },
+        database,
+        {
+          verifyFn: async () => ({ purchaseState: 1 }),
+        }
+      ),
+    /cancelled/
+  );
+
+  // Purchased purchaseState=0 credits once and stores GPA orderId
+  const credited = await recordGooglePlayPurchase(
+    { userId: 'user-caller-1', packId: pack.id, purchaseToken: 'tok-valid-gpa-1' },
+    database,
+    {
+      verifyFn: async () => ({ purchaseState: 0, orderId: 'GPA.3312-9988-1122-00001' }),
+    }
+  );
+  assert.equal(credited.coinsAdded, expectedAdded);
+  assert.equal(credited.coinBalance, beforeUser.coin_balance + expectedAdded);
+
+  const orderRow = await database.queryOne<{ provider_order_id: string }>(
+    "SELECT provider_order_id FROM payment_orders WHERE provider_payment_id = 'tok-valid-gpa-1'"
+  );
+  assert.equal(orderRow?.provider_order_id, 'GPA.3312-9988-1122-00001');
+
+  // Replay of same purchaseToken is idempotent
+  const replay = await recordGooglePlayPurchase(
+    { userId: 'user-caller-1', packId: pack.id, purchaseToken: 'tok-valid-gpa-1' },
+    database,
+    {
+      verifyFn: async () => ({ purchaseState: 0, orderId: 'GPA.3312-9988-1122-00001' }),
+    }
+  );
+  assert.equal(replay.coinsAdded, 0);
+  assert.equal(replay.coinBalance, beforeUser.coin_balance + expectedAdded);
 
   await database.close();
 });

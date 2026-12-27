@@ -1,92 +1,19 @@
-import crypto from 'node:crypto';
-import fs from 'node:fs';
 import { config } from '../config';
 import { db } from '../db/adapter';
+import { getGoogleAccessToken, GoogleServiceAccount, parseServiceAccountConfig } from './googleServiceAccount';
 
-interface ServiceAccount {
-  project_id: string;
-  client_email: string;
-  private_key: string;
-}
+let cachedServiceAccount: GoogleServiceAccount | null | undefined;
 
-let cachedServiceAccount: ServiceAccount | null | undefined;
-let cachedAccessToken: { token: string; expiresAt: number } | null = null;
-
-function getServiceAccount(): ServiceAccount | null {
+function getServiceAccount(): GoogleServiceAccount | null {
   if (cachedServiceAccount !== undefined) return cachedServiceAccount;
-  try {
-    let raw = config.firebaseServiceAccountJson.trim();
-    if (!raw && config.firebaseServiceAccountPath) {
-      raw = fs.readFileSync(config.firebaseServiceAccountPath, 'utf8').trim();
-    }
-    if (!raw) {
-      cachedServiceAccount = null;
-      return null;
-    }
-    const decoded = raw.startsWith('{') ? raw : Buffer.from(raw, 'base64').toString('utf8');
-    const parsed = JSON.parse(decoded) as Partial<ServiceAccount>;
-    if (!parsed.project_id || !parsed.client_email || !parsed.private_key) {
-      cachedServiceAccount = null;
-      return null;
-    }
-    cachedServiceAccount = {
-      project_id: parsed.project_id,
-      client_email: parsed.client_email,
-      private_key: parsed.private_key.replace(/\\n/g, '\n'),
-    };
-    return cachedServiceAccount;
-  } catch {
-    cachedServiceAccount = null;
-    return null;
-  }
-}
-
-function base64Url(input: string | Buffer): string {
-  return Buffer.from(input)
-    .toString('base64')
-    .replace(/\+/g, '-')
-    .replace(/\//g, '_')
-    .replace(/=+$/g, '');
-}
-
-async function getFcmAccessToken(sa: ServiceAccount): Promise<string | null> {
-  if (cachedAccessToken && Date.now() < cachedAccessToken.expiresAt) {
-    return cachedAccessToken.token;
-  }
-  const nowSec = Math.floor(Date.now() / 1000);
-  const header = base64Url(JSON.stringify({ alg: 'RS256', typ: 'JWT' }));
-  const claim = base64Url(
-    JSON.stringify({
-      iss: sa.client_email,
-      scope: 'https://www.googleapis.com/auth/firebase.messaging',
-      aud: 'https://oauth2.googleapis.com/token',
-      iat: nowSec,
-      exp: nowSec + 3600,
-    })
+  cachedServiceAccount = parseServiceAccountConfig(
+    config.firebaseServiceAccountJson,
+    config.firebaseServiceAccountPath
   );
-  const unsigned = `${header}.${claim}`;
-  const signer = crypto.createSign('RSA-SHA256');
-  signer.update(unsigned);
-  const signature = base64Url(signer.sign(sa.private_key));
-  const assertion = `${unsigned}.${signature}`;
-
-  const tokenRes = await fetch('https://oauth2.googleapis.com/token', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-    body: new URLSearchParams({
-      grant_type: 'urn:ietf:params:oauth:grant-type:jwt-bearer',
-      assertion,
-    }).toString(),
-  });
-  if (!tokenRes.ok) return null;
-  const json = (await tokenRes.json()) as { access_token?: string; expires_in?: number };
-  if (!json.access_token) return null;
-
-  cachedAccessToken = {
-    token: json.access_token,
-    expiresAt: Date.now() + Math.max(60, (json.expires_in ?? 3600) - 300) * 1000,
-  };
-  return json.access_token;
+  if (cachedServiceAccount && !cachedServiceAccount.project_id) {
+    cachedServiceAccount = null;
+  }
+  return cachedServiceAccount;
 }
 
 export async function sendPushToUser(
@@ -94,7 +21,7 @@ export async function sendPushToUser(
   payload: { title: string; body: string; data?: Record<string, string> }
 ): Promise<void> {
   const sa = getServiceAccount();
-  if (!sa) return;
+  if (!sa || !sa.project_id) return;
 
   const row = await db.queryOne<{ fcm_token: string }>(
     'SELECT fcm_token FROM user_push_tokens WHERE user_id = $1',
@@ -102,7 +29,11 @@ export async function sendPushToUser(
   );
   if (!row?.fcm_token) return;
 
-  const accessToken = await getFcmAccessToken(sa);
+  const accessToken = await getGoogleAccessToken(
+    sa,
+    'https://www.googleapis.com/auth/firebase.messaging',
+    `fcm:${sa.project_id}`
+  );
   if (!accessToken) return;
 
   const res = await fetch(`https://fcm.googleapis.com/v1/projects/${sa.project_id}/messages:send`, {
