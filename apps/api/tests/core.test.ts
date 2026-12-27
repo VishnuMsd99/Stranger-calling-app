@@ -15,7 +15,7 @@ import { toPublicProfile } from '../src/types';
 async function setupMemoryDb(): Promise<AppDatabase> {
   const database = new AppDatabase(':memory:');
   await database.init();
-  await seedDatabase(database);
+  await seedDatabase(database, { includeDemoUsers: true });
   return database;
 }
 

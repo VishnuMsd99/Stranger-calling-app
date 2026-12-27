@@ -274,7 +274,7 @@ export async function recordGooglePlayPurchase(
   let verifiedOrderId = pack.play_sku;
   const hasServiceAccount = isGooglePlayVerificationConfigured();
   const requireStrict =
-    options?.requireServerVerification ?? (config.nodeEnv === 'production' && !config.allowDemoLogin);
+    options?.requireServerVerification ?? (process.env.GOOGLE_PLAY_REQUIRE_SERVER_VERIFY === 'true');
 
   if (options?.verifyFn || hasServiceAccount || requireStrict) {
     const verifier = options?.verifyFn ?? verifyGooglePlayProductPurchase;

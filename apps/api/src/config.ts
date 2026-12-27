@@ -12,7 +12,7 @@ export const config = {
   adminEmail: process.env.ADMIN_EMAIL || 'admin@webtooliner.com',
   adminPassword: process.env.ADMIN_PASSWORD || 'ChangeMeStrongAdminPass!123',
   corsOrigin: process.env.CORS_ORIGIN || '*',
-  allowDemoLogin: process.env.ALLOW_DEMO_LOGIN === 'true' || process.env.NODE_ENV !== 'production',
+  allowDemoLogin: false,
   databaseUrl: process.env.DATABASE_URL || '',
   sqlitePath: process.env.SQLITE_PATH || path.resolve(process.cwd(), 'data/dev.sqlite'),
   redisUrl: process.env.REDIS_URL || '',

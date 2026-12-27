@@ -4,12 +4,13 @@ import path from 'node:path';
 import { createApp } from './app';
 import { config } from './config';
 import { db } from './db/adapter';
-import { seedDatabase } from './db/seed';
+import { cleanupSeededDemoAccounts, seedDatabase } from './db/seed';
 import { initSocketServer } from './socket';
 
 async function main() {
   await db.init();
-  await seedDatabase(db);
+  await seedDatabase(db, { includeDemoUsers: false });
+  await cleanupSeededDemoAccounts(db);
 
   const app = createApp();
   const server = http.createServer(app);

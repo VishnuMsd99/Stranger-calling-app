@@ -7,7 +7,6 @@ import 'package:google_sign_in/google_sign_in.dart';
 
 import '../../../app/app_state.dart';
 import '../../../app/theme.dart';
-import '../../../data/models/user_profile.dart';
 import '../../core/widgets.dart';
 
 class AuthScreen extends StatefulWidget {
@@ -389,30 +388,6 @@ class _AuthScreenState extends State<AuthScreen> with TickerProviderStateMixin {
         );
       },
     );
-  }
-
-  Future<void> _tryDemoLogin(String userId) async {
-    setState(() {
-      _submitting = true;
-      _error = null;
-    });
-    try {
-      final res = await widget.appState.apiClient.postJson(
-        '/api/auth/demo-login',
-        body: {'userId': userId},
-      );
-      final token = res['token'] as String?;
-      final userJson = res['user'] as Map<String, dynamic>?;
-      if (token != null && token.isNotEmpty && userJson != null) {
-        await widget.appState.completeTokenSession(token, SelfProfile.fromJson(userJson));
-      }
-    } catch (err) {
-      if (mounted) {
-        setState(() => _error = err.toString());
-      }
-    } finally {
-      if (mounted) setState(() => _submitting = false);
-    }
   }
 
   void _showLegalModal(String tab) {
@@ -1047,46 +1022,6 @@ class _AuthScreenState extends State<AuthScreen> with TickerProviderStateMixin {
                                   style: const TextStyle(fontSize: 12, color: AppColors.danger, fontWeight: FontWeight.w700),
                                 ),
                               ),
-
-                            if (appState.allowDemoLogin) ...[
-                              // Quick Demo Accounts
-                              const Divider(height: 24, color: AppColors.border),
-                              const Text(
-                                'QUICK DEMO LOGIN (INSTANT TEST)',
-                                style: TextStyle(fontSize: 10, fontWeight: FontWeight.w800, color: AppColors.textMuted, letterSpacing: 0.5),
-                              ),
-                              const SizedBox(height: 8),
-                              Row(
-                                children: [
-                                  Expanded(
-                                    child: OutlinedButton(
-                                      onPressed: _submitting ? null : () => _tryDemoLogin('user-caller-1'),
-                                      style: OutlinedButton.styleFrom(
-                                        minimumSize: const Size(0, 38),
-                                        padding: const EdgeInsets.symmetric(vertical: 9),
-                                        side: const BorderSide(color: AppColors.border),
-                                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-                                      ),
-                                      child: const Text('Arjun_99 (Boy)', style: TextStyle(fontSize: 11, fontWeight: FontWeight.w800)),
-                                    ),
-                                  ),
-                                  const SizedBox(width: 8),
-                                  Expanded(
-                                    child: FilledButton.tonal(
-                                      onPressed: _submitting ? null : () => _tryDemoLogin('user-host-ml-1'),
-                                      style: FilledButton.styleFrom(
-                                        minimumSize: const Size(0, 38),
-                                        backgroundColor: AppColors.coralBg,
-                                        foregroundColor: AppColors.coral,
-                                        padding: const EdgeInsets.symmetric(vertical: 9),
-                                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-                                      ),
-                                      child: const Text('Nila_M (Girl)', style: TextStyle(fontSize: 11, fontWeight: FontWeight.w800)),
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ],
                           ],
                         ),
                       ),

@@ -79,7 +79,7 @@ class AppState extends ChangeNotifier {
   RateConfig rates = const RateConfig();
   String announcementText = '';
   bool announcementActive = false;
-  bool allowDemoLogin = true;
+  bool allowDemoLogin = false;
 
   String selectedLanguage = 'ml';
   String selectedMood = 'Chill Talk';
@@ -687,8 +687,8 @@ class AppState extends ChangeNotifier {
     }
     return PublicProfile(
       id: userId,
-      publicHandle: 'KD-2048',
-      nickname: 'Nila_M',
+      publicHandle: 'CN-2048',
+      nickname: 'Speaker',
       gender: (me?.isFemale ?? false) ? 'MALE' : 'FEMALE',
       role: (me?.isFemale ?? false) ? 'CALLER' : 'HOST',
       languages: const ['ml'],

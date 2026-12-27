@@ -282,7 +282,6 @@ export default function CareNloveClient({ seoLanding }: { seoLanding?: React.Rea
   const [otpCode, setOtpCode] = useState('');
   const [otpCooldown, setOtpCooldown] = useState(0);
   const [otpResendsRemaining, setOtpResendsRemaining] = useState(2);
-  const [allowDemoLogin, setAllowDemoLogin] = useState(true);
   const [sendingOtp, setSendingOtp] = useState(false);
   const [verifyingOtp, setVerifyingOtp] = useState(false);
   const [otpError, setOtpError] = useState<string | null>(null);
@@ -537,7 +536,6 @@ export default function CareNloveClient({ seoLanding }: { seoLanding?: React.Rea
     } else {
       apiFetch<{
         appName?: string;
-        allowDemoLogin?: boolean;
         truecallerPartnerKey?: string;
         languages: LanguageMeta[];
         moods: string[];
@@ -545,7 +543,6 @@ export default function CareNloveClient({ seoLanding }: { seoLanding?: React.Rea
       }>('/api/discovery/meta')
         .then((m) => {
           if (m.appName) setAppName(m.appName);
-          if (typeof m.allowDemoLogin === 'boolean') setAllowDemoLogin(m.allowDemoLogin);
           if (m.truecallerPartnerKey) setTruecallerPartnerKey(m.truecallerPartnerKey);
           setLanguages(m.languages);
           setMoods(m.moods);
@@ -1224,25 +1221,6 @@ export default function CareNloveClient({ seoLanding }: { seoLanding?: React.Rea
         // Keep polling while app opens
       }
     }, 1500);
-  }
-
-  async function quickDemoLogin(userId: string) {
-    try {
-      const res = await apiFetch<{ token: string; user: SelfProfile }>('/api/auth/demo-login', {
-        method: 'POST',
-        body: JSON.stringify({ userId }),
-      });
-      localStorage.setItem('app_auth_token', res.token);
-      rememberAccount(res.token, res.user);
-      if (typeof window !== 'undefined' && !localStorage.getItem(`app_lang_chosen_${res.user.id}`)) {
-        localStorage.setItem(`app_lang_chosen_${res.user.id}`, res.user.languages?.[0] || 'ml');
-      }
-      setShowLanguageGate(false);
-      setToken(res.token);
-      await refreshProfileAndData(res.token);
-    } catch (err) {
-      notify(err instanceof Error ? err.message : 'Beta login disabled or failed');
-    }
   }
 
   function logout() {
@@ -2429,10 +2407,10 @@ export default function CareNloveClient({ seoLanding }: { seoLanding?: React.Rea
                 <div className="mt-3 space-y-2.5 rounded-[22px] border border-[#e9e5f2] bg-white p-3">
                   <div className="flex items-center justify-between">
                     <div className="flex items-center gap-2.5">
-                      <AvatarArt avatarId="avatar-lotus" nickname="Nila_M" size={38} />
+                      <AvatarArt avatarId="avatar-lotus" nickname="Verified Speaker" size={38} />
                       <div>
                         <p className="flex items-center gap-1 text-xs font-bold text-[#161224]">
-                          Nila_M
+                          Verified Speaker
                           <BadgeCheck className="h-3.5 w-3.5 text-[#107758]" />
                         </p>
                         <p className="text-[10px] font-semibold text-[#6b657d]">
@@ -2844,30 +2822,6 @@ export default function CareNloveClient({ seoLanding }: { seoLanding?: React.Rea
                     </>
                   )}
                 </form>
-              )}
-
-              {allowDemoLogin && (
-                <div className="mt-5 border-t border-[#e9e5f2] pt-4">
-                  <p className="text-[11px] font-bold uppercase tracking-wider text-[#6b657d]">
-                    Quick Demo Login (Instant Test)
-                  </p>
-                  <div className="mt-2 grid grid-cols-2 gap-2">
-                    <button
-                      type="button"
-                      onClick={() => quickDemoLogin('user-caller-1')}
-                      className="rounded-2xl border border-[#e9e5f2] bg-[#f9f8fc] px-3 py-2.5 text-xs font-bold text-[#161224] hover:bg-[#f3eeff] hover:text-[#6d28d9]"
-                    >
-                      Arjun_99 (Boy Demo)
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => quickDemoLogin('user-host-ml-1')}
-                      className="rounded-2xl border border-[#f43f5e]/20 bg-[#fff1f4] px-3 py-2.5 text-xs font-bold text-[#f43f5e] hover:brightness-95"
-                    >
-                      Nila_M (Girl Demo)
-                    </button>
-                  </div>
-                </div>
               )}
 
               <p className="mt-4 text-center text-[11px] leading-relaxed text-[#706b80]">

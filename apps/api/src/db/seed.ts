@@ -15,7 +15,11 @@ export const DEFAULT_SETTINGS: Record<string, string> = {
   announcement_active: '0',
 };
 
-export async function seedDatabase(database: AppDatabase): Promise<void> {
+export async function seedDatabase(
+  database: AppDatabase,
+  options: { includeDemoUsers?: boolean } = {}
+): Promise<void> {
+  const includeDemoUsers = options.includeDemoUsers ?? (process.env.NODE_ENV === 'test');
   const now = new Date().toISOString();
 
   for (const [key, value] of Object.entries(DEFAULT_SETTINGS)) {
@@ -70,30 +74,35 @@ export async function seedDatabase(database: AppDatabase): Promise<void> {
     ['promo-welcome50', 'WEBTOOLINER50', 50, 500, now]
   );
 
-  const existingUsers = await database.queryOne<{ count: number | string }>('SELECT COUNT(*) as count FROM users');
+  const existingAdmin = await database.queryOne<{ id: string }>('SELECT id FROM users WHERE id = $1', ['user-admin-1']);
+  if (!existingAdmin) {
+    await database.execute(
+      `INSERT INTO users (
+        id, phone, public_handle, nickname, gender, role, languages, moods, avatar_id, bio,
+        voice_intro_url, is_verified_host, kyc_status, coin_balance, host_earnings_paise,
+        trust_score, is_online, is_busy, is_banned, terms_accepted_at, is_18_plus_confirmed, created_at
+      ) VALUES (
+        'user-admin-1', '+919000000000', 'ADMIN-01', 'Platform Ops', 'FEMALE', 'ADMIN',
+        '["ml","en","hi"]', '["Support"]', 'avatar-admin', 'Platform Moderation & Safety Lead',
+        NULL, 0, 'APPROVED', 0, 0,
+        100, 0, 0, 0, $1, 1, $1
+      )`,
+      [now]
+    );
+  }
+
+  if (!includeDemoUsers) {
+    return;
+  }
+
+  const existingUsers = await database.queryOne<{ count: number | string }>(
+    "SELECT COUNT(*) as count FROM users WHERE id != 'user-admin-1'"
+  );
   if (Number(existingUsers?.count ?? 0) > 0) {
     return;
   }
 
   const demoUsers = [
-    {
-      id: 'user-admin-1',
-      phone: '+919000000000',
-      public_handle: 'ADMIN-01',
-      nickname: 'Platform Ops',
-      gender: 'FEMALE',
-      role: 'ADMIN',
-      languages: JSON.stringify(['ml', 'en', 'hi']),
-      moods: JSON.stringify(['Support']),
-      avatar_id: 'avatar-admin',
-      bio: 'Platform Moderation & Safety Lead',
-      voice_intro_url: null,
-      is_verified_host: 0,
-      kyc_status: 'APPROVED',
-      coin_balance: 0,
-      host_earnings_paise: 0,
-      is_online: 0,
-    },
     {
       id: 'user-host-ml-1',
       phone: '+919000000101',
@@ -206,5 +215,34 @@ export async function seedDatabase(database: AppDatabase): Promise<void> {
       id, user_id, selfie_media_url, voice_sample_url, pan_number, upi_id, status, created_at
     ) VALUES ($1, 'user-host-pending-1', 'https://example.invalid/kyc/meera-selfie.jpg', 'https://example.invalid/kyc/meera-voice.webm', 'ABCDE1234F', 'meera@okicici', 'PENDING', $2)`,
     [crypto.randomUUID(), now]
+  );
+}
+
+const DEMO_USER_IDS = [
+  'user-host-ml-1',
+  'user-host-ta-1',
+  'user-host-hi-1',
+  'user-caller-1',
+  'user-host-pending-1',
+];
+
+export async function cleanupSeededDemoAccounts(database: AppDatabase): Promise<void> {
+  const now = new Date().toISOString();
+  for (const id of DEMO_USER_IDS) {
+    await database.execute(
+      `UPDATE users
+       SET is_online = 0,
+           is_busy = 0,
+           is_verified_host = 0,
+           is_banned = 1,
+           deleted_at = COALESCE(deleted_at, $1)
+       WHERE id = $2`,
+      [now, id]
+    );
+  }
+  await database.execute(
+    `UPDATE host_verifications
+     SET status = 'REJECTED'
+     WHERE user_id = 'user-host-pending-1' AND status = 'PENDING'`
   );
 }
