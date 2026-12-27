@@ -343,7 +343,15 @@ authRouter.post('/host-kyc', requireUser, async (req: AuthenticatedRequest, res)
          VALUES ($1, $2, $3, $4, $5, $6, 'PENDING', $7)`,
         [kycId, user.id, body.selfieMediaUrl, body.voiceSampleUrl, body.panNumber ?? null, body.upiId, now]
       );
-      await tx.execute("UPDATE users SET kyc_status = 'PENDING', role = 'HOST' WHERE id = $1", [user.id]);
+      const cleanVoiceSample = body.voiceSampleUrl?.trim();
+      const validVoiceUrl =
+        cleanVoiceSample && (cleanVoiceSample.startsWith('data:') || cleanVoiceSample.startsWith('http'))
+          ? cleanVoiceSample
+          : null;
+      await tx.execute(
+        "UPDATE users SET kyc_status = 'PENDING', role = 'HOST', voice_intro_url = COALESCE($2, voice_intro_url) WHERE id = $1",
+        [user.id, validVoiceUrl]
+      );
     });
 
     res.json({ kycId, status: 'PENDING' });
@@ -387,7 +395,15 @@ authRouter.post('/kyc', requireUser, async (req: AuthenticatedRequest, res) => {
           now,
         ]
       );
-      await tx.execute("UPDATE users SET kyc_status = 'PENDING', role = 'HOST' WHERE id = $1", [user.id]);
+      const cleanVoiceSample = body.voiceSampleUrl?.trim();
+      const validVoiceUrl =
+        cleanVoiceSample && (cleanVoiceSample.startsWith('data:') || cleanVoiceSample.startsWith('http'))
+          ? cleanVoiceSample
+          : null;
+      await tx.execute(
+        "UPDATE users SET kyc_status = 'PENDING', role = 'HOST', voice_intro_url = COALESCE($2, voice_intro_url) WHERE id = $1",
+        [user.id, validVoiceUrl]
+      );
     });
 
     res.json({ kycId, status: 'PENDING' });

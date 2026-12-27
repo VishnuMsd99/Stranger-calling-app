@@ -3,7 +3,9 @@ import 'package:flutter/material.dart';
 import '../../../app/app_state.dart';
 import '../../../app/theme.dart';
 import '../../../data/models/call_models.dart';
+import '../../../l10n/app_localizations.dart';
 import '../../core/avatar_art.dart';
+import 'host_kyc_page.dart';
 
 /// Dedicated Home ("Go Live") screen for Female Hosts.
 /// Hosts do not browse other female hosts; instead they toggle availability,
@@ -27,9 +29,11 @@ class HostHomeTab extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final me = appState.me!;
+    final l10n = AppLocalizations.of(context);
     final summary = appState.walletSummary;
     final onlineFavs = appState.favorites.where((f) => f.isOnline).toList();
-    final isLive = me.isOnline && !me.isBusy;
+    final isVerified = me.isVerifiedHost;
+    final isLive = isVerified && me.isOnline && !me.isBusy;
     final todayMins = summary?.dailyStreak?.todayMinutes ?? 0;
     final targetMins = summary?.dailyStreak?.targetMinutes ?? 30;
     final streakRatio = (todayMins / (targetMins > 0 ? targetMins : 30)).clamp(0.0, 1.0);
@@ -58,7 +62,9 @@ class HostHomeTab extends StatelessWidget {
                     ),
                     const SizedBox(height: 2),
                     Text(
-                      '${me.publicHandle} · Verified Host Desk',
+                      isVerified
+                          ? '${me.publicHandle} · Verified Host Desk'
+                          : '${me.publicHandle} · ${l10n?.verificationPending ?? 'Verification Pending'}',
                       style: const TextStyle(fontSize: 12, color: AppColors.textMuted, fontWeight: FontWeight.w600),
                     ),
                   ],
@@ -67,15 +73,19 @@ class HostHomeTab extends StatelessWidget {
               Container(
                 padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
                 decoration: BoxDecoration(
-                  color: me.kycStatus == 'APPROVED' ? AppColors.mintBg : AppColors.softViolet,
+                  color: isVerified || me.kycStatus == 'APPROVED' ? AppColors.mintBg : AppColors.softViolet,
                   borderRadius: BorderRadius.circular(999),
                 ),
                 child: Text(
-                  me.kycStatus == 'APPROVED' ? 'KYC Verified' : 'KYC: ${me.kycStatus}',
+                  isVerified || me.kycStatus == 'APPROVED'
+                      ? 'KYC Verified'
+                      : me.kycStatus == 'PENDING'
+                          ? 'Pending Approval'
+                          : 'KYC: ${me.kycStatus}',
                   style: TextStyle(
                     fontSize: 11,
                     fontWeight: FontWeight.w800,
-                    color: me.kycStatus == 'APPROVED' ? AppColors.mintDark : AppColors.accentViolet,
+                    color: isVerified || me.kycStatus == 'APPROVED' ? AppColors.mintDark : AppColors.accentViolet,
                   ),
                 ),
               ),
@@ -83,8 +93,129 @@ class HostHomeTab extends StatelessWidget {
           ),
           const SizedBox(height: 16),
 
-          // Primary Go Live / Availability Switch Card
-          Container(
+          // Primary Go Live Card OR Verification Pending Gate
+          if (!isVerified)
+            Container(
+              padding: const EdgeInsets.all(20),
+              decoration: BoxDecoration(
+                gradient: const LinearGradient(
+                  begin: Alignment.topLeft,
+                  end: Alignment.bottomRight,
+                  colors: [AppColors.darkCallBg, Color(0xFF2B1C54)],
+                ),
+                borderRadius: BorderRadius.circular(22),
+                boxShadow: [
+                  BoxShadow(
+                    color: AppColors.primaryPlum.withValues(alpha: 0.18),
+                    blurRadius: 18,
+                    offset: const Offset(0, 8),
+                  ),
+                ],
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                    decoration: BoxDecoration(
+                      color: Colors.white.withValues(alpha: 0.16),
+                      borderRadius: BorderRadius.circular(999),
+                    ),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Container(
+                          width: 8,
+                          height: 8,
+                          decoration: BoxDecoration(
+                            color: me.kycStatus == 'PENDING' ? const Color(0xFFFBBF24) : AppColors.coral,
+                            shape: BoxShape.circle,
+                          ),
+                        ),
+                        const SizedBox(width: 6),
+                        Text(
+                          l10n?.verificationPending ?? 'Verification Pending',
+                          style: const TextStyle(color: Colors.white, fontSize: 11, fontWeight: FontWeight.w800),
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(height: 14),
+                  Text(
+                    me.kycStatus == 'PENDING'
+                        ? (l10n?.pendingApprovalTitle ?? 'Verification Pending · Admin Approval')
+                        : (l10n?.completeKycTitle ?? 'Complete KYC Verification'),
+                    style: const TextStyle(color: Colors.white, fontSize: 20, fontWeight: FontWeight.w800),
+                  ),
+                  const SizedBox(height: 6),
+                  Text(
+                    me.kycStatus == 'PENDING'
+                        ? (l10n?.pendingApprovalSubtitle ??
+                            'Your KYC and voice sample are under review. Once Admin approves your account, you will appear on Host Live.')
+                        : (l10n?.completeKycSubtitle ??
+                            'Record a short voice sample and submit your UPI & PAN details for Admin approval before appearing on Host Live.'),
+                    style: const TextStyle(color: Color(0xFFE2E8F0), fontSize: 12.5, height: 1.45),
+                  ),
+                  const SizedBox(height: 16),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: SizedBox(
+                          height: 48,
+                          child: ElevatedButton.icon(
+                            onPressed: () {
+                              if (me.kycStatus == 'PENDING') {
+                                appState.refreshAll();
+                              } else {
+                                Navigator.of(context).push<void>(
+                                  MaterialPageRoute<void>(
+                                    builder: (_) => HostKycPage(appState: appState),
+                                  ),
+                                );
+                              }
+                            },
+                            style: ElevatedButton.styleFrom(
+                              backgroundColor: Colors.white,
+                              foregroundColor: AppColors.primaryPlum,
+                              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+                            ),
+                            icon: Icon(
+                              me.kycStatus == 'PENDING' ? Icons.refresh_rounded : Icons.verified_user_rounded,
+                              size: 19,
+                            ),
+                            label: Text(
+                              me.kycStatus == 'PENDING'
+                                  ? (l10n?.refreshStatus ?? 'Refresh Status')
+                                  : (l10n?.completeKycBtn ?? 'Complete KYC Verification'),
+                              style: const TextStyle(fontSize: 13.5, fontWeight: FontWeight.w800),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                  if (me.kycStatus == 'PENDING') ...[
+                    const SizedBox(height: 8),
+                    Align(
+                      alignment: Alignment.centerLeft,
+                      child: TextButton(
+                        onPressed: () {
+                          Navigator.of(context).push<void>(
+                            MaterialPageRoute<void>(
+                              builder: (_) => HostKycPage(appState: appState),
+                            ),
+                          );
+                        },
+                        style: TextButton.styleFrom(foregroundColor: const Color(0xFFD6CEEB)),
+                        child: const Text('Update voice or KYC details', style: TextStyle(fontSize: 12)),
+                      ),
+                    ),
+                  ],
+                ],
+              ),
+            )
+          else
+            Container(
             padding: const EdgeInsets.all(20),
             decoration: BoxDecoration(
               gradient: LinearGradient(
@@ -234,9 +365,11 @@ class HostHomeTab extends StatelessWidget {
                   ],
                 ),
                 const SizedBox(height: 4),
-                const Text(
-                  'Choose which calls boys see & can ring right now.',
-                  style: TextStyle(fontSize: 11.5, color: AppColors.textMuted),
+                Text(
+                  isVerified
+                      ? 'Choose which calls boys see & can ring right now.'
+                      : 'Pre-set Audio/Video modes; calls unlock after Admin verification.',
+                  style: const TextStyle(fontSize: 11.5, color: AppColors.textMuted),
                 ),
                 const SizedBox(height: 10),
                 _CallModeToggleTile(

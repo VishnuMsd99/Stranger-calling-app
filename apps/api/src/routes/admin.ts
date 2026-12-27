@@ -321,7 +321,7 @@ adminRouter.get('/users', requireAdmin, async (req, res) => {
   if (filter === 'online') {
     whereClauses.push('is_online = 1');
   } else if (filter === 'hosts') {
-    whereClauses.push("gender = 'FEMALE' AND is_verified_host = 1");
+    whereClauses.push("gender = 'FEMALE'");
   } else if (filter === 'callers') {
     whereClauses.push("gender = 'MALE'");
   } else if (filter === 'suspended') {

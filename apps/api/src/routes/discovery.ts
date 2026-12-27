@@ -329,6 +329,13 @@ discoveryRouter.post('/presence', requireUser, async (req: AuthenticatedRequest,
     const nextAudio = body.acceptsAudio ?? currentAudio;
     const nextVideo = body.acceptsVideo ?? currentVideo;
 
+    if (me.gender === 'FEMALE' && !me.is_verified_host && nextOnline) {
+      res.status(403).json({
+        error: 'Verification pending. Complete KYC and Admin approval before going live.',
+      });
+      return;
+    }
+
     if (!nextAudio && !nextVideo) {
       res.status(400).json({ error: 'Keep at least Audio or Video enabled, or switch to Offline.' });
       return;

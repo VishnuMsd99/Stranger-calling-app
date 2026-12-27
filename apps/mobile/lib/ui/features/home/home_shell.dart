@@ -2,11 +2,13 @@ import 'package:flutter/material.dart';
 
 import '../../../app/app_state.dart';
 import '../../../app/theme.dart';
+import '../../../l10n/app_localizations.dart';
 import '../../core/avatar_art.dart';
 import '../../core/widgets.dart';
 import '../call/incoming_call_screen.dart';
 import 'again_tab.dart';
 import 'host_home_tab.dart';
+import 'host_kyc_page.dart';
 import 'meet_tab.dart';
 import 'notifications_page.dart';
 import 'pin_favorites_tab.dart';
@@ -43,18 +45,20 @@ class _HomeShellState extends State<HomeShell> {
       );
     }
 
+    final l10n = AppLocalizations.of(context);
     final onlineFavCount = appState.favorites.where((f) => f.isOnline).length;
-    final firstLabel = isFemale ? 'Go Live' : 'Host Live';
-    const secondLabel = 'Calls';
-    final thirdLabel = isFemale ? 'Pin' : 'Favs';
-    final fourthLabel = isFemale ? 'Earnings' : 'Wallet';
+    final firstLabel = isFemale ? (l10n?.tabGoLive ?? 'Go Live') : (l10n?.tabHostLive ?? 'Host Live');
+    final secondLabel = l10n?.tabCalls ?? 'Calls';
+    final thirdLabel = isFemale ? (l10n?.tabPin ?? 'Pin') : (l10n?.tabFavs ?? 'Favs');
+    final fourthLabel = isFemale ? (l10n?.tabEarnings ?? 'Earnings') : (l10n?.tabWallet ?? 'Wallet');
+    final fifthLabel = l10n?.tabMe ?? 'Me';
 
     final navItems = [
       (icon: isFemale ? Icons.podcasts_rounded : Icons.graphic_eq_rounded, label: firstLabel, badge: 0),
       (icon: isFemale ? Icons.call_received_rounded : Icons.history_rounded, label: secondLabel, badge: 0),
       (icon: isFemale ? Icons.push_pin_rounded : Icons.favorite_rounded, label: thirdLabel, badge: onlineFavCount),
       (icon: isFemale ? Icons.payments_rounded : Icons.account_balance_wallet_rounded, label: fourthLabel, badge: 0),
-      (icon: Icons.person_rounded, label: 'Me', badge: 0),
+      (icon: Icons.person_rounded, label: fifthLabel, badge: 0),
     ];
 
     final pages = [
@@ -100,14 +104,28 @@ class _HomeShellState extends State<HomeShell> {
                   padding: const EdgeInsets.only(right: 6),
                   child: InkWell(
                     borderRadius: BorderRadius.circular(999),
-                    onTap: () => appState.toggleOnlinePresence(),
+                    onTap: () {
+                      if (!me.isVerifiedHost) {
+                        Navigator.of(context).push<void>(
+                          MaterialPageRoute<void>(
+                            builder: (_) => HostKycPage(appState: appState),
+                          ),
+                        );
+                        return;
+                      }
+                      appState.toggleOnlinePresence();
+                    },
                     child: Container(
                       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
                       decoration: BoxDecoration(
                         color: Colors.white,
                         borderRadius: BorderRadius.circular(999),
                         border: Border.all(
-                          color: me.isOnline ? AppColors.onlineGreen.withValues(alpha: 0.45) : AppColors.border,
+                          color: !me.isVerifiedHost
+                              ? AppColors.accentViolet.withValues(alpha: 0.35)
+                              : me.isOnline
+                                  ? AppColors.onlineGreen.withValues(alpha: 0.45)
+                                  : AppColors.border,
                         ),
                       ),
                       child: Row(
@@ -117,17 +135,29 @@ class _HomeShellState extends State<HomeShell> {
                             width: 7,
                             height: 7,
                             decoration: BoxDecoration(
-                              color: me.isOnline ? AppColors.onlineGreen : AppColors.textMuted,
+                              color: !me.isVerifiedHost
+                                  ? AppColors.accentViolet
+                                  : me.isOnline
+                                      ? AppColors.onlineGreen
+                                      : AppColors.textMuted,
                               shape: BoxShape.circle,
                             ),
                           ),
                           const SizedBox(width: 5),
                           Text(
-                            me.isOnline ? 'Live' : 'Offline',
+                            !me.isVerifiedHost
+                                ? 'KYC Pending'
+                                : me.isOnline
+                                    ? 'Live'
+                                    : 'Offline',
                             style: TextStyle(
                               fontSize: 11.5,
                               fontWeight: FontWeight.w800,
-                              color: me.isOnline ? AppColors.primaryPlum : AppColors.textMuted,
+                              color: !me.isVerifiedHost
+                                  ? AppColors.accentVioletDark
+                                  : me.isOnline
+                                      ? AppColors.primaryPlum
+                                      : AppColors.textMuted,
                             ),
                           ),
                         ],
@@ -167,6 +197,29 @@ class _HomeShellState extends State<HomeShell> {
                     ),
                   ),
                 ),
+              Padding(
+                padding: const EdgeInsets.only(right: 4),
+                child: InkWell(
+                  borderRadius: BorderRadius.circular(999),
+                  onTap: () => appState.setAppLocale(appState.locale.languageCode == 'ml' ? 'en' : 'ml'),
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
+                    decoration: BoxDecoration(
+                      color: AppColors.background,
+                      borderRadius: BorderRadius.circular(999),
+                      border: Border.all(color: AppColors.border),
+                    ),
+                    child: Text(
+                      appState.locale.languageCode == 'ml' ? 'മല' : 'EN',
+                      style: const TextStyle(
+                        fontSize: 11,
+                        fontWeight: FontWeight.w800,
+                        color: AppColors.primaryPlum,
+                      ),
+                    ),
+                  ),
+                ),
+              ),
               Padding(
                 padding: const EdgeInsets.only(right: 4),
                 child: IconButton(
@@ -251,7 +304,7 @@ class _HomeShellState extends State<HomeShell> {
                                 ),
                                 NavigationRailDestination(
                                   icon: Icon(isFemale ? Icons.call_received_rounded : Icons.history_rounded),
-                                  label: const Text(secondLabel),
+                                  label: Text(secondLabel),
                                 ),
                                 NavigationRailDestination(
                                   icon: Icon(isFemale ? Icons.push_pin_rounded : Icons.favorite_rounded),
@@ -261,7 +314,7 @@ class _HomeShellState extends State<HomeShell> {
                                   icon: Icon(isFemale ? Icons.payments_rounded : Icons.account_balance_wallet_rounded),
                                   label: Text(fourthLabel),
                                 ),
-                                const NavigationRailDestination(icon: Icon(Icons.person_rounded), label: Text('Me')),
+                                NavigationRailDestination(icon: const Icon(Icons.person_rounded), label: Text(fifthLabel)),
                               ],
                             ),
                             const VerticalDivider(width: 1),

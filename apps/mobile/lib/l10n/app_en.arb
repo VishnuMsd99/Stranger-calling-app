@@ -1,6 +1,6 @@
 {
   "@@locale": "en",
-  "appTitle": "Webtooliner",
+  "appTitle": "CareNlove",
   "@appTitle": {
     "description": "Application title"
   },
@@ -12,6 +12,20 @@
   "tabCoins": "Coins",
   "tabStudio": "Studio",
   "tabMe": "Me",
+  "tabHostLive": "Host Live",
+  "tabGoLive": "Go Live",
+  "tabCalls": "Calls",
+  "tabFavs": "Favs",
+  "tabWallet": "Wallet",
+  "tabEarnings": "Earnings",
   "endCall": "End",
-  "answerCall": "Answer call"
+  "answerCall": "Answer call",
+  "verificationPending": "Verification Pending",
+  "completeKycTitle": "Complete KYC Verification",
+  "completeKycSubtitle": "Record a short voice sample and submit your UPI & PAN details for Admin approval before appearing on Host Live.",
+  "completeKycBtn": "Complete KYC Verification",
+  "pendingApprovalTitle": "Verification Pending · Admin Approval",
+  "pendingApprovalSubtitle": "Your KYC and voice sample are under review. Once Admin approves your account, you will appear on Host Live.",
+  "refreshStatus": "Refresh Status",
+  "appLanguageLabel": "App Language"
 }

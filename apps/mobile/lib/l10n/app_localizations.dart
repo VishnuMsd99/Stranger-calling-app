@@ -101,7 +101,7 @@ abstract class AppLocalizations {
   /// Application title
   ///
   /// In en, this message translates to:
-  /// **'Webtooliner'**
+  /// **'CareNlove'**
   String get appTitle;
 
   /// No description provided for @tagline.
@@ -152,6 +152,42 @@ abstract class AppLocalizations {
   /// **'Me'**
   String get tabMe;
 
+  /// No description provided for @tabHostLive.
+  ///
+  /// In en, this message translates to:
+  /// **'Host Live'**
+  String get tabHostLive;
+
+  /// No description provided for @tabGoLive.
+  ///
+  /// In en, this message translates to:
+  /// **'Go Live'**
+  String get tabGoLive;
+
+  /// No description provided for @tabCalls.
+  ///
+  /// In en, this message translates to:
+  /// **'Calls'**
+  String get tabCalls;
+
+  /// No description provided for @tabFavs.
+  ///
+  /// In en, this message translates to:
+  /// **'Favs'**
+  String get tabFavs;
+
+  /// No description provided for @tabWallet.
+  ///
+  /// In en, this message translates to:
+  /// **'Wallet'**
+  String get tabWallet;
+
+  /// No description provided for @tabEarnings.
+  ///
+  /// In en, this message translates to:
+  /// **'Earnings'**
+  String get tabEarnings;
+
   /// No description provided for @endCall.
   ///
   /// In en, this message translates to:
@@ -163,6 +199,54 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Answer call'**
   String get answerCall;
+
+  /// No description provided for @verificationPending.
+  ///
+  /// In en, this message translates to:
+  /// **'Verification Pending'**
+  String get verificationPending;
+
+  /// No description provided for @completeKycTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Complete KYC Verification'**
+  String get completeKycTitle;
+
+  /// No description provided for @completeKycSubtitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Record a short voice sample and submit your UPI & PAN details for Admin approval before appearing on Host Live.'**
+  String get completeKycSubtitle;
+
+  /// No description provided for @completeKycBtn.
+  ///
+  /// In en, this message translates to:
+  /// **'Complete KYC Verification'**
+  String get completeKycBtn;
+
+  /// No description provided for @pendingApprovalTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Verification Pending · Admin Approval'**
+  String get pendingApprovalTitle;
+
+  /// No description provided for @pendingApprovalSubtitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Your KYC and voice sample are under review. Once Admin approves your account, you will appear on Host Live.'**
+  String get pendingApprovalSubtitle;
+
+  /// No description provided for @refreshStatus.
+  ///
+  /// In en, this message translates to:
+  /// **'Refresh Status'**
+  String get refreshStatus;
+
+  /// No description provided for @appLanguageLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'App Language'**
+  String get appLanguageLabel;
 }
 
 class _AppLocalizationsDelegate

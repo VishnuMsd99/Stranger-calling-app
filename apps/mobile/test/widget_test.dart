@@ -1,12 +1,14 @@
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
+import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:webtooliner_mobile/app/app_state.dart';
 import 'package:webtooliner_mobile/app/theme.dart';
+import 'package:webtooliner_mobile/l10n/app_localizations.dart';
 import 'package:webtooliner_mobile/data/models/call_models.dart';
 import 'package:webtooliner_mobile/data/models/user_profile.dart';
 import 'package:webtooliner_mobile/data/models/wallet_models.dart';
@@ -18,6 +20,7 @@ import 'package:webtooliner_mobile/ui/features/call/active_call_screen.dart';
 import 'package:webtooliner_mobile/ui/features/call/post_call_screen.dart';
 import 'package:webtooliner_mobile/ui/features/call/pre_call_screen.dart';
 import 'package:webtooliner_mobile/ui/features/home/home_shell.dart';
+import 'package:webtooliner_mobile/ui/features/home/host_kyc_page.dart';
 import 'package:webtooliner_mobile/ui/features/home/legal_safety_page.dart';
 import 'package:webtooliner_mobile/ui/features/home/notifications_page.dart';
 import 'package:webtooliner_mobile/ui/features/home/pin_favorites_tab.dart';
@@ -1530,5 +1533,80 @@ void main() {
     await tester.tap(find.text('18+ Safety'));
     await tester.pumpAndSettle();
     expect(find.text('Child Safety Standards (18+ & Zero CSAE)'), findsOneWidget);
+  });
+
+  testWidgets('Unverified female sees KYC Verification Pending gate and EN/ML UI toggle works', (
+    WidgetTester tester,
+  ) async {
+    SharedPreferences.setMockInitialValues({});
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.reset);
+
+    final girlState = AppState()
+      ..initialized = true
+      ..token = 'preview-demo-token'
+      ..me = _makeSelf(id: 'f-unverified', gender: 'FEMALE', nickname: 'Kavya_M').copyWith(
+        isVerifiedHost: false,
+        kycStatus: 'NONE',
+        isOnline: false,
+      );
+
+    await tester.pumpWidget(
+      ListenableBuilder(
+        listenable: girlState,
+        builder: (context, _) => MaterialApp(
+          theme: buildWebtoolinerTheme(),
+          locale: girlState.locale,
+          localizationsDelegates: const [
+            AppLocalizations.delegate,
+            GlobalMaterialLocalizations.delegate,
+            GlobalWidgetsLocalizations.delegate,
+            GlobalCupertinoLocalizations.delegate,
+          ],
+          supportedLocales: const [Locale('en'), Locale('ml')],
+          home: HomeShell(appState: girlState),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('KYC Pending'), findsOneWidget);
+    expect(find.text('Verification Pending'), findsOneWidget);
+    expect(find.text('Complete KYC Verification'), findsNWidgets(2)); // Title + CTA button
+    expect(find.text('Go Online Now'), findsNothing);
+
+    // Switch UI language from EN to ML
+    await tester.tap(find.text('EN'));
+    await tester.pumpAndSettle();
+    expect(girlState.locale.languageCode, 'ml');
+    expect(find.text('മല'), findsOneWidget);
+    expect(find.text('വെരിഫിക്കേഷൻ പെൻഡിങ്'), findsOneWidget);
+    expect(find.text('ഗോ ലൈവ്'), findsOneWidget);
+
+    // Pending Admin approval state
+    girlState.me = girlState.me!.copyWith(kycStatus: 'PENDING');
+    await girlState.setAppLocale('en');
+    await tester.pumpAndSettle();
+    expect(find.text('Verification Pending · Admin Approval'), findsOneWidget);
+    expect(find.text('Refresh Status'), findsOneWidget);
+
+    // HostKycPage renders cleanly
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: buildWebtoolinerTheme(),
+        home: HostKycPage(appState: girlState),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Host KYC & Voice Verification'), findsOneWidget);
+    await tester.scrollUntilVisible(
+      find.text('Submit KYC for Admin Approval'),
+      250,
+      scrollable: find.byType(Scrollable).first,
+    );
+    expect(find.text('Submit KYC for Admin Approval'), findsOneWidget);
+
+    girlState.dispose();
   });
 }

@@ -295,7 +295,8 @@ export async function loginOrCreateVerifiedPhoneUser(
     if (existing.is_banned) {
       throw new Error('Account suspended. You can submit an appeal from the support page.');
     }
-    await database.execute('UPDATE users SET is_online = 1 WHERE id = $1', [existing.id]);
+    const canAutoOnline = existing.gender !== 'FEMALE' || Boolean(existing.is_verified_host);
+    await database.execute('UPDATE users SET is_online = $1 WHERE id = $2', [canAutoOnline ? 1 : 0, existing.id]);
     const refreshed = await database.queryOne<UserRow>('SELECT * FROM users WHERE id = $1', [existing.id]);
     return { user: refreshed!, isNewUser: false };
   }
@@ -323,9 +324,9 @@ export async function loginOrCreateVerifiedPhoneUser(
       ) VALUES (
         $1, $2, $3, $4, $5, $6, $7, '["Chill Talk"]', 'avatar-1', '',
         0, 'NONE', $8, 0, 100,
-        1, 0, 0, $9, 1, $9
+        $9, 0, 0, $10, 1, $10
       )`,
-      [id, phone, handle, nickname, gender, role, languages, trialCoins, now]
+      [id, phone, handle, nickname, gender, role, languages, trialCoins, gender === 'FEMALE' ? 0 : 1, now]
     );
 
     if (trialCoins > 0) {

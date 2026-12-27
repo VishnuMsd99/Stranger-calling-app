@@ -865,8 +865,19 @@ class _ProfileTabState extends State<ProfileTab> {
                   iconBg: AppColors.softViolet,
                   iconColor: AppColors.accentViolet,
                   title: 'Change Language',
-                  subtitle: '${langOption.label} (${langOption.nativeName})',
+                  subtitle: 'Call language: ${langOption.label} (${langOption.nativeName})',
                   onTap: _openLanguageSheet,
+                ),
+                const Divider(height: 1, indent: 60, color: AppColors.border),
+                _ProfileMenuTile(
+                  icon: Icons.language_rounded,
+                  iconBg: AppColors.mintBg,
+                  iconColor: AppColors.mintDark,
+                  title: 'App Language (English / മലയാളം)',
+                  subtitle: appState.locale.languageCode == 'ml'
+                      ? 'മലയാളം സജീവം · Tap to switch to English'
+                      : 'English active · Tap to switch to മലയാളം',
+                  onTap: () => appState.setAppLocale(appState.locale.languageCode == 'ml' ? 'en' : 'ml'),
                 ),
                 const Divider(height: 1, indent: 60, color: AppColors.border),
                 _ProfileMenuTile(

@@ -143,11 +143,22 @@ class AuthRepository {
     return SelfProfile.fromJson((res['user'] as Map<String, dynamic>?) ?? const {});
   }
 
-  Future<void> submitKyc(String token, {required String upiId, required String panNumber}) async {
+  Future<void> submitKyc(
+    String token, {
+    required String upiId,
+    required String panNumber,
+    String? selfieMediaUrl,
+    String? voiceSampleUrl,
+  }) async {
     await _api.postJson(
       '/api/auth/kyc',
       token: token,
-      body: {'upiId': upiId, 'panNumber': panNumber},
+      body: {
+        'upiId': upiId,
+        'panNumber': panNumber,
+        if (selfieMediaUrl != null && selfieMediaUrl.trim().isNotEmpty) 'selfieMediaUrl': selfieMediaUrl.trim(),
+        if (voiceSampleUrl != null && voiceSampleUrl.trim().isNotEmpty) 'voiceSampleUrl': voiceSampleUrl.trim(),
+      },
     );
   }
 

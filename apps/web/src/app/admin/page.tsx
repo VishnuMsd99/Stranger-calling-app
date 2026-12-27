@@ -1020,6 +1020,11 @@ export default function AdminDashboardPage() {
                                   {t.verified}
                                 </span>
                               )}
+                              {u.gender === 'FEMALE' && u.is_verified_host === 0 && (
+                                <span className="rounded bg-[#f59e0b]/20 px-2 py-0.5 text-[10px] font-semibold text-[#fbbf24]">
+                                  Pending Host ({u.kyc_status || 'NONE'})
+                                </span>
+                              )}
                               {u.is_banned === 1 && (
                                 <span className="rounded bg-red-500/20 px-2 py-0.5 text-[10px] font-semibold text-red-300">
                                   {t.suspended}
