@@ -696,6 +696,7 @@ callsRouter.get('/:callId/status', requireUser, async (req: AuthenticatedRequest
     mutuallyRevealed: Boolean(call.caller_reveal_consent && call.callee_reveal_consent),
     durationSeconds: syncedDuration,
     inFreeVibeCheck: effectiveActive <= settings.freeVibeCheckSeconds,
+    totalCoinsCharged: call.coins_charged,
     callerCoinBalance: Number(payerRow?.coin_balance ?? 0),
     hostEarnedPaiseTotal: call.host_earned_paise,
     pendingVideoSwitch: call.call_type === 'AUDIO' ? getPendingVideoSwitchForUser(call.id, me.id) : null,
@@ -732,6 +733,8 @@ callsRouter.post('/:callId/heartbeat', requireUser, async (req: AuthenticatedReq
         totalCoinsCharged: result.totalCoinsCharged,
         callerCoinBalance: result.callerCoinBalance,
         hostEarnedPaiseTotal: result.hostEarnedPaiseTotal,
+        estimatedRemainingSeconds: result.estimatedRemainingSeconds,
+        lowBalanceWarning: result.lowBalanceWarning,
       };
       emitToUser(call.caller_id, 'call:tick', tickPayload);
       emitToUser(call.callee_id, 'call:tick', tickPayload);
@@ -1052,7 +1055,13 @@ callsRouter.post('/:callId/end', requireUser, async (req: AuthenticatedRequest, 
   }
   const updated = await db.queryOne<CallRow>('SELECT * FROM calls WHERE id = $1', [String(req.params.callId)]);
   const durationSeconds = updated ? computeSyncedDurationSeconds(updated) : 0;
-  res.json({ ended: true, callId: String(req.params.callId), durationSeconds });
+  res.json({
+    ended: true,
+    callId: String(req.params.callId),
+    durationSeconds,
+    coinsCharged: Number(updated?.coins_charged ?? 0),
+    hostEarnedPaiseTotal: Number(updated?.host_earned_paise ?? 0),
+  });
 });
 
 // Mutual 24h reconnect invitation ("Ask to meet again")

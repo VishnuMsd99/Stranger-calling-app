@@ -1,13 +1,16 @@
 import 'dart:async';
 import 'dart:math';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:in_app_purchase/in_app_purchase.dart';
 import 'package:livekit_client/livekit_client.dart';
 import 'package:wakelock_plus/wakelock_plus.dart';
 
 import '../../../app/app_state.dart';
 import '../../../app/theme.dart';
 import '../../../data/models/call_models.dart';
+import '../../../data/models/wallet_models.dart';
 import '../../../data/services/security_bridge.dart';
 import '../../core/avatar_art.dart';
 
@@ -80,12 +83,31 @@ class _ActiveCallScreenState extends State<ActiveCallScreen>
   Timer? _ringPoller;
   Timer? _previewVideoSwitchTimer;
   DateTime? _callStartAnchor;
+  DateTime? _lastHeartbeatAt;
   final List<void Function()> _socketUnsubs = [];
   bool _ended = false;
+  bool _lowBalanceSnacked = false;
+  bool _recharging = false;
+  String? _pendingPlayPackId;
+  List<CoinPack> _rechargePacks = const [];
+  StreamSubscription<List<PurchaseDetails>>? _purchaseSub;
+
+  int get _estimatedPaidSecondsLeft => _activeRatePerMin > 0 ? (_remainingCoins * 60) ~/ _activeRatePerMin : 0;
+
+  bool get _showLowBalanceBanner =>
+      _callAccepted &&
+      (widget.appState.me?.isMale ?? false) &&
+      (_estimatedPaidSecondsLeft <= 60 || _remainingCoins <= _activeRatePerMin);
+
+  int _expectedCoinsAt(int elapsedSeconds) {
+    final billable = max(0, elapsedSeconds - widget.session.freeVibeCheckSeconds);
+    return (billable * _activeRatePerMin) ~/ 60;
+  }
 
   void _syncElapsedFromServer(int? serverSec, {bool allowReset = false}) {
     final now = DateTime.now();
     if (allowReset) {
+      _lastHeartbeatAt ??= now;
       // Only reset when transitioning from RINGING -> ACTIVE and local clock hasn't advanced
       if (_callStartAnchor != null && _elapsedSeconds > 2) return;
       final startSec = serverSec ?? 0;
@@ -143,7 +165,33 @@ class _ActiveCallScreenState extends State<ActiveCallScreen>
   void initState() {
     super.initState();
     if (_callAccepted) {
-      _callStartAnchor = DateTime.now().subtract(Duration(seconds: _elapsedSeconds));
+      final now = DateTime.now();
+      _callStartAnchor = now.subtract(Duration(seconds: _elapsedSeconds));
+      _lastHeartbeatAt = now;
+    }
+    _rechargePacks = List<CoinPack>.from(widget.appState.packs);
+    if ((widget.appState.me?.isMale ?? false) &&
+        _rechargePacks.isEmpty &&
+        widget.appState.token != null &&
+        widget.appState.token != 'preview-demo-token') {
+      _loadRechargePacks();
+    }
+    if (!kIsWeb && (defaultTargetPlatform == TargetPlatform.android || defaultTargetPlatform == TargetPlatform.iOS)) {
+      try {
+        _purchaseSub = InAppPurchase.instance.purchaseStream.listen(
+          _onInCallPurchaseUpdated,
+          onError: (Object err) {
+            if (mounted) {
+              setState(() => _recharging = false);
+              ScaffoldMessenger.of(context).showSnackBar(
+                SnackBar(content: Text('Google Play Billing error: $err')),
+              );
+            }
+          },
+        );
+      } catch (_) {
+        // Store plugin unavailable in tests/unsupported hosts
+      }
     }
     WidgetsBinding.instance.addObserver(this);
     widget.appState.addListener(_onAppStateChanged);
@@ -160,6 +208,7 @@ class _ActiveCallScreenState extends State<ActiveCallScreen>
 
   @override
   void dispose() {
+    _purchaseSub?.cancel();
     widget.appState.removeListener(_onAppStateChanged);
     WidgetsBinding.instance.removeObserver(this);
     _tickTimer?.cancel();
@@ -484,17 +533,41 @@ class _ActiveCallScreenState extends State<ActiveCallScreen>
 
     _tickTimer = Timer.periodic(const Duration(seconds: 1), (_) {
       if (!_callAccepted || _ended || !mounted) return;
-      final perSec = (_activeRatePerMin / 60).round().clamp(1, 50);
+      final prevElapsed = _elapsedSeconds;
+      final wallElapsed = _callStartAnchor == null
+          ? _elapsedSeconds + 1
+          : DateTime.now().difference(_callStartAnchor!).inSeconds;
+      final nextElapsed = max(_elapsedSeconds + 1, wallElapsed);
+      final deltaCoins = max(0, _expectedCoinsAt(nextElapsed) - _expectedCoinsAt(prevElapsed));
       setState(() {
         _callStartAnchor ??= DateTime.now().subtract(Duration(seconds: _elapsedSeconds));
-        final wallElapsed = DateTime.now().difference(_callStartAnchor!).inSeconds;
-        _elapsedSeconds = max(_elapsedSeconds + 1, wallElapsed);
+        _elapsedSeconds = nextElapsed;
         _inFreePreview = _elapsedSeconds <= widget.session.freeVibeCheckSeconds;
         if (!_inFreePreview && (widget.appState.me?.isMale ?? false)) {
-          _remainingCoins = (_remainingCoins - perSec).clamp(0, 9999999);
-          _coinsSpent += perSec;
+          _remainingCoins = (_remainingCoins - deltaCoins).clamp(0, 9999999);
+          _coinsSpent += deltaCoins;
         }
       });
+      if (!_lowBalanceSnacked &&
+          _showLowBalanceBanner &&
+          !_inFreePreview &&
+          _estimatedPaidSecondsLeft <= 45) {
+        _lowBalanceSnacked = true;
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              _estimatedPaidSecondsLeft > 0
+                  ? 'Low Heart balance (~${_estimatedPaidSecondsLeft}s left). Tap Add Coins to avoid disconnection.'
+                  : 'Heart balance empty! Tap Add Coins now to keep talking.',
+            ),
+            action: SnackBarAction(
+              label: 'Add Coins',
+              onPressed: _openInCallRechargeSheet,
+            ),
+            duration: const Duration(seconds: 4),
+          ),
+        );
+      }
     });
 
     final syncSeconds = widget.session.isInitiator ? 5 : 3;
@@ -504,7 +577,10 @@ class _ActiveCallScreenState extends State<ActiveCallScreen>
       if (token == null || token == 'preview-demo-token') return;
       try {
         if (widget.session.isInitiator) {
-          final res = await widget.appState.callRepo.sendHeartbeat(token, widget.session.callId, deltaSeconds: 5);
+          final now = DateTime.now();
+          final delta = _lastHeartbeatAt == null ? 5 : now.difference(_lastHeartbeatAt!).inSeconds.clamp(1, 60);
+          _lastHeartbeatAt = now;
+          final res = await widget.appState.callRepo.sendHeartbeat(token, widget.session.callId, deltaSeconds: delta);
           if (_ended || !mounted) return;
           setState(() {
             _syncVideoSwitchFromPayload(res);
@@ -530,6 +606,7 @@ class _ActiveCallScreenState extends State<ActiveCallScreen>
             _syncVideoSwitchFromPayload(st);
             _syncElapsedFromServer((st['durationSeconds'] as num?)?.toInt());
             _inFreePreview = st['inFreeVibeCheck'] as bool? ?? _inFreePreview;
+            _coinsSpent = (st['totalCoinsCharged'] as num?)?.toInt() ?? _coinsSpent;
             _remainingCoins = (st['callerCoinBalance'] as num?)?.toInt() ?? _remainingCoins;
             _hostEarnedPaise = (st['hostEarnedPaiseTotal'] as num?)?.toInt() ?? _hostEarnedPaise;
           });
@@ -575,6 +652,12 @@ class _ActiveCallScreenState extends State<ActiveCallScreen>
       try {
         final endRes = await widget.appState.callRepo.endCall(token, widget.session.callId, reason: reason);
         serverDur = (endRes['durationSeconds'] as num?)?.toInt();
+        if (endRes['coinsCharged'] is num) {
+          _coinsSpent = (endRes['coinsCharged'] as num).toInt();
+        }
+        if (endRes['hostEarnedPaiseTotal'] is num) {
+          _hostEarnedPaise = (endRes['hostEarnedPaiseTotal'] as num).toInt();
+        }
       } catch (_) {}
     }
     _finishLocally(reason, serverDurationSeconds: serverDur);
@@ -1045,6 +1128,282 @@ class _ActiveCallScreenState extends State<ActiveCallScreen>
     );
   }
 
+  Future<void> _loadRechargePacks() async {
+    try {
+      final fetched = await widget.appState.walletRepo.fetchPacks();
+      if (mounted && fetched.isNotEmpty) {
+        setState(() => _rechargePacks = fetched);
+      }
+    } catch (_) {}
+  }
+
+  void _applyRechargedBalance(int nextBalance, int addedCoins) {
+    if (!mounted) return;
+    setState(() {
+      _remainingCoins = nextBalance;
+      _lowBalanceSnacked = false;
+      _recharging = false;
+    });
+    widget.appState.updateCoinBalanceLocally(nextBalance);
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text('Added $addedCoins Hearts! Balance: $nextBalance')),
+    );
+  }
+
+  Future<void> _onInCallPurchaseUpdated(List<PurchaseDetails> purchases) async {
+    final t = widget.appState.token;
+    final activePacks = _rechargePacks.isNotEmpty ? _rechargePacks : widget.appState.packs;
+    for (final purchase in purchases) {
+      if (purchase.status == PurchaseStatus.pending) {
+        if (mounted) setState(() => _recharging = true);
+        continue;
+      }
+      if (purchase.status == PurchaseStatus.error) {
+        if (mounted) {
+          setState(() => _recharging = false);
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(content: Text(purchase.error?.message ?? 'Purchase cancelled or failed')),
+          );
+        }
+      } else if (purchase.status == PurchaseStatus.purchased || purchase.status == PurchaseStatus.restored) {
+        final matchingPack = activePacks.cast<CoinPack?>().firstWhere(
+              (p) => p?.playSku == purchase.productID || p?.id == _pendingPlayPackId,
+              orElse: () => null,
+            );
+        if (t != null && matchingPack != null) {
+          try {
+            final res = await widget.appState.walletRepo.verifyGooglePlayPurchase(
+              t,
+              packId: matchingPack.id,
+              purchaseToken: purchase.verificationData.serverVerificationData,
+            );
+            final newBal = res['coinBalance'] is num
+                ? (res['coinBalance'] as num).toInt()
+                : _remainingCoins + matchingPack.totalCoins;
+            _applyRechargedBalance(newBal, matchingPack.totalCoins);
+          } catch (e) {
+            if (mounted) {
+              setState(() => _recharging = false);
+              ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(e.toString())));
+            }
+          }
+        }
+      }
+      if (purchase.pendingCompletePurchase) {
+        await InAppPurchase.instance.completePurchase(purchase);
+      }
+      if (mounted) setState(() => _recharging = false);
+    }
+  }
+
+  Future<void> _buyPackInCall(CoinPack pack, void Function(void Function()) setSheetState) async {
+    final t = widget.appState.token;
+    if (t == null || _recharging) return;
+    setSheetState(() => _recharging = true);
+    setState(() => _recharging = true);
+    try {
+      if (t == 'preview-demo-token') {
+        final nextBal = _remainingCoins + pack.totalCoins;
+        _applyRechargedBalance(nextBal, pack.totalCoins);
+        if (mounted && Navigator.of(context).canPop()) Navigator.of(context).pop();
+        return;
+      }
+      if (!kIsWeb && (defaultTargetPlatform == TargetPlatform.android || defaultTargetPlatform == TargetPlatform.iOS)) {
+        var available = false;
+        ProductDetailsResponse? response;
+        try {
+          final iap = InAppPurchase.instance;
+          available = await iap.isAvailable().timeout(const Duration(seconds: 4));
+          if (available) {
+            response = await iap.queryProductDetails({pack.playSku}).timeout(const Duration(seconds: 5));
+          }
+          if (available && response != null && response.productDetails.isNotEmpty) {
+            _pendingPlayPackId = pack.id;
+            await iap.buyConsumable(
+              purchaseParam: PurchaseParam(productDetails: response.productDetails.first),
+              autoConsume: true,
+            );
+            if (mounted && Navigator.of(context).canPop()) Navigator.of(context).pop();
+            return;
+          }
+        } catch (_) {
+          available = false;
+        }
+        if (!widget.appState.paymentSandboxEnabled) {
+          if (mounted) {
+            ScaffoldMessenger.of(context).showSnackBar(
+              SnackBar(
+                content: Text(
+                  !available
+                      ? 'Google Play Billing is unavailable on this device.'
+                      : 'Play Store product "${pack.playSku}" is not configured yet.',
+                ),
+              ),
+            );
+          }
+          return;
+        }
+        if (!mounted) return;
+        final confirmTest = await showDialog<bool>(
+          context: context,
+          builder: (ctx) => AlertDialog(
+            title: const Text('Test Payment (Sandbox)'),
+            content: Text(
+              'Play Store billing products are not live yet. Complete a sandbox test recharge for ${pack.totalCoins} Hearts (₹${pack.priceInr})?',
+            ),
+            actions: [
+              TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
+              ElevatedButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Complete Test Pay')),
+            ],
+          ),
+        );
+        if (confirmTest != true) return;
+      }
+
+      final order = await widget.appState.walletRepo.createOrder(t, pack.id);
+      if (order['provider'] == 'RAZORPAY') {
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(content: Text('Use Google Play Billing on Android to purchase hearts.')),
+          );
+        }
+        return;
+      }
+      final verified = await widget.appState.walletRepo.verifyOrder(
+        t,
+        orderId: (order['orderId'] as String?) ?? '',
+        providerOrderId: (order['providerOrderId'] as String?) ?? '',
+        providerPaymentId: 'pay_incall_${DateTime.now().millisecondsSinceEpoch}',
+      );
+      final newBal = verified['coinBalance'] is num
+          ? (verified['coinBalance'] as num).toInt()
+          : _remainingCoins + pack.totalCoins;
+      _applyRechargedBalance(newBal, pack.totalCoins);
+      if (mounted && Navigator.of(context).canPop()) Navigator.of(context).pop();
+    } catch (e) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(e.toString())));
+    } finally {
+      if (mounted) {
+        setState(() => _recharging = false);
+        setSheetState(() {});
+      }
+    }
+  }
+
+  Future<void> _openInCallRechargeSheet() async {
+    if (_rechargePacks.isEmpty && widget.appState.packs.isNotEmpty) {
+      _rechargePacks = List<CoinPack>.from(widget.appState.packs);
+    } else if (_rechargePacks.isEmpty &&
+        widget.appState.token != null &&
+        widget.appState.token != 'preview-demo-token') {
+      await _loadRechargePacks();
+    }
+    if (!mounted) return;
+    final packsToShow = _rechargePacks.isNotEmpty ? _rechargePacks : widget.appState.packs;
+
+    await showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.white,
+      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(24))),
+      builder: (ctx) => StatefulBuilder(
+        builder: (_, setSheetState) => SafeArea(
+          child: ConstrainedBox(
+            constraints: BoxConstraints(maxHeight: MediaQuery.of(ctx).size.height * 0.75),
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.fromLTRB(18, 16, 18, 22),
+              child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Row(
+                  children: [
+                    const Icon(Icons.favorite_rounded, color: AppColors.coral, size: 22),
+                    const SizedBox(width: 8),
+                    const Expanded(
+                      child: Text(
+                        'Quick Top-Up (Stay in Call)',
+                        style: TextStyle(fontSize: 17, fontWeight: FontWeight.w800, color: AppColors.primaryPlum),
+                      ),
+                    ),
+                    IconButton(onPressed: () => Navigator.pop(ctx), icon: const Icon(Icons.close_rounded)),
+                  ],
+                ),
+                Text(
+                  'Balance: $_remainingCoins Hearts (~${_estimatedPaidSecondsLeft}s left at $_activeRatePerMin c/min)',
+                  style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: AppColors.textMuted),
+                ),
+                const SizedBox(height: 12),
+                if (packsToShow.isEmpty)
+                  const Padding(
+                    padding: EdgeInsets.symmetric(vertical: 18),
+                    child: Center(
+                      child: Text('Loading Heart packs...', style: TextStyle(color: AppColors.textMuted)),
+                    ),
+                  )
+                else
+                  ...packsToShow.take(4).map((pack) {
+                    return Padding(
+                      padding: const EdgeInsets.only(bottom: 8),
+                      child: InkWell(
+                        onTap: _recharging ? null : () => _buyPackInCall(pack, setSheetState),
+                        borderRadius: BorderRadius.circular(16),
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+                          decoration: BoxDecoration(
+                            color: AppColors.background,
+                            borderRadius: BorderRadius.circular(16),
+                            border: Border.all(color: AppColors.border),
+                          ),
+                          child: Row(
+                            children: [
+                              Expanded(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text(
+                                      '${pack.title} · ${pack.totalCoins} ♥',
+                                      style: const TextStyle(
+                                        fontWeight: FontWeight.w800,
+                                        fontSize: 13.5,
+                                        color: AppColors.primaryPlum,
+                                      ),
+                                    ),
+                                    if (pack.bonusCoins > 0)
+                                      Text(
+                                        'Includes +${pack.bonusCoins} bonus Hearts',
+                                        style: const TextStyle(
+                                          fontSize: 11,
+                                          fontWeight: FontWeight.w700,
+                                          color: AppColors.mintDark,
+                                        ),
+                                      ),
+                                  ],
+                                ),
+                              ),
+                              ElevatedButton(
+                                onPressed: _recharging ? null : () => _buyPackInCall(pack, setSheetState),
+                                style: ElevatedButton.styleFrom(
+                                  minimumSize: const Size(74, 38),
+                                  padding: const EdgeInsets.symmetric(horizontal: 14),
+                                ),
+                                child: Text(_recharging ? '...' : '₹${pack.priceInr}'),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    );
+                  }),
+              ],
+            ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
   Widget _buildVoiceAvatar({required double size, required bool ringing}) {
     final speaking = _peerSpeaking || _selfSpeaking;
     final ringColor = ringing
@@ -1221,33 +1580,40 @@ class _ActiveCallScreenState extends State<ActiveCallScreen>
                 children: [
                   // Top Status & Balance Bar
                   Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
-                      Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 6),
-                        decoration: BoxDecoration(
-                          color: AppColors.darkCallSurface,
-                          borderRadius: BorderRadius.circular(999),
-                          border: Border.all(color: AppColors.darkCallBorder),
-                        ),
-                        child: Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Icon(
-                              _activeCallType == 'VIDEO' ? Icons.videocam_rounded : Icons.graphic_eq_rounded,
-                              size: 14,
-                              color: _callAccepted ? AppColors.onlineGreen : const Color(0xFFC4B5FD),
-                            ),
-                            const SizedBox(width: 5),
-                            Text(
-                              !_callAccepted
-                                  ? (_activeCallType == 'VIDEO' ? 'Calling Video' : 'Calling Voice')
-                                  : (_activeCallType == 'VIDEO' ? 'Video Call · Private' : 'HD Audio · Private'),
-                              style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w800, color: Colors.white),
-                            ),
-                          ],
+                      Flexible(
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                          decoration: BoxDecoration(
+                            color: AppColors.darkCallSurface,
+                            borderRadius: BorderRadius.circular(999),
+                            border: Border.all(color: AppColors.darkCallBorder),
+                          ),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Icon(
+                                _activeCallType == 'VIDEO' ? Icons.videocam_rounded : Icons.graphic_eq_rounded,
+                                size: 14,
+                                color: _callAccepted ? AppColors.onlineGreen : const Color(0xFFC4B5FD),
+                              ),
+                              const SizedBox(width: 5),
+                              Flexible(
+                                child: Text(
+                                  !_callAccepted
+                                      ? (_activeCallType == 'VIDEO' ? 'Calling Video' : 'Calling Voice')
+                                      : (_activeCallType == 'VIDEO' ? 'Video Call · Private' : 'HD Audio · Private'),
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w800, color: Colors.white),
+                                ),
+                              ),
+                            ],
+                          ),
                         ),
                       ),
-                      const Spacer(),
+                      const SizedBox(width: 8),
                       if (_callAccepted && _activeCard != null) ...[
                         InkWell(
                           borderRadius: BorderRadius.circular(999),
@@ -1264,20 +1630,35 @@ class _ActiveCallScreenState extends State<ActiveCallScreen>
                         ),
                         const SizedBox(width: 8),
                       ],
-                      Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 6),
-                        decoration: BoxDecoration(
-                          color: AppColors.darkCallSurface,
-                          borderRadius: BorderRadius.circular(999),
-                          border: Border.all(color: AppColors.darkCallBorder),
-                        ),
-                        child: Text(
-                          isMale ? '♥ $_remainingCoins' : '+₹${(_hostEarnedPaise / 100).toStringAsFixed(2)}',
-                          style: TextStyle(
-                            fontSize: 12,
-                            fontWeight: FontWeight.w800,
-                            color: isMale ? const Color(0xFFFDA4AF) : const Color(0xFF6EE7B7),
-                            fontFeatures: AppColors.tabularFigures,
+                      InkWell(
+                        onTap: isMale ? _openInCallRechargeSheet : null,
+                        borderRadius: BorderRadius.circular(999),
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 6),
+                          decoration: BoxDecoration(
+                            color: _showLowBalanceBanner ? AppColors.danger.withValues(alpha: 0.25) : AppColors.darkCallSurface,
+                            borderRadius: BorderRadius.circular(999),
+                            border: Border.all(
+                              color: _showLowBalanceBanner ? AppColors.coral : AppColors.darkCallBorder,
+                            ),
+                          ),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Text(
+                                isMale ? '♥ $_remainingCoins' : '+₹${(_hostEarnedPaise / 100).toStringAsFixed(2)}',
+                                style: TextStyle(
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.w800,
+                                  color: isMale ? const Color(0xFFFDA4AF) : const Color(0xFF6EE7B7),
+                                  fontFeatures: AppColors.tabularFigures,
+                                ),
+                              ),
+                              if (isMale) ...[
+                                const SizedBox(width: 5),
+                                const Icon(Icons.add_circle_rounded, size: 14, color: Color(0xFFFDA4AF)),
+                              ],
+                            ],
                           ),
                         ),
                       ),
@@ -1646,6 +2027,51 @@ class _ActiveCallScreenState extends State<ActiveCallScreen>
                     ),
                   ],
 
+                  if (_showLowBalanceBanner) ...[
+                    const SizedBox(height: 10),
+                    Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                      decoration: BoxDecoration(
+                        color: (_estimatedPaidSecondsLeft <= 20 ? AppColors.danger : const Color(0xFFD97706))
+                            .withValues(alpha: 0.22),
+                        borderRadius: BorderRadius.circular(16),
+                        border: Border.all(
+                          color: _estimatedPaidSecondsLeft <= 20 ? AppColors.coral : const Color(0xFFFBBF24),
+                        ),
+                      ),
+                      child: Row(
+                        children: [
+                          Icon(
+                            Icons.warning_amber_rounded,
+                            size: 18,
+                            color: _estimatedPaidSecondsLeft <= 20 ? const Color(0xFFFDA4AF) : const Color(0xFFFDE68A),
+                          ),
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: Text(
+                              _estimatedPaidSecondsLeft <= 0
+                                  ? 'Heart balance is empty! Recharge now to keep talking.'
+                                  : 'Low balance · ~${_estimatedPaidSecondsLeft}s left. Recharge to stay on call.',
+                              style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700, color: Colors.white),
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                          ElevatedButton(
+                            onPressed: _openInCallRechargeSheet,
+                            style: ElevatedButton.styleFrom(
+                              backgroundColor: AppColors.coral,
+                              foregroundColor: Colors.white,
+                              minimumSize: const Size(0, 34),
+                              padding: const EdgeInsets.symmetric(horizontal: 12),
+                              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                            ),
+                            child: const Text('Add Coins', style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w800)),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+
                   const SizedBox(height: 12),
 
                   // Primary Video Toggle CTA (when connected, unless incoming prompt is already shown or Video disabled)
@@ -1700,6 +2126,7 @@ class _ActiveCallScreenState extends State<ActiveCallScreen>
                           onTap: () {
                             setState(() => _speakerOn = !_speakerOn);
                             SecurityBridge.setSpeakerphone(_speakerOn);
+                            AudioManager.instance.setSpeakerOutputPreferred(_speakerOn, force: _speakerOn).catchError((_) {});
                           },
                         ),
                         _DockButton(
@@ -1769,6 +2196,7 @@ class _ActiveCallScreenState extends State<ActiveCallScreen>
                             onTap: () {
                               setState(() => _speakerOn = !_speakerOn);
                               SecurityBridge.setSpeakerphone(_speakerOn);
+                              AudioManager.instance.setSpeakerOutputPreferred(_speakerOn, force: _speakerOn).catchError((_) {});
                             },
                           ),
                         ),

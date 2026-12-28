@@ -6,6 +6,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:webtooliner_mobile/app/app_router.dart';
 import 'package:webtooliner_mobile/app/app_state.dart';
 import 'package:webtooliner_mobile/app/theme.dart';
 import 'package:webtooliner_mobile/l10n/app_localizations.dart';
@@ -1806,5 +1807,138 @@ void main() {
     expect(find.text('Claimed Today · Streak 1'), findsOneWidget);
 
     state.dispose();
+  });
+
+  testWidgets('PostCallScreen back button dismisses receipt and returns to Home for both Boy and Girl', (tester) async {
+    SharedPreferences.setMockInitialValues(<String, Object>{});
+    for (final gender in <String>['MALE', 'FEMALE']) {
+      final state = AppState()
+        ..initialized = true
+        ..token = 'preview-demo-token'
+        ..me = _makeSelf(id: 'usr-$gender', gender: gender, nickname: gender == 'FEMALE' ? 'Nila_M' : 'Arjun_99')
+        ..callReceipt = CallEndSummary(
+          callId: 'call-back-$gender',
+          callType: 'AUDIO',
+          topic: 'Chill Talk',
+          language: 'ml',
+          peer: _makePeer(id: 'peer-$gender', gender: gender == 'FEMALE' ? 'MALE' : 'FEMALE', nickname: 'Peer'),
+          durationSeconds: 45,
+          coinsSpent: 60,
+          hostEarnedPaise: 300,
+          freeVibeCheckSeconds: 15,
+        );
+      final router = createAppRouter(state);
+      await tester.pumpWidget(
+        MaterialApp.router(
+          theme: buildWebtoolinerTheme(),
+          routerConfig: router,
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.byType(PostCallScreen), findsOneWidget);
+
+      await tester.tap(find.byIcon(Icons.arrow_back_rounded));
+      await tester.pumpAndSettle();
+
+      expect(state.callReceipt, isNull);
+      expect(find.byType(PostCallScreen), findsNothing);
+      expect(find.byType(HomeShell), findsOneWidget);
+      state.dispose();
+    }
+  });
+
+  testWidgets('ActiveCallScreen shows low-balance warning and Quick Top-Up updates coins mid-call', (tester) async {
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.reset);
+
+    final state = AppState()
+      ..initialized = true
+      ..token = 'preview-demo-token'
+      ..me = _makeSelf(id: 'm-low', gender: 'MALE', nickname: 'Arjun_99').copyWith(coinBalance: 60)
+      ..packs = const <CoinPack>[
+        CoinPack(
+          id: 'pack-starter',
+          title: 'Starter Pack',
+          coins: 450,
+          bonusCoins: 0,
+          totalCoins: 450,
+          priceInrPaise: 4900,
+          priceInr: 49,
+          playSku: 'stranger_coins_450',
+        ),
+      ];
+
+    final session = _makeSession(_makePeer(id: 'f-low', gender: 'FEMALE', nickname: 'Nila_M'));
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: buildWebtoolinerTheme(),
+        home: ActiveCallScreen(appState: state, session: session),
+      ),
+    );
+    await tester.pump();
+
+    expect(find.textContaining('Low balance'), findsOneWidget);
+    expect(find.text('Add Coins'), findsOneWidget);
+
+    await tester.tap(find.text('Add Coins'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 500));
+
+    expect(find.text('Quick Top-Up (Stay in Call)'), findsOneWidget);
+    await tester.ensureVisible(find.text('₹49'));
+    await tester.tap(find.text('₹49'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+
+    expect(state.me?.coinBalance, 510);
+    expect(find.text('♥ 510'), findsOneWidget);
+    expect(find.textContaining('Low balance'), findsNothing);
+
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pump();
+    state.dispose();
+  });
+
+  testWidgets('HostKycPage allows Voice-only KYC submission without Selfie Photo, UPI, or PAN', (tester) async {
+    String? postedUpi;
+    String? postedVoice;
+    final mockHttp = MockClient((req) async {
+      if (req.url.path == '/api/auth/kyc') {
+        final body = jsonDecode(req.body) as Map<String, dynamic>;
+        postedUpi = body['upiId'] as String?;
+        postedVoice = body['voiceSampleUrl'] as String?;
+        return http.Response(jsonEncode(<String, dynamic>{'kycId': 'kyc-1', 'status': 'PENDING'}), 200);
+      }
+      return http.Response(jsonEncode(<String, dynamic>{}), 200);
+    });
+
+    final girlState = AppState(apiClient: ApiClient(baseUrl: 'http://127.0.0.1:0', client: mockHttp))
+      ..initialized = true
+      ..token = 'tok-kyc-voice'
+      ..me = _makeSelf(id: 'f-kyc', gender: 'FEMALE', nickname: 'Nila_M')
+          .copyWith(voiceIntroUrl: 'https://carenlove.in/sample.m4a', kycStatus: 'NONE', isVerifiedHost: false);
+
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: buildWebtoolinerTheme(),
+        home: HostKycPage(appState: girlState),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.textContaining('Required'), findsOneWidget);
+    expect(find.textContaining('Optional'), findsWidgets);
+
+    await tester.drag(find.byType(ListView), const Offset(0, -400));
+    await tester.pumpAndSettle();
+    final submitBtn = find.text('Submit KYC for Admin Approval');
+    await tester.tap(submitBtn);
+    await tester.pumpAndSettle();
+
+    expect(postedVoice, 'https://carenlove.in/sample.m4a');
+    expect(postedUpi, '');
+    girlState.dispose();
   });
 }

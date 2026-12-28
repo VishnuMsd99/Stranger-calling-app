@@ -125,12 +125,23 @@ class _PostCallScreenState extends State<PostCallScreen> {
     final durationFormatted = _formatDuration(totalDuration);
     final paidFormatted = _formatDuration(paidSeconds);
 
-    return Scaffold(
-      backgroundColor: AppColors.background,
-      appBar: AppBar(
-        backgroundColor: Colors.white,
-        surfaceTintColor: Colors.transparent,
-        title: Row(
+    return PopScope(
+      canPop: false,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop) {
+          widget.appState.dismissReceipt();
+        }
+      },
+      child: Scaffold(
+        backgroundColor: AppColors.background,
+        appBar: AppBar(
+          backgroundColor: Colors.white,
+          surfaceTintColor: Colors.transparent,
+          leading: IconButton(
+            onPressed: widget.appState.dismissReceipt,
+            icon: const Icon(Icons.arrow_back_rounded),
+          ),
+          title: Row(
           children: [
             const Flexible(child: CareNloveBrandHeader(iconSize: 30, fontSize: 16.5)),
             const SizedBox(width: 8),
@@ -182,6 +193,7 @@ class _PostCallScreenState extends State<PostCallScreen> {
           ),
         ),
       ),
+    ),
     );
   }
 
@@ -501,6 +513,29 @@ class _PostCallScreenState extends State<PostCallScreen> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
+        if (widget.summary.reason == 'INSUFFICIENT_COINS') ...[
+          Container(
+            margin: const EdgeInsets.only(bottom: 12),
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
+            decoration: BoxDecoration(
+              color: AppColors.coralBg,
+              borderRadius: BorderRadius.circular(16),
+              border: Border.all(color: AppColors.coral.withValues(alpha: 0.35)),
+            ),
+            child: const Row(
+              children: [
+                Icon(Icons.account_balance_wallet_outlined, color: AppColors.coral, size: 20),
+                SizedBox(width: 10),
+                Expanded(
+                  child: Text(
+                    'Call ended because your Heart balance reached 0. Recharge in Wallet to talk longer.',
+                    style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: AppColors.primaryPlum),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
         // Midnight-Plum Call Receipt Card
         Container(
           clipBehavior: Clip.antiAlias,

@@ -321,15 +321,18 @@ authRouter.post('/host-kyc', requireUser, async (req: AuthenticatedRequest, res)
       .object({
         selfieMediaUrl: z
           .string()
-          .min(5)
           .max(350000)
-          .refine((val) => isValidMediaInput(val, 'image'), 'Upload a valid selfie photo (JPEG/PNG/WebP under 250KB)'),
+          .refine(
+            (val) => !val.trim() || isValidMediaInput(val, 'image'),
+            'Upload a valid selfie photo (JPEG/PNG/WebP under 250KB)'
+          )
+          .optional(),
         voiceSampleUrl: z
           .string()
           .min(5)
           .max(350000)
           .refine((val) => isValidMediaInput(val, 'audio'), 'Record or upload a valid voice sample under 250KB'),
-        upiId: z.string().min(4).max(80),
+        upiId: z.string().max(80).optional(),
         panNumber: z.string().max(15).optional(),
       })
       .parse(req.body);
@@ -341,7 +344,15 @@ authRouter.post('/host-kyc', requireUser, async (req: AuthenticatedRequest, res)
       await tx.execute(
         `INSERT INTO host_verifications (id, user_id, selfie_media_url, voice_sample_url, pan_number, upi_id, status, created_at)
          VALUES ($1, $2, $3, $4, $5, $6, 'PENDING', $7)`,
-        [kycId, user.id, body.selfieMediaUrl, body.voiceSampleUrl, body.panNumber ?? null, body.upiId, now]
+        [
+          kycId,
+          user.id,
+          body.selfieMediaUrl?.trim() || user.avatar_id || 'voice-only-kyc',
+          body.voiceSampleUrl,
+          body.panNumber?.trim() || null,
+          body.upiId?.trim() || '',
+          now,
+        ]
       );
       const cleanVoiceSample = body.voiceSampleUrl?.trim();
       const validVoiceUrl =
@@ -371,12 +382,19 @@ authRouter.post('/kyc', requireUser, async (req: AuthenticatedRequest, res) => {
 
     const body = z
       .object({
-        upiId: z.string().min(4).max(80),
+        upiId: z.string().max(80).optional(),
         panNumber: z.string().max(15).optional(),
         selfieMediaUrl: z.string().max(350000).optional(),
         voiceSampleUrl: z.string().max(350000).optional(),
       })
       .parse(req.body);
+
+    const cleanVoice = body.voiceSampleUrl?.trim() || '';
+    const cleanUpi = body.upiId?.trim() || '';
+    if (!cleanVoice && !user.voice_intro_url && !cleanUpi) {
+      res.status(400).json({ error: 'Please record a voice verification sample first.' });
+      return;
+    }
 
     const now = new Date().toISOString();
     const kycId = crypto.randomUUID();
@@ -388,10 +406,10 @@ authRouter.post('/kyc', requireUser, async (req: AuthenticatedRequest, res) => {
         [
           kycId,
           user.id,
-          body.selfieMediaUrl?.trim() || user.avatar_id || 'mobile-upi-kyc',
-          body.voiceSampleUrl?.trim() || user.voice_intro_url || 'mobile-upi-kyc',
+          body.selfieMediaUrl?.trim() || user.avatar_id || 'voice-only-kyc',
+          cleanVoice || user.voice_intro_url || 'mobile-upi-kyc',
           body.panNumber?.trim() || null,
-          body.upiId.trim(),
+          cleanUpi,
           now,
         ]
       );

@@ -234,8 +234,8 @@ class _HostKycPageState extends State<HostKycPage> {
       setState(() => _error = 'Please record a 5–15 second voice sample first.');
       return;
     }
-    if (upi.length < 4 || !upi.contains('@')) {
-      setState(() => _error = 'Enter a valid private UPI ID (e.g. name@okaxis).');
+    if (upi.isNotEmpty && (upi.length < 4 || !upi.contains('@'))) {
+      setState(() => _error = 'Enter a valid private UPI ID (e.g. name@okaxis) or leave it blank.');
       return;
     }
 
@@ -301,14 +301,14 @@ class _HostKycPageState extends State<HostKycPage> {
               ),
               child: Text(
                 isMl
-                    ? 'ഹോസ്റ്റ് ലൈവിൽ വരുന്നതിനായി നിങ്ങളുടെ 5–15 സെക്കന്റ് വോയിസ് സാമ്പിളും സ്വകാര്യ UPI / PAN വിവരങ്ങളും സമർപ്പിക്കുക.'
-                    : 'Complete your 5–15s voice verification sample and private UPI / PAN details. Admin will review and activate your Host Live profile.',
+                    ? 'ഹോസ്റ്റ് ലൈവിൽ വരുന്നതിനായി 5–15 സെക്കന്റ് വോയിസ് സാമ്പിൾ മാത്രം നിർബന്ധമാണ്. സെൽഫി ഫോട്ടോയും UPI / PAN വിവരങ്ങളും ഓപ്ഷണലാണ്.'
+                    : 'Only your 5–15s voice verification sample is required to activate Host Live. Selfie photo and UPI / PAN details are optional.',
                 style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600, color: AppColors.primaryPlum, height: 1.45),
               ),
             ),
             const SizedBox(height: 14),
 
-            // Step 1: Voice Sample
+            // Step 1: Voice Sample (Mandatory)
             Container(
               padding: const EdgeInsets.all(16),
               decoration: BoxDecoration(
@@ -325,7 +325,7 @@ class _HostKycPageState extends State<HostKycPage> {
                       const SizedBox(width: 8),
                       Expanded(
                         child: Text(
-                          isMl ? '1. വോയിസ് സാമ്പിൾ (5–15 സെക്കന്റ്)' : '1. Voice Verification Sample (5–15s)',
+                          isMl ? '1. വോയിസ് സാമ്പിൾ (നിർബന്ധം · 5–15s)' : '1. Voice Verification Sample (Required · 5–15s)',
                           style: const TextStyle(fontSize: 14.5, fontWeight: FontWeight.w800, color: AppColors.primaryPlum),
                         ),
                       ),
@@ -396,7 +396,7 @@ class _HostKycPageState extends State<HostKycPage> {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Text(
-                          isMl ? '2. പ്രൊഫൈൽ / സെൽഫി ഫോട്ടോ' : '2. Profile / Selfie Photo',
+                          isMl ? '2. പ്രൊഫൈൽ / സെൽഫി ഫോട്ടോ (ഓപ്ഷണൽ)' : '2. Profile / Selfie Photo (Optional)',
                           style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w800, color: AppColors.primaryPlum),
                         ),
                         const Text(
@@ -427,19 +427,19 @@ class _HostKycPageState extends State<HostKycPage> {
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   Text(
-                    isMl ? '3. സ്വകാര്യ UPI & PAN വിവരങ്ങൾ' : '3. Private Payout KYC (UPI & PAN)',
+                    isMl ? '3. സ്വകാര്യ UPI & PAN വിവരങ്ങൾ (ഓപ്ഷണൽ)' : '3. Private Payout KYC (UPI & PAN · Optional)',
                     style: const TextStyle(fontSize: 14.5, fontWeight: FontWeight.w800, color: AppColors.primaryPlum),
                   ),
                   const SizedBox(height: 4),
                   const Text(
-                    'Strictly private — never visible to callers.',
+                    'Optional during KYC — you can add UPI before your first payout.',
                     style: TextStyle(fontSize: 11.5, color: AppColors.textMuted),
                   ),
                   const SizedBox(height: 12),
                   TextField(
                     controller: _upiCtrl,
                     decoration: const InputDecoration(
-                      labelText: 'Private UPI ID (e.g. name@okaxis)',
+                      labelText: 'Private UPI ID (optional · e.g. name@okaxis)',
                       prefixIcon: Icon(Icons.alternate_email_rounded, size: 18),
                     ),
                   ),
@@ -448,7 +448,7 @@ class _HostKycPageState extends State<HostKycPage> {
                     controller: _panCtrl,
                     textCapitalization: TextCapitalization.characters,
                     decoration: const InputDecoration(
-                      labelText: 'PAN Number (for 10% TDS 194J, optional)',
+                      labelText: 'PAN Number (optional · avoids 20% TDS)',
                       prefixIcon: Icon(Icons.badge_outlined, size: 18),
                     ),
                   ),

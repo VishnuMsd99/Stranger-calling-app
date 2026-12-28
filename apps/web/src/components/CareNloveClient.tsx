@@ -1457,10 +1457,6 @@ export default function CareNloveClient({ seoLanding }: { seoLanding?: React.Rea
   async function handleSubmitKyc(e: React.FormEvent) {
     e.preventDefault();
     if (!token) return;
-    if (!kycSelfieUrl) {
-      notify('Upload or take a selfie photo first.');
-      return;
-    }
     if (!kycVoiceUrl) {
       notify('Record or upload a 5-sec voice sample first.');
       return;
@@ -1471,9 +1467,9 @@ export default function CareNloveClient({ seoLanding }: { seoLanding?: React.Rea
         {
           method: 'POST',
           body: JSON.stringify({
-            selfieMediaUrl: kycSelfieUrl,
+            selfieMediaUrl: kycSelfieUrl || undefined,
             voiceSampleUrl: kycVoiceUrl,
-            upiId: kycUpiId,
+            upiId: kycUpiId.trim() || undefined,
             panNumber: kycPan || undefined,
           }),
         },
@@ -5072,7 +5068,18 @@ export default function CareNloveClient({ seoLanding }: { seoLanding?: React.Rea
                     </p>
                   </div>
 
-                  {/* Step 1: Real Selfie Camera / File Upload */}
+                  {/* Step 1: Voice Sample Recording (Required) */}
+                  <div className="space-y-1.5">
+                    <p className="text-xs font-bold text-[#242035]">1. Voice sample (5–8s · Required)</p>
+                    <VoiceRecorderButton
+                      value={kycVoiceUrl || null}
+                      onChange={(val) => setKycVoiceUrl(val || '')}
+                      maxSeconds={8}
+                      label="Record voice sample"
+                    />
+                  </div>
+
+                  {/* Step 2: Optional Selfie Photo */}
                   <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[#e7e4ed] bg-[#fbfaf8] p-3">
                     <div className="flex items-center gap-3">
                       {kycSelfieUrl ? (
@@ -5088,9 +5095,9 @@ export default function CareNloveClient({ seoLanding }: { seoLanding?: React.Rea
                         </div>
                       )}
                       <div>
-                        <p className="text-xs font-bold text-[#242035]">1. Selfie photo check</p>
+                        <p className="text-xs font-bold text-[#242035]">2. Selfie photo check (Optional)</p>
                         <p className="text-[11px] text-[#6e6782]">
-                          {kycSelfieUrl ? 'Selfie attached cleanly' : 'Take or upload a clear selfie'}
+                          {kycSelfieUrl ? 'Selfie attached cleanly' : 'Optional — upload a clear selfie if desired'}
                         </p>
                       </div>
                     </div>
@@ -5107,23 +5114,11 @@ export default function CareNloveClient({ seoLanding }: { seoLanding?: React.Rea
                     </label>
                   </div>
 
-                  {/* Step 2: Real Voice Sample Recording */}
-                  <div className="space-y-1.5">
-                    <p className="text-xs font-bold text-[#242035]">2. Voice sample (5–8s)</p>
-                    <VoiceRecorderButton
-                      value={kycVoiceUrl || null}
-                      onChange={(val) => setKycVoiceUrl(val || '')}
-                      maxSeconds={8}
-                      label="Record voice sample"
-                    />
-                  </div>
-
                   <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                     <input
-                      required
                       value={kycUpiId}
                       onChange={(e) => setKycUpiId(e.target.value)}
-                      placeholder="Your UPI ID (e.g. name@okicici)"
+                      placeholder="Your UPI ID (optional — add before payout)"
                       className="w-full rounded-2xl border border-[#e7e4ed] bg-[#fbfaf8] px-3.5 py-2.5 text-xs outline-none focus:border-[#6845d7]"
                     />
                     <input

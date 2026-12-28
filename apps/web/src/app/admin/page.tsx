@@ -1212,7 +1212,7 @@ export default function AdminDashboardPage() {
                           </span>
                         </div>
                         <p className="mt-2 text-[#969eb5]">
-                          UPI: {k.upi_id} · PAN: {k.pan_number || 'Missing (20% TDS)'}
+                          UPI: {k.upi_id || 'Optional / Not provided'} · PAN: {k.pan_number || 'Optional (20% TDS above ₹30k)'}
                         </p>
 
                         <div className="mt-3 flex flex-wrap items-center gap-3 rounded-xl bg-[#11141d] p-2.5 ring-1 ring-white/10">

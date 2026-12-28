@@ -35,6 +35,8 @@ export interface HeartbeatBillingResult {
   totalCoinsCharged: number;
   callerCoinBalance: number;
   hostEarnedPaiseTotal: number;
+  estimatedRemainingSeconds: number;
+  lowBalanceWarning: boolean;
   shouldTerminate: boolean;
   terminateReason?: string;
 }
@@ -78,6 +80,8 @@ export async function processCallHeartbeat(
         totalCoinsCharged: 0,
         callerCoinBalance: Number(caller?.coin_balance ?? 0),
         hostEarnedPaiseTotal: call.host_earned_paise,
+        estimatedRemainingSeconds: 0,
+        lowBalanceWarning: false,
         shouldTerminate: false,
       };
     }
@@ -93,6 +97,8 @@ export async function processCallHeartbeat(
         totalCoinsCharged: call.coins_charged,
         callerCoinBalance: Number(caller?.coin_balance ?? 0),
         hostEarnedPaiseTotal: call.host_earned_paise,
+        estimatedRemainingSeconds: 0,
+        lowBalanceWarning: false,
         shouldTerminate: true,
         terminateReason: call.end_reason || 'CALL_ALREADY_ENDED',
       };
@@ -136,6 +142,46 @@ export async function processCallHeartbeat(
 
     if (coinsDueThisTick > 0 && payer) {
       if (updatedBalance < coinsDueThisTick) {
+        if (updatedBalance > 0) {
+          coinsChargedThisTick = updatedBalance;
+          updatedBalance = 0;
+
+          await tx.execute('UPDATE users SET coin_balance = 0 WHERE id = $1', [payer.id]);
+          await tx.execute(
+            `INSERT INTO wallet_transactions (id, user_id, ledger_type, tx_type, amount, reference_id, description, created_at)
+             VALUES ($1, $2, 'COIN', 'CALL_DEBIT', $3, $4, $5, $6)`,
+            [
+              crypto.randomUUID(),
+              payer.id,
+              -coinsChargedThisTick,
+              call.id,
+              `${call.call_type} call final balance charge`,
+              now,
+            ]
+          );
+
+          if (earner) {
+            hostPaiseThisTick = Math.round(
+              (coinsChargedThisTick * settings.coinToPaiseRate * settings.hostSharePercent) / 100
+            );
+            await tx.execute('UPDATE users SET host_earnings_paise = host_earnings_paise + $1 WHERE id = $2', [
+              hostPaiseThisTick,
+              earner.id,
+            ]);
+            await tx.execute(
+              `INSERT INTO wallet_transactions (id, user_id, ledger_type, tx_type, amount, reference_id, description, created_at)
+               VALUES ($1, $2, 'HOST_EARNING', 'HOST_CALL_CREDIT', $3, $4, $5, $6)`,
+              [
+                crypto.randomUUID(),
+                earner.id,
+                hostPaiseThisTick,
+                call.id,
+                `Listener reward for ${call.call_type.toLowerCase()} call`,
+                now,
+              ]
+            );
+          }
+        }
         shouldTerminate = true;
         terminateReason = 'INSUFFICIENT_COINS';
       } else {
@@ -215,6 +261,10 @@ export async function processCallHeartbeat(
       await tx.execute('UPDATE users SET is_busy = 0 WHERE id IN ($1, $2)', [caller.id, callee.id]);
     }
 
+    const estimatedRemainingSeconds =
+      callerPays && ratePerMin > 0 ? Math.floor((updatedBalance * 60) / ratePerMin) : 0;
+    const lowBalanceWarning = callerPays && !shouldTerminate && estimatedRemainingSeconds <= 60;
+
     return {
       callId: call.id,
       durationSeconds: newDuration,
@@ -225,6 +275,8 @@ export async function processCallHeartbeat(
       totalCoinsCharged,
       callerCoinBalance: updatedBalance,
       hostEarnedPaiseTotal: totalHostPaise,
+      estimatedRemainingSeconds,
+      lowBalanceWarning,
       shouldTerminate,
       terminateReason,
     };
