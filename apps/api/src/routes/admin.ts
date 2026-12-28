@@ -348,6 +348,7 @@ adminRouter.post('/users/:userId/action', requireAdmin, async (req, res) => {
       .object({
         action: z.enum([
           'ADJUST_COINS',
+          'SET_COINS',
           'BAN',
           'UNBAN',
           'VERIFY_HOST',
@@ -356,6 +357,7 @@ adminRouter.post('/users/:userId/action', requireAdmin, async (req, res) => {
           'RESET_TRUST',
         ]),
         coinDelta: z.number().int().min(-100000).max(100000).optional(),
+        coinBalance: z.number().int().min(0).max(1000000).optional(),
         reason: z.string().max(200).optional(),
       })
       .parse(req.body);
@@ -399,6 +401,38 @@ adminRouter.post('/users/:userId/action', requireAdmin, async (req, res) => {
             now,
           ]
         );
+      });
+
+      emitToUser(user.id, 'wallet:updated', { coinBalance: nextBalance });
+      res.json({ updated: true, action: body.action, coinBalance: nextBalance });
+      return;
+    }
+
+    if (body.action === 'SET_COINS') {
+      const targetBalance = body.coinBalance;
+      if (targetBalance === undefined || Number.isNaN(targetBalance) || targetBalance < 0) {
+        res.status(400).json({ error: 'Provide a valid non-negative coin balance' });
+        return;
+      }
+      const nextBalance = Math.max(0, Math.round(targetBalance));
+      const appliedDelta = nextBalance - Number(user.coin_balance);
+
+      await db.withTransaction(async (tx) => {
+        await tx.execute('UPDATE users SET coin_balance = $1 WHERE id = $2', [nextBalance, user.id]);
+        if (appliedDelta !== 0) {
+          await tx.execute(
+            `INSERT INTO wallet_transactions (id, user_id, ledger_type, tx_type, amount, reference_id, description, created_at)
+             VALUES ($1, $2, 'COIN', 'ADMIN_ADJUST', $3, $4, $5, $6)`,
+            [
+              crypto.randomUUID(),
+              user.id,
+              appliedDelta,
+              'admin',
+              body.reason?.trim() || `Admin set balance to ${nextBalance}c`,
+              now,
+            ]
+          );
+        }
       });
 
       emitToUser(user.id, 'wallet:updated', { coinBalance: nextBalance });

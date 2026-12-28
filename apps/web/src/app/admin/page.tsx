@@ -9,6 +9,7 @@ import {
   Coins,
   Download,
   Languages,
+  LifeBuoy,
   LogOut,
   Package,
   RefreshCw,
@@ -98,6 +99,7 @@ interface AdminOverview {
   }>;
   kycQueue: Array<{
     id: string;
+    user_id?: string;
     nickname: string;
     public_handle: string;
     phone?: string;
@@ -110,6 +112,7 @@ interface AdminOverview {
   }>;
   reports: Array<{
     id: string;
+    reported_user_id?: string;
     reporter_nickname: string;
     reporter_handle: string;
     reported_nickname: string;
@@ -123,6 +126,7 @@ interface AdminOverview {
   }>;
   appeals: Array<{
     id: string;
+    user_id?: string;
     nickname: string;
     public_handle: string;
     phone?: string;
@@ -170,6 +174,7 @@ interface AdminOverview {
   }>;
   supportTickets: Array<{
     id: string;
+    user_id?: string;
     nickname: string;
     public_handle: string;
     phone?: string;
@@ -210,8 +215,9 @@ interface AdminOverview {
   };
 }
 
-type AdminTab = 'live' | 'users' | 'kyc' | 'safety' | 'payouts' | 'packs' | 'settings';
+type AdminTab = 'live' | 'users' | 'kyc' | 'support' | 'safety' | 'payouts' | 'packs' | 'settings';
 type UserFilter = 'all' | 'online' | 'hosts' | 'callers' | 'suspended';
+type SupportFilter = 'all' | 'OPEN' | 'RESOLVED';
 
 const DEFAULT_APP_NAME = process.env.NEXT_PUBLIC_APP_NAME || 'CareNlove';
 
@@ -238,11 +244,13 @@ export default function AdminDashboardPage() {
   const [autoRefresh, setAutoRefresh] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
 
-  // User Directory state
+  // User Directory & Support state
   const [userQuery, setUserQuery] = useState('');
   const [userFilter, setUserFilter] = useState<UserFilter>('all');
+  const [supportFilter, setSupportFilter] = useState<SupportFilter>('all');
   const [directoryUsers, setDirectoryUsers] = useState<AdminUserRow[]>([]);
   const [coinInputs, setCoinInputs] = useState<Record<string, string>>({});
+  const [modalCoinInput, setModalCoinInput] = useState('');
 
   // Review / Notes inputs per item
   const [kycNotes, setKycNotes] = useState<Record<string, string>>({});
@@ -259,14 +267,14 @@ export default function AdminDashboardPage() {
   const [newPackPriceInr, setNewPackPriceInr] = useState('149');
   const [newPackSku, setNewPackSku] = useState('stranger_coins_1000');
 
-  // Platform Settings (all 9 keys)
+  // Platform Settings (all 9 keys + announcement)
   const [audioRate, setAudioRate] = useState('120');
-  const [videoRate, setVideoRate] = useState('120');
-  const [genderFilterCoins, setGenderFilterCoins] = useState('15');
+  const [videoRate, setVideoRate] = useState('300');
+  const [genderFilterCoins, setGenderFilterCoins] = useState('5');
   const [vibeSec, setVibeSec] = useState('15');
-  const [trialBonusCoins, setTrialBonusCoins] = useState('90');
+  const [trialBonusCoins, setTrialBonusCoins] = useState('30');
   const [hostShare, setHostShare] = useState('45');
-  const [coinToPaiseRate, setCoinToPaiseRate] = useState('10');
+  const [coinToPaiseRate, setCoinToPaiseRate] = useState('11');
   const [minPayoutInr, setMinPayoutInr] = useState('500');
   const [gstPercent, setGstPercent] = useState('18');
   const [announcementText, setAnnouncementText] = useState('');
@@ -441,6 +449,7 @@ export default function AdminDashboardPage() {
     try {
       const res = await apiFetch<NonNullable<typeof userDetail>>(`/api/admin/users/${userId}/details`, {}, adminToken);
       setUserDetail(res);
+      setModalCoinInput('');
     } catch (err) {
       setStatusMsg({ text: err instanceof Error ? err.message : 'Failed to load user details', tone: 'err' });
     } finally {
@@ -450,7 +459,7 @@ export default function AdminDashboardPage() {
 
   const t = ADMIN_COPY[adminLang];
 
-  async function runAction(fn: () => Promise<unknown>, okMsg: string, syncInputs = false) {
+  async function runAction(fn: () => Promise<unknown>, okMsg: string, syncInputs = false, refreshUserId?: string) {
     if (!adminToken) return;
     try {
       await fn();
@@ -458,6 +467,9 @@ export default function AdminDashboardPage() {
       await loadOverview(adminToken, syncInputs);
       if (tab === 'users') {
         await searchUsers(adminToken, userQuery, userFilter);
+      }
+      if (refreshUserId && userDetail?.user.id === refreshUserId) {
+        await openUserDetails(refreshUserId);
       }
     } catch (err) {
       setStatusMsg({ text: err instanceof Error ? err.message : 'Action failed', tone: 'err' });
@@ -481,22 +493,36 @@ export default function AdminDashboardPage() {
 
   if (!adminToken || !data) {
     return (
-      <div className="min-h-screen bg-[#090b10] text-[#f5f7fb]">
-        <main className="mx-auto flex min-h-screen max-w-md flex-col justify-center px-6">
-          <div className="rounded-3xl border border-white/10 bg-[#11141d] p-8 shadow-2xl">
+      <div className="min-h-screen bg-[#f8f9fc] text-[#161224]">
+        <header className="bg-[#161224] px-6 py-4 text-white shadow-sm">
+          <div className="mx-auto flex max-w-5xl items-center justify-between">
+            <div className="flex items-center gap-2.5">
+              <ShieldCheck className="h-5 w-5 text-[#10b981]" />
+              <span className="text-base font-extrabold tracking-tight">
+                {appName} {t.controlDesk}
+              </span>
+            </div>
+            <Link href="/" className="text-xs font-semibold text-[#c4b5fd] hover:text-white">
+              {t.returnTo} {appName}
+            </Link>
+          </div>
+        </header>
+
+        <main className="animate-page-enter mx-auto flex min-h-[calc(100vh-64px)] max-w-md flex-col justify-center px-6 py-10">
+          <div className="rounded-3xl border border-[#e9e5f2] bg-white p-8 shadow-[0_12px_36px_-12px_rgba(22,18,36,0.12)]">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <div className="flex items-center gap-2.5 text-[#2ee6b8]">
+              <div className="flex items-center gap-2.5 text-[#6d28d9]">
                 <ShieldCheck className="h-5 w-5" />
-                <h1 className="text-xl font-bold text-white">
+                <h1 className="text-xl font-extrabold tracking-tight text-[#161224]">
                   {appName} {t.controlDesk}
                 </h1>
               </div>
-              <div className="inline-flex rounded-xl bg-[#090b10] p-1 text-[11px] font-semibold ring-1 ring-white/10">
+              <div className="inline-flex rounded-xl border border-[#e9e5f2] bg-[#f8f9fc] p-1 text-[11px] font-bold">
                 <button
                   type="button"
                   onClick={() => changeAdminLang('en')}
                   className={`rounded-lg px-2.5 py-1 transition ${
-                    adminLang === 'en' ? 'bg-[#6845d7] text-white' : 'text-[#969eb5] hover:text-white'
+                    adminLang === 'en' ? 'bg-[#6d28d9] text-white' : 'text-[#6b657d] hover:text-[#161224]'
                   }`}
                 >
                   EN
@@ -505,51 +531,48 @@ export default function AdminDashboardPage() {
                   type="button"
                   onClick={() => changeAdminLang('ml')}
                   className={`rounded-lg px-2.5 py-1 transition ${
-                    adminLang === 'ml' ? 'bg-[#6845d7] text-white' : 'text-[#969eb5] hover:text-white'
+                    adminLang === 'ml' ? 'bg-[#6d28d9] text-white' : 'text-[#6b657d] hover:text-[#161224]'
                   }`}
                 >
                   മലയാളം
                 </button>
               </div>
             </div>
-            <p className="mt-2 text-xs leading-relaxed text-[#969eb5]">{t.loginSub}</p>
+            <p className="mt-2 text-xs leading-relaxed text-[#6b657d]">{t.loginSub}</p>
             <form onSubmit={handleLogin} className="mt-6 space-y-4">
               <div>
-                <label className="block text-xs font-medium text-[#969eb5]">{t.adminEmail}</label>
+                <label className="block text-xs font-bold text-[#161224]">{t.adminEmail}</label>
                 <input
                   type="email"
                   required
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
-                  className="mt-1.5 w-full rounded-xl bg-[#090b10] px-4 py-2.5 text-sm text-white ring-1 ring-white/15 outline-none focus:ring-[#6845d7]"
+                  className="mt-1.5 w-full rounded-xl border border-[#dcd6ea] bg-[#f8f9fc] px-4 py-2.5 text-sm text-[#161224] outline-none transition focus:border-[#6d28d9] focus:bg-white"
                 />
               </div>
               <div>
-                <label className="block text-xs font-medium text-[#969eb5]">{t.password}</label>
+                <label className="block text-xs font-bold text-[#161224]">{t.password}</label>
                 <input
                   type="password"
                   required
                   placeholder={t.passwordPlaceholder}
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
-                  className="mt-1.5 w-full rounded-xl bg-[#090b10] px-4 py-2.5 text-sm text-white ring-1 ring-white/15 outline-none focus:ring-[#6845d7]"
+                  className="mt-1.5 w-full rounded-xl border border-[#dcd6ea] bg-[#f8f9fc] px-4 py-2.5 text-sm text-[#161224] outline-none transition focus:border-[#6d28d9] focus:bg-white"
                 />
               </div>
               {statusMsg && (
-                <p className={`text-xs ${statusMsg.tone === 'err' ? 'text-red-400' : 'text-[#2ee6b8]'}`}>
+                <p className={`text-xs font-semibold ${statusMsg.tone === 'err' ? 'text-[#f43f5e]' : 'text-[#059669]'}`}>
                   {statusMsg.text}
                 </p>
               )}
               <button
                 type="submit"
-                className="w-full rounded-xl bg-[#6845d7] py-2.5 text-sm font-semibold text-white transition hover:brightness-110"
+                className="btn-press w-full rounded-xl bg-[#6d28d9] py-3 text-sm font-bold text-white shadow-sm hover:brightness-110"
               >
                 {t.signIn}
               </button>
             </form>
-            <Link href="/" className="mt-5 inline-block text-xs text-[#969eb5] hover:text-white">
-              {t.returnTo} {appName}
-            </Link>
           </div>
         </main>
       </div>
@@ -563,40 +586,58 @@ export default function AdminDashboardPage() {
   const openDeletionCount = data.deletionRequests.filter((d) => d.status === 'RECEIVED').length;
   const openSupportCount = (data.supportTickets || []).filter((s) => s.status === 'OPEN').length;
 
-  const navItems: Array<{ key: AdminTab; label: string; icon: React.ReactNode; badge?: number }> = [
+  const filteredTickets = (data.supportTickets || []).filter((tk) =>
+    supportFilter === 'all' ? true : tk.status === supportFilter
+  );
+
+  const navItems: Array<{ key: AdminTab; label: string; icon: React.ReactNode; badge?: number; urgent?: boolean }> = [
     { key: 'live', label: t.navLive, icon: <Activity className="h-4 w-4" />, badge: data.activeCalls.length },
     { key: 'users', label: t.navUsers, icon: <Users className="h-4 w-4" />, badge: data.kpis.totalUsers },
-    { key: 'kyc', label: t.navKyc, icon: <BadgeCheck className="h-4 w-4" />, badge: pendingKycCount },
+    { key: 'kyc', label: t.navKyc, icon: <BadgeCheck className="h-4 w-4" />, badge: pendingKycCount, urgent: pendingKycCount > 0 },
+    {
+      key: 'support',
+      label: t.navSupport,
+      icon: <LifeBuoy className="h-4 w-4" />,
+      badge: openSupportCount,
+      urgent: openSupportCount > 0,
+    },
     {
       key: 'safety',
       label: t.navSafety,
       icon: <ShieldAlert className="h-4 w-4" />,
-      badge: openReportsCount + openAppealsCount + openDeletionCount + openSupportCount,
+      badge: openReportsCount + openAppealsCount + openDeletionCount,
+      urgent: openReportsCount + openAppealsCount > 0,
     },
-    { key: 'payouts', label: t.navPayouts, icon: <Wallet className="h-4 w-4" />, badge: pendingPayoutsCount },
+    { key: 'payouts', label: t.navPayouts, icon: <Wallet className="h-4 w-4" />, badge: pendingPayoutsCount, urgent: pendingPayoutsCount > 0 },
     { key: 'packs', label: t.navPacks, icon: <Package className="h-4 w-4" />, badge: data.coinPacks.length },
     { key: 'settings', label: t.navSettings, icon: <Settings className="h-4 w-4" /> },
   ];
 
   return (
-    <div className="min-h-screen bg-[#090b10] px-4 py-5 text-[#f5f7fb] sm:px-6 lg:px-8">
-      <div className="mx-auto max-w-7xl space-y-5">
-        {/* Top Bar */}
-        <header className="flex flex-wrap items-center justify-between gap-4 border-b border-white/[0.08] pb-4">
-          <div>
-            <h1 className="text-xl font-bold tracking-tight text-white">
-              {appName} {t.controlDesk}
-            </h1>
-            <p className="text-xs text-[#969eb5]">{t.headerSub}</p>
+    <div className="min-h-screen bg-[#f8f9fc] text-[#161224]">
+      {/* Sleek Dark Control Header */}
+      <header className="sticky top-0 z-30 border-b border-[#2e254d] bg-[#161224] px-4 py-3.5 text-white shadow-sm sm:px-6 lg:px-8">
+        <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-3">
+          <div className="flex items-center gap-3">
+            <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-[#6d28d9] text-white shadow-inner">
+              <ShieldCheck className="h-5 w-5" />
+            </div>
+            <div>
+              <h1 className="text-base font-extrabold tracking-tight text-white sm:text-lg">
+                {appName} {t.controlDesk}
+              </h1>
+              <p className="text-[11px] text-[#c4b5fd]">{t.headerSub}</p>
+            </div>
           </div>
+
           <div className="flex flex-wrap items-center gap-2">
-            <div className="inline-flex items-center gap-1 rounded-xl bg-[#11141d] p-1 text-xs font-semibold ring-1 ring-white/10">
-              <Languages className="ml-1.5 h-3.5 w-3.5 text-[#969eb5]" />
+            <div className="inline-flex items-center gap-1 rounded-xl bg-white/10 p-1 text-xs font-semibold">
+              <Languages className="ml-1.5 h-3.5 w-3.5 text-[#c4b5fd]" />
               <button
                 type="button"
                 onClick={() => changeAdminLang('en')}
                 className={`rounded-lg px-2.5 py-1 transition ${
-                  adminLang === 'en' ? 'bg-[#6845d7] text-white' : 'text-[#969eb5] hover:text-white'
+                  adminLang === 'en' ? 'bg-[#6d28d9] text-white' : 'text-[#d4cfe6] hover:text-white'
                 }`}
               >
                 English
@@ -605,125 +646,172 @@ export default function AdminDashboardPage() {
                 type="button"
                 onClick={() => changeAdminLang('ml')}
                 className={`rounded-lg px-2.5 py-1 transition ${
-                  adminLang === 'ml' ? 'bg-[#6845d7] text-white' : 'text-[#969eb5] hover:text-white'
+                  adminLang === 'ml' ? 'bg-[#6d28d9] text-white' : 'text-[#d4cfe6] hover:text-white'
                 }`}
               >
                 മലയാളം
               </button>
             </div>
+
             <button
               type="button"
               onClick={() => setAutoRefresh((v) => !v)}
-              className={`rounded-xl px-3 py-2 text-xs font-medium ring-1 transition ${
+              className={`btn-press inline-flex items-center gap-2 rounded-xl px-3 py-2 text-xs font-semibold ring-1 transition ${
                 autoRefresh
-                  ? 'bg-[#2ee6b8]/10 text-[#2ee6b8] ring-[#2ee6b8]/30'
-                  : 'bg-[#11141d] text-[#969eb5] ring-white/10'
+                  ? 'bg-[#10b981]/15 text-[#6ee7b7] ring-[#10b981]/40'
+                  : 'bg-white/5 text-[#d4cfe6] ring-white/15'
               }`}
             >
+              {autoRefresh && (
+                <span className="relative flex h-2 w-2">
+                  <span className="animate-online-ring absolute inline-flex h-full w-full rounded-full bg-[#10b981]" />
+                  <span className="relative inline-flex h-2 w-2 rounded-full bg-[#10b981]" />
+                </span>
+              )}
               {autoRefresh ? t.livePollOn : t.livePollOff}
             </button>
+
             <button
               type="button"
               onClick={() => loadOverview(adminToken, true)}
-              className="flex items-center gap-1.5 rounded-xl bg-[#11141d] px-3 py-2 text-xs font-medium ring-1 ring-white/10 hover:bg-white/5"
+              className="btn-press flex items-center gap-1.5 rounded-xl bg-white/10 px-3 py-2 text-xs font-semibold text-white hover:bg-white/15"
             >
               <RefreshCw className={`h-3.5 w-3.5 ${refreshing ? 'animate-spin' : ''}`} />
               {t.refresh}
             </button>
+
             <button
               type="button"
               onClick={() => downloadCsv('/api/admin/finance/export', 'finance-ledger.csv')}
-              className="flex items-center gap-1.5 rounded-xl bg-[#6845d7]/20 px-3 py-2 text-xs font-semibold text-[#c4b5fd] ring-1 ring-[#6845d7]/40 hover:bg-[#6845d7]/30"
+              className="btn-press flex items-center gap-1.5 rounded-xl bg-[#6d28d9] px-3 py-2 text-xs font-semibold text-white hover:brightness-110"
             >
               <Download className="h-3.5 w-3.5" />
               {t.financeCsv}
             </button>
+
             <button
               type="button"
               onClick={() => downloadCsv('/api/admin/calls/export', 'call-logs.csv')}
-              className="flex items-center gap-1.5 rounded-xl bg-[#11141d] px-3 py-2 text-xs font-medium text-[#d4cfe6] ring-1 ring-white/10 hover:bg-white/5"
+              className="btn-press flex items-center gap-1.5 rounded-xl bg-white/10 px-3 py-2 text-xs font-semibold text-white hover:bg-white/15"
             >
               <Download className="h-3.5 w-3.5" />
               {t.callsCsv}
             </button>
+
             <Link
               href="/"
-              className="rounded-xl bg-[#11141d] px-3 py-2 text-xs text-[#969eb5] ring-1 ring-white/10 hover:text-white"
+              className="btn-press rounded-xl bg-white/10 px-3 py-2 text-xs font-semibold text-[#e9e2ff] hover:bg-white/15"
             >
               {t.openApp}
             </Link>
+
             <button
               type="button"
               onClick={adminLogout}
-              className="rounded-xl bg-[#11141d] p-2 text-[#969eb5] ring-1 ring-white/10 hover:text-white"
+              className="btn-press rounded-xl bg-white/10 p-2 text-[#fda4af] hover:bg-[#f43f5e]/20"
               title={t.signOut}
               aria-label={t.signOut}
             >
               <LogOut className="h-4 w-4" />
             </button>
           </div>
-        </header>
+        </div>
+      </header>
 
+      <div className="mx-auto max-w-7xl space-y-5 px-4 py-6 sm:px-6 lg:px-8">
         {statusMsg && (
           <div
-            className={`flex items-center justify-between rounded-xl border px-4 py-2.5 text-xs font-medium ${
+            className={`animate-card-reveal flex items-center justify-between rounded-2xl border px-4 py-3 text-xs font-bold shadow-sm ${
               statusMsg.tone === 'err'
-                ? 'border-red-500/30 bg-red-500/10 text-red-300'
-                : 'border-[#2ee6b8]/30 bg-[#2ee6b8]/10 text-[#2ee6b8]'
+                ? 'border-[#fda4af] bg-[#fff1f2] text-[#be123c]'
+                : 'border-[#6ee7b7] bg-[#ecfdf5] text-[#047857]'
             }`}
           >
             <span>{statusMsg.text}</span>
-            <button type="button" onClick={() => setStatusMsg(null)} className="text-[11px] opacity-75 hover:opacity-100">
+            <button
+              type="button"
+              onClick={() => setStatusMsg(null)}
+              className="rounded-lg px-2 py-1 text-[11px] opacity-80 hover:bg-black/5 hover:opacity-100"
+            >
               {t.dismiss}
             </button>
           </div>
         )}
 
-        {/* Executive Metrics Strip */}
-        <section className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
+        {/* Crisp White Executive KPI Strip */}
+        <section className="animate-page-enter grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
           {[
             {
               label: t.todayRevenue,
               value: formatInr(data.kpis.todayRevenuePaise),
               sub: `${t.totalLabel} ${formatInr(data.kpis.totalRevenuePaise)}`,
+              accent: 'border-l-4 border-l-[#6d28d9]',
+              onClick: () => setTab('payouts'),
             },
             {
               label: t.gstCollected,
               value: formatInr(data.kpis.totalGstPaise),
               sub: `${data.settings.gstPercent}% ${t.taxShare}`,
+              accent: 'border-l-4 border-l-[#10b981]',
+              onClick: () => setTab('payouts'),
             },
             {
               label: t.onlineNow,
               value: `${data.kpis.onlineBoys} / ${data.kpis.onlineHosts}`,
               sub: t.callersHosts,
+              accent: 'border-l-4 border-l-[#10b981]',
+              onClick: () => {
+                setTab('users');
+                setUserFilter('online');
+                searchUsers(adminToken, userQuery, 'online').catch(() => undefined);
+              },
             },
             {
               label: t.callsVolume,
               value: String(data.kpis.totalCallsCount),
               sub: `${data.kpis.totalBillableMinutes} ${t.billableMins}`,
+              accent: 'border-l-4 border-l-[#6d28d9]',
+              onClick: () => setTab('live'),
             },
             {
               label: t.activeCalls,
               value: String(data.kpis.activeCallsCount),
               sub: `${data.kpis.verifiedHosts} ${t.verifiedHostsSub}`,
+              accent: data.kpis.activeCallsCount > 0 ? 'border-l-4 border-l-[#f43f5e]' : 'border-l-4 border-l-[#e9e5f2]',
+              onClick: () => setTab('live'),
             },
             {
               label: t.pendingQueue,
-              value: String(pendingKycCount + openReportsCount + openAppealsCount + pendingPayoutsCount),
-              sub: `${pendingKycCount} ${t.kycWord} · ${pendingPayoutsCount} ${t.payoutWord}`,
+              value: String(pendingKycCount + openReportsCount + openAppealsCount + pendingPayoutsCount + openSupportCount),
+              sub: `${pendingKycCount} ${t.kycWord} · ${openSupportCount} Help · ${pendingPayoutsCount} ${t.payoutWord}`,
+              accent:
+                pendingKycCount + openSupportCount + pendingPayoutsCount > 0
+                  ? 'border-l-4 border-l-[#f59e0b]'
+                  : 'border-l-4 border-l-[#e9e5f2]',
+              onClick: () => {
+                if (openSupportCount > 0) setTab('support');
+                else if (pendingKycCount > 0) setTab('kyc');
+                else if (pendingPayoutsCount > 0) setTab('payouts');
+                else setTab('safety');
+              },
             },
           ].map((k) => (
-            <div key={k.label} className="rounded-2xl border border-white/[0.08] bg-[#11141d] p-4">
-              <p className="text-xs text-[#969eb5]">{k.label}</p>
-              <p className="mt-1 text-xl font-bold tabular-nums text-white">{k.value}</p>
-              <p className="mt-0.5 text-[11px] text-[#7a8299] tabular-nums">{k.sub}</p>
-            </div>
+            <button
+              key={k.label}
+              type="button"
+              onClick={k.onClick}
+              className={`card-interactive rounded-2xl border border-[#e9e5f2] bg-white p-4 text-left shadow-[0_2px_10px_-4px_rgba(22,18,36,0.05)] ${k.accent}`}
+            >
+              <p className="text-xs font-semibold text-[#6b657d]">{k.label}</p>
+              <p className="mt-1 text-xl font-extrabold tabular-nums text-[#161224]">{k.value}</p>
+              <p className="mt-0.5 text-[11px] font-medium text-[#6b657d] tabular-nums">{k.sub}</p>
+            </button>
           ))}
         </section>
 
         {/* Main Workspace: Sidebar + Content */}
-        <div className="grid grid-cols-1 gap-5 lg:grid-cols-[230px_1fr]">
-          <aside className="flex gap-1.5 overflow-x-auto pb-1 lg:flex-col lg:overflow-visible">
+        <div className="grid grid-cols-1 gap-5 lg:grid-cols-[240px_1fr]">
+          <aside className="flex gap-2 overflow-x-auto pb-1 lg:sticky lg:top-20 lg:flex-col lg:self-start lg:overflow-visible">
             {navItems.map((item) => {
               const active = tab === item.key;
               return (
@@ -736,10 +824,10 @@ export default function AdminDashboardPage() {
                       searchUsers(adminToken, userQuery, userFilter).catch(() => undefined);
                     }
                   }}
-                  className={`flex shrink-0 items-center justify-between gap-3 rounded-xl px-3.5 py-2.5 text-left text-xs font-semibold transition ${
+                  className={`btn-press flex shrink-0 items-center justify-between gap-3 rounded-2xl px-3.5 py-3 text-left text-xs font-bold transition-all ${
                     active
-                      ? 'bg-[#6845d7] text-white'
-                      : 'bg-[#11141d] text-[#969eb5] ring-1 ring-white/[0.06] hover:text-white'
+                      ? 'bg-[#6d28d9] text-white shadow-[0_6px_16px_-6px_rgba(109,40,217,0.5)]'
+                      : 'border border-[#e9e5f2] bg-white text-[#6b657d] hover:border-[#d5cce8] hover:text-[#161224]'
                   }`}
                 >
                   <span className="flex items-center gap-2.5">
@@ -748,8 +836,12 @@ export default function AdminDashboardPage() {
                   </span>
                   {typeof item.badge === 'number' && (
                     <span
-                      className={`rounded-full px-2 py-0.5 text-[10px] tabular-nums ${
-                        active ? 'bg-white/20 text-white' : 'bg-white/[0.07] text-[#c5cbe0]'
+                      className={`rounded-full px-2 py-0.5 text-[10px] font-extrabold tabular-nums ${
+                        active
+                          ? 'bg-white/25 text-white'
+                          : item.urgent
+                            ? 'bg-[#fff1f2] text-[#e11d48]'
+                            : 'bg-[#f3eeff] text-[#5b21b6]'
                       }`}
                     >
                       {item.badge}
@@ -760,33 +852,35 @@ export default function AdminDashboardPage() {
             })}
           </aside>
 
-          <div className="min-w-0 space-y-5">
+          <div key={tab} className="animate-card-reveal min-w-0 space-y-5">
             {/* TAB 1: LIVE CALLS & CALL LOGS */}
             {tab === 'live' && (
               <>
-                <section className="rounded-2xl border border-white/[0.08] bg-[#11141d] p-5">
-                  <h2 className="mb-4 flex items-center gap-2 text-sm font-semibold text-white">
-                    <Activity className="h-4 w-4 text-[#e5484d]" />
+                <section className="rounded-2xl border border-[#e9e5f2] bg-white p-5 shadow-sm">
+                  <h2 className="mb-4 flex items-center gap-2 text-sm font-extrabold text-[#161224]">
+                    <Activity className="h-4 w-4 text-[#f43f5e]" />
                     {t.activeCallsHeading}
                   </h2>
                   {data.activeCalls.length === 0 ? (
-                    <p className="text-xs text-[#969eb5]">{t.noLiveCalls}</p>
+                    <p className="rounded-xl bg-[#f8f9fc] px-4 py-3 text-xs font-medium text-[#6b657d]">
+                      {t.noLiveCalls}
+                    </p>
                   ) : (
                     <div className="space-y-2.5">
                       {data.activeCalls.map((c) => (
                         <div
                           key={c.id}
-                          className="flex flex-wrap items-center justify-between gap-3 rounded-xl bg-[#171b26] px-4 py-3 text-xs ring-1 ring-white/[0.06]"
+                          className="card-interactive flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#e9e5f2] bg-[#f8f9fc] px-4 py-3 text-xs"
                         >
                           <div>
-                            <span className="font-semibold text-white">
+                            <span className="font-bold text-[#161224]">
                               {c.caller_nickname} ({c.caller_handle})
                             </span>{' '}
                             →{' '}
-                            <span className="font-semibold text-[#2ee6b8]">
+                            <span className="font-bold text-[#059669]">
                               {c.callee_nickname} ({c.callee_handle})
                             </span>
-                            <p className="mt-0.5 text-[#969eb5] tabular-nums">
+                            <p className="mt-0.5 text-[#6b657d] tabular-nums">
                               {c.call_type} · {c.language.toUpperCase()} · {formatDuration(c.duration_seconds)} ·{' '}
                               {c.coins_charged} coins
                             </p>
@@ -799,7 +893,7 @@ export default function AdminDashboardPage() {
                                 `Call ${c.id.slice(0, 8)} terminated`
                               )
                             }
-                            className="flex items-center gap-1.5 rounded-lg bg-[#e5484d] px-3.5 py-2 font-semibold text-white hover:brightness-110"
+                            className="btn-press flex items-center gap-1.5 rounded-xl bg-[#f43f5e] px-3.5 py-2 font-bold text-white hover:brightness-110"
                           >
                             <AlertOctagon className="h-3.5 w-3.5" />
                             {t.forceKill}
@@ -812,16 +906,16 @@ export default function AdminDashboardPage() {
 
                 {/* 7-Day Revenue & Call Minutes Chart */}
                 {(data.dailyMetrics || []).length > 0 && (
-                  <section className="rounded-2xl border border-white/[0.08] bg-[#11141d] p-5">
+                  <section className="rounded-2xl border border-[#e9e5f2] bg-white p-5 shadow-sm">
                     <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
-                      <h2 className="text-sm font-semibold text-white">{t.weeklyTrendHeading}</h2>
-                      <div className="flex items-center gap-4 text-[11px] text-[#969eb5]">
+                      <h2 className="text-sm font-extrabold text-[#161224]">{t.weeklyTrendHeading}</h2>
+                      <div className="flex items-center gap-4 text-[11px] font-semibold text-[#6b657d]">
                         <span className="inline-flex items-center gap-1.5">
-                          <span className="h-2.5 w-2.5 rounded-sm bg-[#6845d7]" />
+                          <span className="h-2.5 w-2.5 rounded-sm bg-[#6d28d9]" />
                           {t.revenueLabel}
                         </span>
                         <span className="inline-flex items-center gap-1.5">
-                          <span className="h-2.5 w-2.5 rounded-sm bg-[#2ee6b8]" />
+                          <span className="h-2.5 w-2.5 rounded-sm bg-[#10b981]" />
                           {t.minutesLabel}
                         </span>
                       </div>
@@ -836,23 +930,23 @@ export default function AdminDashboardPage() {
                             const minPct = Math.max(4, Math.round((d.callMinutes / maxMin) * 100));
                             return (
                               <div key={d.date} className="flex flex-col items-center gap-1.5">
-                                <div className="flex h-28 w-full items-end justify-center gap-1 rounded-xl bg-[#090b10] px-1.5 pb-1.5">
+                                <div className="flex h-28 w-full items-end justify-center gap-1 rounded-xl border border-[#e9e5f2] bg-[#f8f9fc] px-1.5 pb-1.5">
                                   <div
                                     title={`${d.date}: ${formatInr(d.revenuePaise)}`}
                                     style={{ height: `${revPct}%` }}
-                                    className="w-2.5 rounded-t bg-[#6845d7] transition-all sm:w-3.5"
+                                    className="w-2.5 rounded-t bg-[#6d28d9] transition-all duration-300 sm:w-3.5"
                                   />
                                   <div
                                     title={`${d.date}: ${d.callMinutes}m (${d.callsCount} calls)`}
                                     style={{ height: `${minPct}%` }}
-                                    className="w-2.5 rounded-t bg-[#2ee6b8] transition-all sm:w-3.5"
+                                    className="w-2.5 rounded-t bg-[#10b981] transition-all duration-300 sm:w-3.5"
                                   />
                                 </div>
-                                <span className="text-[10px] font-medium text-[#969eb5] tabular-nums">{d.label}</span>
-                                <span className="text-[10px] font-semibold text-white tabular-nums">
+                                <span className="text-[10px] font-semibold text-[#6b657d] tabular-nums">{d.label}</span>
+                                <span className="text-[10px] font-extrabold text-[#161224] tabular-nums">
                                   {formatInr(d.revenuePaise)}
                                 </span>
-                                <span className="text-[9px] text-[#2ee6b8] tabular-nums">{d.callMinutes}m</span>
+                                <span className="text-[9px] font-bold text-[#059669] tabular-nums">{d.callMinutes}m</span>
                               </div>
                             );
                           })}
@@ -862,59 +956,63 @@ export default function AdminDashboardPage() {
                   </section>
                 )}
 
-                <section className="rounded-2xl border border-white/[0.08] bg-[#11141d] p-5">
+                <section className="rounded-2xl border border-[#e9e5f2] bg-white p-5 shadow-sm">
                   <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
-                    <h2 className="text-sm font-semibold text-white">{t.recentCallHistory}</h2>
-                    <span className="text-xs text-[#969eb5]">
+                    <h2 className="text-sm font-extrabold text-[#161224]">{t.recentCallHistory}</h2>
+                    <span className="text-xs font-semibold text-[#6b657d]">
                       {t.latestCompleted} ({data.recentCalls.length})
                     </span>
                   </div>
                   {data.recentCalls.length === 0 ? (
-                    <p className="text-xs text-[#969eb5]">{t.noCompletedCalls}</p>
+                    <p className="rounded-xl bg-[#f8f9fc] px-4 py-3 text-xs font-medium text-[#6b657d]">
+                      {t.noCompletedCalls}
+                    </p>
                   ) : (
                     <div className="overflow-x-auto">
                       <table className="w-full text-left text-xs">
                         <thead>
-                          <tr className="border-b border-white/[0.08] text-[#969eb5]">
-                            <th className="pb-2.5 pr-3 font-medium">{t.colParticipants}</th>
-                            <th className="pb-2.5 pr-3 font-medium">{t.colType}</th>
-                            <th className="pb-2.5 pr-3 font-medium">{t.colDuration}</th>
-                            <th className="pb-2.5 pr-3 font-medium">{t.colCoins}</th>
-                            <th className="pb-2.5 pr-3 font-medium">{t.colHostEarned}</th>
-                            <th className="pb-2.5 font-medium">{t.colOutcome}</th>
+                          <tr className="border-b border-[#e9e5f2] text-[#6b657d]">
+                            <th className="pb-2.5 pr-3 font-bold">{t.colParticipants}</th>
+                            <th className="pb-2.5 pr-3 font-bold">{t.colType}</th>
+                            <th className="pb-2.5 pr-3 font-bold">{t.colDuration}</th>
+                            <th className="pb-2.5 pr-3 font-bold">{t.colCoins}</th>
+                            <th className="pb-2.5 pr-3 font-bold">{t.colHostEarned}</th>
+                            <th className="pb-2.5 font-bold">{t.colOutcome}</th>
                           </tr>
                         </thead>
-                        <tbody className="divide-y divide-white/[0.05]">
+                        <tbody className="divide-y divide-[#f1eef7]">
                           {data.recentCalls.map((c) => (
-                            <tr key={c.id} className="hover:bg-white/[0.02]">
+                            <tr key={c.id} className="transition hover:bg-[#f8f9fc]">
                               <td className="py-2.5 pr-3">
-                                <span className="font-medium text-white">{c.caller_nickname}</span>
-                                <span className="text-[#969eb5]"> → </span>
-                                <span className="font-medium text-[#2ee6b8]">{c.callee_nickname}</span>
-                                <div className="text-[11px] text-[#7a8299]">
+                                <span className="font-bold text-[#161224]">{c.caller_nickname}</span>
+                                <span className="text-[#6b657d]"> → </span>
+                                <span className="font-bold text-[#059669]">{c.callee_nickname}</span>
+                                <div className="text-[11px] text-[#6b657d]">
                                   {c.caller_handle} / {c.callee_handle}
                                 </div>
                               </td>
-                              <td className="py-2.5 pr-3 text-[#d4cfe6]">
+                              <td className="py-2.5 pr-3 font-medium text-[#161224]">
                                 {c.call_type} · {c.language.toUpperCase()}
-                                <div className="text-[11px] text-[#7a8299]">{c.match_mode}</div>
+                                <div className="text-[11px] text-[#6b657d]">{c.match_mode}</div>
                               </td>
-                              <td className="py-2.5 pr-3 tabular-nums text-white">
+                              <td className="py-2.5 pr-3 font-bold tabular-nums text-[#161224]">
                                 {formatDuration(c.duration_seconds)}
-                                <div className="text-[11px] text-[#7a8299]">{c.billable_seconds}s billed</div>
+                                <div className="text-[11px] font-medium text-[#6b657d]">
+                                  {c.billable_seconds}s billed
+                                </div>
                               </td>
-                              <td className="py-2.5 pr-3 tabular-nums font-medium text-[#f2b84b]">
+                              <td className="py-2.5 pr-3 tabular-nums font-bold text-[#b45309]">
                                 {c.coins_charged}c
                               </td>
-                              <td className="py-2.5 pr-3 tabular-nums font-medium text-[#2ee6b8]">
+                              <td className="py-2.5 pr-3 tabular-nums font-bold text-[#059669]">
                                 ₹{(Number(c.host_earned_paise || 0) / 100).toFixed(2)}
                               </td>
                               <td className="py-2.5">
                                 <span
-                                  className={`rounded-full px-2 py-0.5 text-[10px] font-semibold ${
+                                  className={`rounded-full px-2.5 py-0.5 text-[10px] font-bold ${
                                     c.status === 'KILLED'
-                                      ? 'bg-red-500/20 text-red-300'
-                                      : 'bg-white/10 text-[#c5cbe0]'
+                                      ? 'bg-[#fff1f2] text-[#e11d48]'
+                                      : 'bg-[#f3eeff] text-[#5b21b6]'
                                   }`}
                                 >
                                   {c.end_reason || c.status}
@@ -930,12 +1028,12 @@ export default function AdminDashboardPage() {
               </>
             )}
 
-            {/* TAB 2: USERS DIRECTORY */}
+            {/* TAB 2: USERS DIRECTORY & FULL ACCOUNT CONTROLS */}
             {tab === 'users' && (
-              <section className="space-y-4 rounded-2xl border border-white/[0.08] bg-[#11141d] p-5">
+              <section className="space-y-4 rounded-2xl border border-[#e9e5f2] bg-white p-5 shadow-sm">
                 <div className="flex flex-wrap items-center justify-between gap-3">
-                  <h2 className="flex items-center gap-2 text-sm font-semibold text-white">
-                    <Users className="h-4 w-4 text-[#6845d7]" />
+                  <h2 className="flex items-center gap-2 text-sm font-extrabold text-[#161224]">
+                    <Users className="h-4 w-4 text-[#6d28d9]" />
                     {t.usersHeading}
                   </h2>
                   <div className="flex flex-wrap gap-1.5">
@@ -955,10 +1053,10 @@ export default function AdminDashboardPage() {
                           setUserFilter(f.id);
                           searchUsers(adminToken, userQuery, f.id).catch(() => undefined);
                         }}
-                        className={`rounded-lg px-2.5 py-1.5 text-xs font-medium ${
+                        className={`btn-press rounded-xl px-3 py-1.5 text-xs font-bold transition ${
                           userFilter === f.id
-                            ? 'bg-[#6845d7] text-white'
-                            : 'bg-[#171b26] text-[#969eb5] hover:text-white'
+                            ? 'bg-[#6d28d9] text-white'
+                            : 'border border-[#e9e5f2] bg-[#f8f9fc] text-[#6b657d] hover:text-[#161224]'
                         }`}
                       >
                         {f.label}
@@ -975,104 +1073,73 @@ export default function AdminDashboardPage() {
                   className="flex gap-2"
                 >
                   <div className="relative flex-1">
-                    <Search className="pointer-events-none absolute left-3.5 top-2.5 h-4 w-4 text-[#7a8299]" />
+                    <Search className="pointer-events-none absolute left-3.5 top-2.5 h-4 w-4 text-[#6b657d]" />
                     <input
                       value={userQuery}
                       onChange={(e) => setUserQuery(e.target.value)}
                       placeholder={t.searchPlaceholder}
-                      className="w-full rounded-xl bg-[#090b10] py-2 pl-10 pr-4 text-xs text-white ring-1 ring-white/10 outline-none focus:ring-[#6845d7]"
+                      className="w-full rounded-xl border border-[#dcd6ea] bg-[#f8f9fc] py-2 pl-10 pr-4 text-xs text-[#161224] outline-none transition focus:border-[#6d28d9] focus:bg-white"
                     />
                   </div>
                   <button
                     type="submit"
-                    className="rounded-xl bg-[#6845d7] px-4 py-2 text-xs font-semibold text-white hover:brightness-110"
+                    className="btn-press rounded-xl bg-[#6d28d9] px-4 py-2 text-xs font-bold text-white hover:brightness-110"
                   >
                     {t.searchBtn}
                   </button>
                 </form>
 
-                <div className="space-y-2.5">
+                <div className="space-y-3">
                   {directoryUsers.length === 0 && (
-                    <p className="text-xs text-[#969eb5]">{t.noUsersFound}</p>
+                    <p className="rounded-xl bg-[#f8f9fc] px-4 py-3 text-xs font-medium text-[#6b657d]">
+                      {t.noUsersFound}
+                    </p>
                   )}
                   {directoryUsers.map((u) => {
                     const coinVal = coinInputs[u.id] ?? '';
                     return (
                       <div
                         key={u.id}
-                        className="rounded-xl bg-[#171b26] p-4 text-xs ring-1 ring-white/[0.06]"
+                        className="card-interactive rounded-2xl border border-[#e9e5f2] bg-[#f8f9fc] p-4 text-xs"
                       >
                         <div className="flex flex-wrap items-start justify-between gap-3">
-                          <div className="space-y-1">
+                          <div className="space-y-1.5">
                             <div className="flex flex-wrap items-center gap-2">
-                              <span className="text-sm font-semibold text-white">{u.nickname}</span>
-                              <span className="text-[#969eb5]">{u.public_handle}</span>
-                              <span className="rounded bg-white/10 px-2 py-0.5 text-[10px] font-semibold">
+                              <span className="text-sm font-extrabold text-[#161224]">{u.nickname}</span>
+                              <span className="font-mono text-[#6b657d]">{u.public_handle}</span>
+                              <span className="rounded-md bg-white px-2 py-0.5 text-[10px] font-bold text-[#161224] ring-1 ring-[#e9e5f2]">
                                 {u.gender === 'FEMALE' ? t.roleHost : t.roleCaller}
                               </span>
                               {u.is_online === 1 && (
-                                <span className="rounded bg-[#2ee6b8]/15 px-2 py-0.5 text-[10px] font-semibold text-[#2ee6b8]">
+                                <span className="rounded-md bg-[#ecfdf5] px-2 py-0.5 text-[10px] font-bold text-[#059669] ring-1 ring-[#a7f3d0]">
                                   {u.is_busy === 1 ? t.inCall : t.online}
                                 </span>
                               )}
                               {u.is_verified_host === 1 && (
-                                <span className="rounded bg-[#6845d7]/25 px-2 py-0.5 text-[10px] font-semibold text-[#c4b5fd]">
+                                <span className="rounded-md bg-[#f3eeff] px-2 py-0.5 text-[10px] font-bold text-[#6d28d9]">
                                   {t.verified}
                                 </span>
                               )}
                               {u.gender === 'FEMALE' && u.is_verified_host === 0 && (
-                                <span className="rounded bg-[#f59e0b]/20 px-2 py-0.5 text-[10px] font-semibold text-[#fbbf24]">
+                                <span className="rounded-md bg-[#fffbeb] px-2 py-0.5 text-[10px] font-bold text-[#b45309] ring-1 ring-[#fde68a]">
                                   Pending Host ({u.kyc_status || 'NONE'})
                                 </span>
                               )}
                               {u.is_banned === 1 && (
-                                <span className="rounded bg-red-500/20 px-2 py-0.5 text-[10px] font-semibold text-red-300">
+                                <span className="rounded-md bg-[#fff1f2] px-2 py-0.5 text-[10px] font-bold text-[#e11d48] ring-1 ring-[#fecdd3]">
                                   {t.suspended}
                                 </span>
                               )}
                             </div>
-                            <p className="text-[#969eb5] tabular-nums">
-                              {t.phoneLabel}: {u.phone} · {t.coinsLabel}:{' '}
-                              <strong className="text-[#f2b84b]">{u.coin_balance}c</strong> · {t.hostEarningsLabel}:{' '}
-                              <strong className="text-[#2ee6b8]">{formatInr(u.host_earnings_paise)}</strong> ·{' '}
-                              {t.trustLabel}: <strong className="text-white">{u.trust_score}/100</strong>
+                            <p className="font-medium text-[#6b657d] tabular-nums">
+                              {t.phoneLabel}: <span className="text-[#161224]">{u.phone}</span> · {t.coinsLabel}:{' '}
+                              <strong className="text-[#b45309]">{u.coin_balance}c</strong> · {t.hostEarningsLabel}:{' '}
+                              <strong className="text-[#059669]">{formatInr(u.host_earnings_paise)}</strong> ·{' '}
+                              {t.trustLabel}: <strong className="text-[#161224]">{u.trust_score}/100</strong>
                             </p>
                           </div>
 
-                          <div className="flex flex-wrap items-center gap-2">
-                            <div className="flex items-center gap-1 rounded-lg bg-[#090b10] p-1 ring-1 ring-white/10">
-                              <Coins className="ml-1.5 h-3.5 w-3.5 text-[#f2b84b]" />
-                              <input
-                                type="number"
-                                placeholder="+/- coins"
-                                value={coinVal}
-                                onChange={(e) => setCoinInputs((prev) => ({ ...prev, [u.id]: e.target.value }))}
-                                className="w-20 bg-transparent px-1.5 py-1 text-xs text-white outline-none"
-                              />
-                              <button
-                                type="button"
-                                onClick={() => {
-                                  const delta = Number(coinVal);
-                                  if (!delta || Number.isNaN(delta)) return;
-                                  runAction(
-                                    () =>
-                                      apiFetch(
-                                        `/api/admin/users/${u.id}/action`,
-                                        {
-                                          method: 'POST',
-                                          body: JSON.stringify({ action: 'ADJUST_COINS', coinDelta: delta }),
-                                        },
-                                        adminToken
-                                      ),
-                                    `Adjusted ${u.nickname} balance by ${delta > 0 ? '+' : ''}${delta} coins`
-                                  ).then(() => setCoinInputs((prev) => ({ ...prev, [u.id]: '' })));
-                                }}
-                                className="rounded bg-[#f2b84b] px-2 py-1 text-[11px] font-semibold text-[#090b10]"
-                              >
-                                {t.applyBtn}
-                              </button>
-                            </div>
-
+                          <div className="flex flex-wrap items-center gap-1.5">
                             {u.is_online === 1 && (
                               <button
                                 type="button"
@@ -1087,7 +1154,7 @@ export default function AdminDashboardPage() {
                                     `${u.nickname} set offline`
                                   )
                                 }
-                                className="rounded-lg bg-white/10 px-2.5 py-1.5 font-medium text-white hover:bg-white/15"
+                                className="btn-press rounded-xl border border-[#e9e5f2] bg-white px-2.5 py-1.5 font-bold text-[#161224] hover:bg-[#f3eeff]"
                               >
                                 {t.forceOffline}
                               </button>
@@ -1112,7 +1179,11 @@ export default function AdminDashboardPage() {
                                     u.is_verified_host === 1 ? `Revoked ${u.nickname}` : `Verified ${u.nickname}`
                                   )
                                 }
-                                className="rounded-lg bg-[#6845d7]/25 px-2.5 py-1.5 font-medium text-[#c4b5fd] hover:bg-[#6845d7]/40"
+                                className={`btn-press rounded-xl px-2.5 py-1.5 font-bold ${
+                                  u.is_verified_host === 1
+                                    ? 'bg-[#fffbeb] text-[#b45309] ring-1 ring-[#fde68a]'
+                                    : 'bg-[#ecfdf5] text-[#047857] ring-1 ring-[#a7f3d0]'
+                                }`}
                               >
                                 {u.is_verified_host === 1 ? t.revokeHost : t.verifyHost}
                               </button>
@@ -1132,7 +1203,7 @@ export default function AdminDashboardPage() {
                                     `Reset trust score for ${u.nickname}`
                                   )
                                 }
-                                className="rounded-lg bg-white/10 px-2.5 py-1.5 font-medium text-[#2ee6b8]"
+                                className="btn-press rounded-xl bg-[#ecfdf5] px-2.5 py-1.5 font-bold text-[#047857]"
                               >
                                 {t.resetTrust}
                               </button>
@@ -1141,7 +1212,7 @@ export default function AdminDashboardPage() {
                             <button
                               type="button"
                               onClick={() => openUserDetails(u.id)}
-                              className="rounded-lg bg-white/10 px-2.5 py-1.5 font-medium text-white hover:bg-white/15"
+                              className="btn-press rounded-xl bg-[#f3eeff] px-2.5 py-1.5 font-bold text-[#5b21b6] hover:bg-[#e5dcff]"
                             >
                               {t.inspectUser}
                             </button>
@@ -1162,13 +1233,103 @@ export default function AdminDashboardPage() {
                                   u.is_banned === 1 ? `Unbanned ${u.nickname}` : `Suspended ${u.nickname}`
                                 )
                               }
-                              className={`rounded-lg px-2.5 py-1.5 font-semibold ${
+                              className={`btn-press rounded-xl px-2.5 py-1.5 font-bold ${
                                 u.is_banned === 1
-                                  ? 'bg-[#2ee6b8] text-[#090b10]'
-                                  : 'bg-red-500/20 text-red-300 hover:bg-red-500/30'
+                                  ? 'bg-[#10b981] text-white'
+                                  : 'bg-[#fff1f2] text-[#e11d48] ring-1 ring-[#fecdd3] hover:bg-[#ffe4e6]'
                               }`}
                             >
                               {u.is_banned === 1 ? t.unban : t.suspend}
+                            </button>
+                          </div>
+                        </div>
+
+                        {/* Dedicated Easy Coin Editing Bar */}
+                        <div className="mt-3 flex flex-wrap items-center gap-2 border-t border-[#e9e5f2] pt-3">
+                          <span className="inline-flex items-center gap-1 font-bold text-[#6b657d]">
+                            <Coins className="h-3.5 w-3.5 text-[#d97706]" />
+                            {t.quickCoinsLabel}:
+                          </span>
+                          {[50, 100, 500, -50].map((preset) => (
+                            <button
+                              key={preset}
+                              type="button"
+                              onClick={() =>
+                                runAction(
+                                  () =>
+                                    apiFetch(
+                                      `/api/admin/users/${u.id}/action`,
+                                      {
+                                        method: 'POST',
+                                        body: JSON.stringify({ action: 'ADJUST_COINS', coinDelta: preset }),
+                                      },
+                                      adminToken
+                                    ),
+                                  `Adjusted ${u.nickname} by ${preset > 0 ? '+' : ''}${preset}c`
+                                )
+                              }
+                              className={`btn-press rounded-lg px-2 py-1 text-[11px] font-bold tabular-nums ${
+                                preset > 0
+                                  ? 'bg-[#ecfdf5] text-[#047857] ring-1 ring-[#a7f3d0] hover:bg-[#d1fae5]'
+                                  : 'bg-[#fff1f2] text-[#be123c] ring-1 ring-[#fecdd3] hover:bg-[#ffe4e6]'
+                              }`}
+                            >
+                              {preset > 0 ? `+${preset}` : preset}c
+                            </button>
+                          ))}
+
+                          <div className="flex flex-wrap items-center gap-1.5 rounded-xl border border-[#dcd6ea] bg-white p-1">
+                            <input
+                              type="number"
+                              placeholder="Amount / exact"
+                              value={coinVal}
+                              onChange={(e) => setCoinInputs((prev) => ({ ...prev, [u.id]: e.target.value }))}
+                              className="w-28 bg-transparent px-2 py-1 text-xs font-semibold text-[#161224] outline-none"
+                            />
+                            <button
+                              type="button"
+                              onClick={() => {
+                                const delta = Number(coinVal);
+                                if (!delta || Number.isNaN(delta)) return;
+                                runAction(
+                                  () =>
+                                    apiFetch(
+                                      `/api/admin/users/${u.id}/action`,
+                                      {
+                                        method: 'POST',
+                                        body: JSON.stringify({ action: 'ADJUST_COINS', coinDelta: delta }),
+                                      },
+                                      adminToken
+                                    ),
+                                  `Adjusted ${u.nickname} balance by ${delta > 0 ? '+' : ''}${delta}c`
+                                ).then(() => setCoinInputs((prev) => ({ ...prev, [u.id]: '' })));
+                              }}
+                              className="btn-press rounded-lg bg-[#f59e0b] px-2.5 py-1 text-[11px] font-bold text-white"
+                            >
+                              {t.applyBtn}
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                if (coinVal.trim() === '') return;
+                                const exact = Number(coinVal);
+                                if (Number.isNaN(exact) || exact < 0) return;
+                                runAction(
+                                  () =>
+                                    apiFetch(
+                                      `/api/admin/users/${u.id}/action`,
+                                      {
+                                        method: 'POST',
+                                        body: JSON.stringify({ action: 'SET_COINS', coinBalance: Math.round(exact) }),
+                                      },
+                                      adminToken
+                                    ),
+                                  `Set ${u.nickname} coin balance to ${Math.round(exact)}c`
+                                ).then(() => setCoinInputs((prev) => ({ ...prev, [u.id]: '' })));
+                              }}
+                              className="btn-press rounded-lg bg-[#6d28d9] px-2.5 py-1 text-[11px] font-bold text-white"
+                            >
+                              {t.setExactBtn}
                             </button>
                           </div>
                         </div>
@@ -1181,62 +1342,63 @@ export default function AdminDashboardPage() {
 
             {/* TAB 3: HOST KYC */}
             {tab === 'kyc' && (
-              <section className="rounded-2xl border border-white/[0.08] bg-[#11141d] p-5">
-                <h2 className="mb-4 flex items-center gap-2 text-sm font-semibold text-white">
-                  <BadgeCheck className="h-4 w-4 text-[#2ee6b8]" />
+              <section className="rounded-2xl border border-[#e9e5f2] bg-white p-5 shadow-sm">
+                <h2 className="mb-4 flex items-center gap-2 text-sm font-extrabold text-[#161224]">
+                  <BadgeCheck className="h-4 w-4 text-[#10b981]" />
                   {t.kycHeading}
                 </h2>
                 {data.kycQueue.length === 0 ? (
-                  <p className="text-xs text-[#969eb5]">{t.noKyc}</p>
+                  <p className="rounded-xl bg-[#f8f9fc] px-4 py-3 text-xs font-medium text-[#6b657d]">{t.noKyc}</p>
                 ) : (
                   <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
                     {data.kycQueue.map((k) => (
-                      <div key={k.id} className="rounded-xl bg-[#171b26] p-4 text-xs ring-1 ring-white/[0.06]">
-                        <div className="flex items-center justify-between">
+                      <div key={k.id} className="card-interactive rounded-2xl border border-[#e9e5f2] bg-[#f8f9fc] p-4 text-xs">
+                        <div className="flex items-center justify-between gap-2">
                           <div>
-                            <span className="font-semibold text-white">
+                            <span className="text-sm font-extrabold text-[#161224]">
                               {k.nickname} ({k.public_handle})
                             </span>
-                            {k.phone && <p className="text-[11px] text-[#7a8299]">{k.phone}</p>}
+                            {k.phone && <p className="text-[11px] text-[#6b657d]">{k.phone}</p>}
                           </div>
                           <span
-                            className={`rounded-full px-2.5 py-0.5 text-[10px] font-semibold ${
+                            className={`rounded-full px-2.5 py-0.5 text-[10px] font-bold ${
                               k.status === 'PENDING'
-                                ? 'bg-amber-500/20 text-amber-300'
+                                ? 'bg-[#fffbeb] text-[#b45309] ring-1 ring-[#fde68a]'
                                 : k.status === 'APPROVED'
-                                  ? 'bg-[#2ee6b8]/20 text-[#2ee6b8]'
-                                  : 'bg-red-500/20 text-red-300'
+                                  ? 'bg-[#ecfdf5] text-[#047857] ring-1 ring-[#a7f3d0]'
+                                  : 'bg-[#fff1f2] text-[#e11d48] ring-1 ring-[#fecdd3]'
                             }`}
                           >
                             {k.status}
                           </span>
                         </div>
-                        <p className="mt-2 text-[#969eb5]">
-                          UPI: {k.upi_id || 'Optional / Not provided'} · PAN: {k.pan_number || 'Optional (20% TDS above ₹30k)'}
+                        <p className="mt-2 font-medium text-[#6b657d]">
+                          UPI: {k.upi_id || 'Optional / Not provided'} · PAN:{' '}
+                          {k.pan_number || 'Optional (20% TDS above ₹30k)'}
                         </p>
 
-                        <div className="mt-3 flex flex-wrap items-center gap-3 rounded-xl bg-[#11141d] p-2.5 ring-1 ring-white/10">
+                        <div className="mt-3 flex flex-wrap items-center gap-3 rounded-xl border border-[#e9e5f2] bg-white p-2.5">
                           {k.selfie_media_url && k.selfie_media_url.startsWith('data:image/') ? (
                             /* eslint-disable-next-line @next/next/no-img-element */
                             <img
                               src={k.selfie_media_url}
                               alt={`${k.nickname} selfie`}
-                              className="h-16 w-16 shrink-0 rounded-lg object-cover ring-1 ring-white/20"
+                              className="h-16 w-16 shrink-0 rounded-xl object-cover ring-1 ring-[#e9e5f2]"
                             />
                           ) : (
-                            <div className="flex h-16 w-16 shrink-0 items-center justify-center rounded-lg bg-white/5 text-[10px] text-[#969eb5]">
-                              URL photo
+                            <div className="flex h-16 w-16 shrink-0 items-center justify-center rounded-xl bg-[#f3eeff] text-[10px] font-bold text-[#6d28d9]">
+                              Voice KYC
                             </div>
                           )}
                           <div className="min-w-0 flex-1 space-y-1.5">
-                            <p className="text-[11px] font-medium text-[#d4cfe6]">{t.voiceClip}</p>
+                            <p className="text-[11px] font-bold text-[#161224]">{t.voiceClip}</p>
                             {k.voice_sample_url &&
                             (k.voice_sample_url.startsWith('data:audio/') ||
                               (k.voice_sample_url.startsWith('https://') &&
                                 !k.voice_sample_url.includes('example.invalid'))) ? (
                               <audio controls preload="none" src={k.voice_sample_url} className="h-8 w-full max-w-[260px]" />
                             ) : (
-                              <p className="truncate text-[10px] text-[#969eb5]">
+                              <p className="truncate text-[10px] text-[#6b657d]">
                                 {k.voice_sample_url || t.noAudioClip}
                               </p>
                             )}
@@ -1244,7 +1406,7 @@ export default function AdminDashboardPage() {
                         </div>
 
                         {k.reviewer_notes && (
-                          <p className="mt-2 text-[11px] text-[#969eb5]">Note: {k.reviewer_notes}</p>
+                          <p className="mt-2 text-[11px] text-[#6b657d]">Note: {k.reviewer_notes}</p>
                         )}
 
                         {k.status === 'PENDING' && (
@@ -1253,7 +1415,7 @@ export default function AdminDashboardPage() {
                               value={kycNotes[k.id] ?? ''}
                               onChange={(e) => setKycNotes((prev) => ({ ...prev, [k.id]: e.target.value }))}
                               placeholder={t.reviewerPlaceholder}
-                              className="w-full rounded-lg bg-[#090b10] px-3 py-1.5 text-xs text-white ring-1 ring-white/10 outline-none"
+                              className="w-full rounded-xl border border-[#dcd6ea] bg-white px-3 py-2 text-xs text-[#161224] outline-none focus:border-[#6d28d9]"
                             />
                             <div className="flex gap-2">
                               <button
@@ -1275,7 +1437,7 @@ export default function AdminDashboardPage() {
                                     `Approved host ${k.nickname}`
                                   )
                                 }
-                                className="rounded-lg bg-[#2ee6b8] px-3 py-1.5 font-semibold text-[#090b10]"
+                                className="btn-press rounded-xl bg-[#10b981] px-3.5 py-2 font-bold text-white"
                               >
                                 {t.approveHost}
                               </button>
@@ -1298,7 +1460,7 @@ export default function AdminDashboardPage() {
                                     `Rejected KYC for ${k.nickname}`
                                   )
                                 }
-                                className="rounded-lg bg-red-500/20 px-3 py-1.5 font-semibold text-red-300"
+                                className="btn-press rounded-xl bg-[#fff1f2] px-3.5 py-2 font-bold text-[#e11d48] ring-1 ring-[#fecdd3]"
                               >
                                 {t.reject}
                               </button>
@@ -1312,28 +1474,165 @@ export default function AdminDashboardPage() {
               </section>
             )}
 
-            {/* TAB 4: SAFETY REPORTS, APPEALS & ACCOUNT DELETION */}
+            {/* TAB 4: DEDICATED HELP & SUPPORT TICKETS */}
+            {tab === 'support' && (
+              <section className="rounded-2xl border border-[#e9e5f2] bg-white p-5 shadow-sm">
+                <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+                  <div>
+                    <h2 className="flex items-center gap-2 text-sm font-extrabold text-[#161224]">
+                      <LifeBuoy className="h-4 w-4 text-[#6d28d9]" />
+                      {t.supportHeading} ({openSupportCount})
+                    </h2>
+                    <p className="mt-0.5 text-xs text-[#6b657d]">{t.supportSub}</p>
+                  </div>
+                  <div className="flex gap-1.5">
+                    {(
+                      [
+                        { id: 'all', label: t.supportFilterAll },
+                        { id: 'OPEN', label: `${t.supportFilterOpen} (${openSupportCount})` },
+                        { id: 'RESOLVED', label: t.supportFilterResolved },
+                      ] as const
+                    ).map((f) => (
+                      <button
+                        key={f.id}
+                        type="button"
+                        onClick={() => setSupportFilter(f.id)}
+                        className={`btn-press rounded-xl px-3 py-1.5 text-xs font-bold ${
+                          supportFilter === f.id
+                            ? 'bg-[#6d28d9] text-white'
+                            : 'border border-[#e9e5f2] bg-[#f8f9fc] text-[#6b657d] hover:text-[#161224]'
+                        }`}
+                      >
+                        {f.label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                {filteredTickets.length === 0 ? (
+                  <p className="rounded-xl bg-[#f8f9fc] px-4 py-4 text-xs font-medium text-[#6b657d]">
+                    {t.noSupport}
+                  </p>
+                ) : (
+                  <div className="space-y-3 text-xs">
+                    {filteredTickets.map((ticket) => (
+                      <div key={ticket.id} className="card-interactive rounded-2xl border border-[#e9e5f2] bg-[#f8f9fc] p-4">
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <div className="flex flex-wrap items-center gap-2">
+                            <span className="text-sm font-extrabold text-[#161224]">
+                              {ticket.nickname} ({ticket.public_handle})
+                            </span>
+                            <span className="rounded-md bg-[#f3eeff] px-2 py-0.5 text-[10px] font-bold text-[#6d28d9]">
+                              {ticket.category}
+                            </span>
+                            {ticket.phone && <span className="text-[11px] text-[#6b657d]">{ticket.phone}</span>}
+                          </div>
+                          <div className="flex items-center gap-2">
+                            {ticket.user_id && (
+                              <button
+                                type="button"
+                                onClick={() => openUserDetails(ticket.user_id!)}
+                                className="btn-press rounded-lg bg-white px-2.5 py-1 text-[11px] font-bold text-[#5b21b6] ring-1 ring-[#e9e5f2]"
+                              >
+                                {t.inspectUser}
+                              </button>
+                            )}
+                            <span
+                              className={`rounded-full px-2.5 py-0.5 text-[10px] font-bold ${
+                                ticket.status === 'OPEN'
+                                  ? 'bg-[#fffbeb] text-[#b45309] ring-1 ring-[#fde68a]'
+                                  : 'bg-[#ecfdf5] text-[#047857] ring-1 ring-[#a7f3d0]'
+                              }`}
+                            >
+                              {ticket.status}
+                            </span>
+                          </div>
+                        </div>
+                        <p className="mt-2 font-bold text-[#161224]">{ticket.subject}</p>
+                        <p className="mt-1 rounded-xl border border-[#e9e5f2] bg-white p-3 text-[#161224]">
+                          {ticket.message}
+                        </p>
+                        {ticket.admin_reply && (
+                          <p className="mt-2 rounded-lg bg-[#ecfdf5] px-3 py-1.5 text-[11px] font-bold text-[#047857]">
+                            Replied: {ticket.admin_reply}
+                          </p>
+                        )}
+                        {ticket.status === 'OPEN' && (
+                          <div className="mt-3 flex gap-2">
+                            <input
+                              value={supportReplies[ticket.id] ?? ''}
+                              onChange={(e) =>
+                                setSupportReplies((prev) => ({ ...prev, [ticket.id]: e.target.value }))
+                              }
+                              placeholder={t.replyPlaceholder}
+                              className="min-w-0 flex-1 rounded-xl border border-[#dcd6ea] bg-white px-3 py-2 text-xs text-[#161224] outline-none focus:border-[#6d28d9]"
+                            />
+                            <button
+                              type="button"
+                              onClick={() => {
+                                const reply = (supportReplies[ticket.id] || '').trim();
+                                if (reply.length < 2) return;
+                                runAction(
+                                  () =>
+                                    apiFetch(
+                                      `/api/admin/support/${ticket.id}/reply`,
+                                      { method: 'POST', body: JSON.stringify({ reply }) },
+                                      adminToken
+                                    ),
+                                  `Replied & resolved ticket for ${ticket.nickname}`
+                                );
+                              }}
+                              className="btn-press rounded-xl bg-[#6d28d9] px-4 py-2 font-bold text-white hover:brightness-110"
+                            >
+                              {t.sendReply}
+                            </button>
+                          </div>
+                        )}
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </section>
+            )}
+
+            {/* TAB 5: SAFETY REPORTS, APPEALS & ACCOUNT DELETION */}
             {tab === 'safety' && (
               <div className="space-y-5">
                 <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">
                   {/* Reports */}
-                  <section className="rounded-2xl border border-white/[0.08] bg-[#11141d] p-5">
-                    <h2 className="mb-4 text-sm font-semibold text-white">{t.reportsHeading}</h2>
+                  <section className="rounded-2xl border border-[#e9e5f2] bg-white p-5 shadow-sm">
+                    <h2 className="mb-4 text-sm font-extrabold text-[#161224]">{t.reportsHeading}</h2>
                     <div className="space-y-3 text-xs">
-                      {data.reports.length === 0 && <p className="text-[#969eb5]">{t.noReports}</p>}
+                      {data.reports.length === 0 && (
+                        <p className="rounded-xl bg-[#f8f9fc] px-4 py-3 text-[#6b657d]">{t.noReports}</p>
+                      )}
                       {data.reports.map((r) => (
-                        <div key={r.id} className="rounded-xl bg-[#171b26] p-4 ring-1 ring-white/[0.06]">
+                        <div key={r.id} className="card-interactive rounded-2xl border border-[#e9e5f2] bg-[#f8f9fc] p-4">
                           <div className="flex items-center justify-between gap-2">
-                            <span className="font-semibold text-white">
+                            <span className="font-bold text-[#161224]">
                               {r.reported_nickname} ({r.reported_handle}) · Trust {r.reported_trust_score}
                             </span>
-                            <span className="rounded-full bg-white/10 px-2.5 py-0.5 text-[10px]">{r.status}</span>
+                            <div className="flex items-center gap-1.5">
+                              {r.reported_user_id && (
+                                <button
+                                  type="button"
+                                  onClick={() => openUserDetails(r.reported_user_id!)}
+                                  className="rounded-lg bg-white px-2 py-0.5 text-[10px] font-bold text-[#5b21b6] ring-1 ring-[#e9e5f2]"
+                                >
+                                  {t.inspectUser}
+                                </button>
+                              )}
+                              <span className="rounded-full bg-[#f3eeff] px-2.5 py-0.5 text-[10px] font-bold text-[#5b21b6]">
+                                {r.status}
+                              </span>
+                            </div>
                           </div>
-                          <p className="mt-1 text-[#969eb5]">
-                            By {r.reporter_nickname}: {r.reason} {r.details ? `— ${r.details}` : ''}
+                          <p className="mt-1 text-[#6b657d]">
+                            By {r.reporter_nickname}: <strong className="text-[#161224]">{r.reason}</strong>{' '}
+                            {r.details ? `— ${r.details}` : ''}
                           </p>
                           {r.admin_action && (
-                            <p className="mt-1 text-[11px] text-[#7a8299]">Action: {r.admin_action}</p>
+                            <p className="mt-1 text-[11px] font-medium text-[#6b657d]">Action: {r.admin_action}</p>
                           )}
                           {r.status === 'OPEN' && (
                             <div className="mt-3 flex flex-wrap gap-2">
@@ -1350,7 +1649,7 @@ export default function AdminDashboardPage() {
                                     'Report dismissed'
                                   )
                                 }
-                                className="rounded-lg bg-white/10 px-3 py-1.5 font-semibold text-[#d4cfe6]"
+                                className="btn-press rounded-xl border border-[#e9e5f2] bg-white px-3 py-1.5 font-bold text-[#161224]"
                               >
                                 {t.dismiss}
                               </button>
@@ -1367,7 +1666,7 @@ export default function AdminDashboardPage() {
                                     'Deducted 25 trust points'
                                   )
                                 }
-                                className="rounded-lg bg-amber-500/20 px-3 py-1.5 font-semibold text-amber-300"
+                                className="btn-press rounded-xl bg-[#fffbeb] px-3 py-1.5 font-bold text-[#b45309] ring-1 ring-[#fde68a]"
                               >
                                 {t.strike25}
                               </button>
@@ -1384,7 +1683,7 @@ export default function AdminDashboardPage() {
                                     'User suspended'
                                   )
                                 }
-                                className="rounded-lg bg-[#e5484d] px-3 py-1.5 font-semibold text-white"
+                                className="btn-press rounded-xl bg-[#f43f5e] px-3 py-1.5 font-bold text-white"
                               >
                                 {t.suspendUser}
                               </button>
@@ -1396,34 +1695,38 @@ export default function AdminDashboardPage() {
                   </section>
 
                   {/* Banned-User Appeals */}
-                  <section className="rounded-2xl border border-white/[0.08] bg-[#11141d] p-5">
-                    <h2 className="mb-4 text-sm font-semibold text-white">
+                  <section className="rounded-2xl border border-[#e9e5f2] bg-white p-5 shadow-sm">
+                    <h2 className="mb-4 text-sm font-extrabold text-[#161224]">
                       {t.appealsHeading} ({openAppealsCount})
                     </h2>
                     <div className="space-y-3 text-xs">
-                      {data.appeals.length === 0 && <p className="text-[#969eb5]">{t.noAppeals}</p>}
+                      {data.appeals.length === 0 && (
+                        <p className="rounded-xl bg-[#f8f9fc] px-4 py-3 text-[#6b657d]">{t.noAppeals}</p>
+                      )}
                       {data.appeals.map((a) => (
-                        <div key={a.id} className="rounded-xl bg-[#171b26] p-4 ring-1 ring-white/[0.06]">
+                        <div key={a.id} className="card-interactive rounded-2xl border border-[#e9e5f2] bg-[#f8f9fc] p-4">
                           <div className="flex items-center justify-between gap-2">
-                            <span className="font-semibold text-white">
+                            <span className="font-bold text-[#161224]">
                               {a.nickname} ({a.public_handle})
                             </span>
                             <span
-                              className={`rounded-full px-2.5 py-0.5 text-[10px] font-semibold ${
+                              className={`rounded-full px-2.5 py-0.5 text-[10px] font-bold ${
                                 a.status === 'OPEN'
-                                  ? 'bg-amber-500/20 text-amber-300'
+                                  ? 'bg-[#fffbeb] text-[#b45309] ring-1 ring-[#fde68a]'
                                   : a.status === 'APPROVED'
-                                    ? 'bg-[#2ee6b8]/20 text-[#2ee6b8]'
-                                    : 'bg-red-500/20 text-red-300'
+                                    ? 'bg-[#ecfdf5] text-[#047857] ring-1 ring-[#a7f3d0]'
+                                    : 'bg-[#fff1f2] text-[#e11d48] ring-1 ring-[#fecdd3]'
                               }`}
                             >
                               {a.status}
                             </span>
                           </div>
-                          {a.phone && <p className="mt-0.5 text-[11px] text-[#7a8299]">{a.phone}</p>}
-                          <p className="mt-2 rounded-lg bg-[#090b10] p-2.5 text-[#d4cfe6]">{a.message}</p>
+                          {a.phone && <p className="mt-0.5 text-[11px] text-[#6b657d]">{a.phone}</p>}
+                          <p className="mt-2 rounded-xl border border-[#e9e5f2] bg-white p-3 text-[#161224]">
+                            {a.message}
+                          </p>
                           {a.admin_response && (
-                            <p className="mt-1.5 text-[11px] text-[#969eb5]">Response: {a.admin_response}</p>
+                            <p className="mt-1.5 text-[11px] font-semibold text-[#6b657d]">Response: {a.admin_response}</p>
                           )}
                           {a.status === 'OPEN' && (
                             <div className="mt-3 space-y-2">
@@ -1433,7 +1736,7 @@ export default function AdminDashboardPage() {
                                   setAppealResponses((prev) => ({ ...prev, [a.id]: e.target.value }))
                                 }
                                 placeholder={t.appealPlaceholder}
-                                className="w-full rounded-lg bg-[#090b10] px-3 py-1.5 text-xs text-white ring-1 ring-white/10 outline-none"
+                                className="w-full rounded-xl border border-[#dcd6ea] bg-white px-3 py-2 text-xs text-[#161224] outline-none focus:border-[#6d28d9]"
                               />
                               <div className="flex gap-2">
                                 <button
@@ -1455,7 +1758,7 @@ export default function AdminDashboardPage() {
                                       `Appeal approved & ${a.nickname} unbanned`
                                     )
                                   }
-                                  className="rounded-lg bg-[#2ee6b8] px-3 py-1.5 font-semibold text-[#090b10]"
+                                  className="btn-press rounded-xl bg-[#10b981] px-3 py-1.5 font-bold text-white"
                                 >
                                   {t.approveUnban}
                                 </button>
@@ -1478,7 +1781,7 @@ export default function AdminDashboardPage() {
                                       'Appeal rejected'
                                     )
                                   }
-                                  className="rounded-lg bg-red-500/20 px-3 py-1.5 font-semibold text-red-300"
+                                  className="btn-press rounded-xl bg-[#fff1f2] px-3 py-1.5 font-bold text-[#e11d48] ring-1 ring-[#fecdd3]"
                                 >
                                   {t.rejectAppeal}
                                 </button>
@@ -1492,21 +1795,25 @@ export default function AdminDashboardPage() {
                 </div>
 
                 {/* Play Store Account Deletion Queue */}
-                <section className="rounded-2xl border border-white/[0.08] bg-[#11141d] p-5">
-                  <h2 className="mb-3 text-sm font-semibold text-white">{t.deletionsHeading}</h2>
+                <section className="rounded-2xl border border-[#e9e5f2] bg-white p-5 shadow-sm">
+                  <h2 className="mb-3 text-sm font-extrabold text-[#161224]">{t.deletionsHeading}</h2>
                   {data.deletionRequests.length === 0 ? (
-                    <p className="text-xs text-[#969eb5]">{t.noDeletions}</p>
+                    <p className="rounded-xl bg-[#f8f9fc] px-4 py-3 text-xs font-medium text-[#6b657d]">
+                      {t.noDeletions}
+                    </p>
                   ) : (
                     <div className="space-y-2 text-xs">
                       {data.deletionRequests.map((d) => (
                         <div
                           key={d.id}
-                          className="flex flex-wrap items-center justify-between gap-3 rounded-xl bg-[#171b26] px-4 py-3"
+                          className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#e9e5f2] bg-[#f8f9fc] px-4 py-3"
                         >
                           <div>
-                            <span className="font-semibold text-white">{d.phone_or_handle}</span>
-                            <span className="ml-2 rounded-full bg-white/10 px-2 py-0.5 text-[10px]">{d.status}</span>
-                            {d.reason && <p className="mt-0.5 text-[#969eb5]">{d.reason}</p>}
+                            <span className="font-bold text-[#161224]">{d.phone_or_handle}</span>
+                            <span className="ml-2 rounded-full bg-[#f3eeff] px-2.5 py-0.5 text-[10px] font-bold text-[#5b21b6]">
+                              {d.status}
+                            </span>
+                            {d.reason && <p className="mt-0.5 text-[#6b657d]">{d.reason}</p>}
                           </div>
                           {d.status === 'RECEIVED' && (
                             <div className="flex gap-2">
@@ -1523,7 +1830,7 @@ export default function AdminDashboardPage() {
                                     'Deletion request marked processed'
                                   )
                                 }
-                                className="rounded-lg bg-[#2ee6b8] px-3 py-1.5 font-semibold text-[#090b10]"
+                                className="btn-press rounded-xl bg-[#10b981] px-3 py-1.5 font-bold text-white"
                               >
                                 {t.markProcessed}
                               </button>
@@ -1540,77 +1847,9 @@ export default function AdminDashboardPage() {
                                     'Deletion request dismissed'
                                   )
                                 }
-                                className="rounded-lg bg-white/10 px-3 py-1.5 font-semibold text-[#d4cfe6]"
+                                className="btn-press rounded-xl border border-[#e9e5f2] bg-white px-3 py-1.5 font-bold text-[#6b657d]"
                               >
                                 {t.dismiss}
-                              </button>
-                            </div>
-                          )}
-                        </div>
-                      ))}
-                    </div>
-                  )}
-                </section>
-
-                {/* Support Tickets Queue */}
-                <section className="rounded-2xl border border-white/[0.08] bg-[#11141d] p-5">
-                  <h2 className="mb-3 text-sm font-semibold text-white">
-                    {t.supportHeading} ({openSupportCount})
-                  </h2>
-                  {(data.supportTickets || []).length === 0 ? (
-                    <p className="text-xs text-[#969eb5]">{t.noSupport}</p>
-                  ) : (
-                    <div className="space-y-3 text-xs">
-                      {data.supportTickets.map((ticket) => (
-                        <div key={ticket.id} className="rounded-xl bg-[#171b26] p-4 ring-1 ring-white/[0.06]">
-                          <div className="flex flex-wrap items-center justify-between gap-2">
-                            <span className="font-semibold text-white">
-                              {ticket.nickname} ({ticket.public_handle}) · {ticket.category}
-                            </span>
-                            <span
-                              className={`rounded-full px-2.5 py-0.5 text-[10px] font-semibold ${
-                                ticket.status === 'OPEN'
-                                  ? 'bg-amber-500/20 text-amber-300'
-                                  : 'bg-[#2ee6b8]/20 text-[#2ee6b8]'
-                              }`}
-                            >
-                              {ticket.status}
-                            </span>
-                          </div>
-                          {ticket.phone && <p className="mt-0.5 text-[11px] text-[#7a8299]">{ticket.phone}</p>}
-                          <p className="mt-2 font-semibold text-white">{ticket.subject}</p>
-                          <p className="mt-1 rounded-lg bg-[#090b10] p-2.5 text-[#d4cfe6]">{ticket.message}</p>
-                          {ticket.admin_reply && (
-                            <p className="mt-1.5 text-[11px] text-[#2ee6b8]">Replied: {ticket.admin_reply}</p>
-                          )}
-                          {ticket.status === 'OPEN' && (
-                            <div className="mt-3 flex gap-2">
-                              <input
-                                value={supportReplies[ticket.id] ?? ''}
-                                onChange={(e) =>
-                                  setSupportReplies((prev) => ({ ...prev, [ticket.id]: e.target.value }))
-                                }
-                                placeholder={t.replyPlaceholder}
-                                className="min-w-0 flex-1 rounded-lg bg-[#090b10] px-3 py-1.5 text-xs text-white ring-1 ring-white/10 outline-none"
-                              />
-                              <button
-                                type="button"
-                                onClick={() => {
-                                  const reply = (supportReplies[ticket.id] || '').trim();
-                                  if (reply.length < 2) return;
-                                  runAction(
-                                    () =>
-                                      apiFetch(
-                                        `/api/admin/support/${ticket.id}/reply`,
-                                        { method: 'POST', body: JSON.stringify({ reply }) },
-                                        adminToken
-                                      ),
-                                    `Replied to ${ticket.nickname}`
-                                  );
-                                }}
-                                className="rounded-lg bg-[#6845d7] px-3 py-1.5 font-semibold text-white"
-                              >
-                                {t.sendReply}
                               </button>
                             </div>
                           )}
@@ -1622,45 +1861,47 @@ export default function AdminDashboardPage() {
               </div>
             )}
 
-            {/* TAB 5: ORDERS & HOST PAYOUTS */}
+            {/* TAB 6: ORDERS & HOST PAYOUTS */}
             {tab === 'payouts' && (
               <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">
-                <section className="rounded-2xl border border-white/[0.08] bg-[#11141d] p-5">
+                <section className="rounded-2xl border border-[#e9e5f2] bg-white p-5 shadow-sm">
                   <div className="mb-4 flex items-center justify-between">
-                    <h2 className="flex items-center gap-2 text-sm font-semibold text-white">
-                      <Wallet className="h-4 w-4 text-[#f2b84b]" />
+                    <h2 className="flex items-center gap-2 text-sm font-extrabold text-[#161224]">
+                      <Wallet className="h-4 w-4 text-[#d97706]" />
                       {t.payoutsHeading}
                     </h2>
-                    <span className="text-xs text-[#2ee6b8] tabular-nums">
+                    <span className="text-xs font-extrabold text-[#059669] tabular-nums">
                       {t.paidLabel}: {formatInr(data.kpis.totalPayoutsPaidPaise)}
                     </span>
                   </div>
                   <div className="space-y-3 text-xs">
-                    {data.payouts.length === 0 && <p className="text-[#969eb5]">{t.noPayouts}</p>}
+                    {data.payouts.length === 0 && (
+                      <p className="rounded-xl bg-[#f8f9fc] px-4 py-3 text-[#6b657d]">{t.noPayouts}</p>
+                    )}
                     {data.payouts.map((p) => (
-                      <div key={p.id} className="rounded-xl bg-[#171b26] p-4 ring-1 ring-white/[0.06]">
+                      <div key={p.id} className="card-interactive rounded-2xl border border-[#e9e5f2] bg-[#f8f9fc] p-4">
                         <div className="flex items-center justify-between gap-2">
-                          <span className="font-semibold text-white">
+                          <span className="font-bold text-[#161224]">
                             {p.nickname} → {p.upi_id}
                           </span>
                           <span
-                            className={`rounded-full px-2.5 py-0.5 text-[10px] font-semibold ${
+                            className={`rounded-full px-2.5 py-0.5 text-[10px] font-bold ${
                               p.status === 'PENDING'
-                                ? 'bg-amber-500/20 text-amber-300'
+                                ? 'bg-[#fffbeb] text-[#b45309] ring-1 ring-[#fde68a]'
                                 : p.status === 'PAID'
-                                  ? 'bg-[#2ee6b8]/20 text-[#2ee6b8]'
-                                  : 'bg-red-500/20 text-red-300'
+                                  ? 'bg-[#ecfdf5] text-[#047857] ring-1 ring-[#a7f3d0]'
+                                  : 'bg-[#fff1f2] text-[#e11d48] ring-1 ring-[#fecdd3]'
                             }`}
                           >
                             {p.status}
                           </span>
                         </div>
-                        <p className="mt-1 text-[#969eb5] tabular-nums">
+                        <p className="mt-1 text-[#6b657d] tabular-nums">
                           Gross {formatInr(p.gross_paise)} · TDS {formatInr(p.tds_paise)} · Net{' '}
-                          <strong className="text-white">{formatInr(p.net_paise)}</strong>
+                          <strong className="text-[#161224]">{formatInr(p.net_paise)}</strong>
                         </p>
                         {p.provider_payout_id && (
-                          <p className="mt-0.5 text-[11px] text-[#7a8299]">Ref: {p.provider_payout_id}</p>
+                          <p className="mt-0.5 text-[11px] text-[#6b657d]">Ref: {p.provider_payout_id}</p>
                         )}
                         {p.status === 'PENDING' && (
                           <div className="mt-3 space-y-2">
@@ -1668,7 +1909,7 @@ export default function AdminDashboardPage() {
                               value={payoutRefs[p.id] ?? ''}
                               onChange={(e) => setPayoutRefs((prev) => ({ ...prev, [p.id]: e.target.value }))}
                               placeholder={t.utrPlaceholder}
-                              className="w-full rounded-lg bg-[#090b10] px-3 py-1.5 text-xs text-white ring-1 ring-white/10 outline-none"
+                              className="w-full rounded-xl border border-[#dcd6ea] bg-white px-3 py-2 text-xs text-[#161224] outline-none focus:border-[#6d28d9]"
                             />
                             <div className="flex gap-2">
                               <button
@@ -1690,7 +1931,7 @@ export default function AdminDashboardPage() {
                                     'Payout marked paid'
                                   )
                                 }
-                                className="rounded-lg bg-[#f2b84b] px-3 py-1.5 font-semibold text-[#090b10]"
+                                className="btn-press rounded-xl bg-[#f59e0b] px-3.5 py-2 font-bold text-white"
                               >
                                 {t.markPaid}
                               </button>
@@ -1707,7 +1948,7 @@ export default function AdminDashboardPage() {
                                     'Payout rejected and refunded to host wallet'
                                   )
                                 }
-                                className="rounded-lg bg-red-500/20 px-3 py-1.5 font-semibold text-red-300"
+                                className="btn-press rounded-xl bg-[#fff1f2] px-3.5 py-2 font-bold text-[#e11d48] ring-1 ring-[#fecdd3]"
                               >
                                 {t.rejectRefund}
                               </button>
@@ -1719,36 +1960,38 @@ export default function AdminDashboardPage() {
                   </div>
                 </section>
 
-                <section className="rounded-2xl border border-white/[0.08] bg-[#11141d] p-5">
+                <section className="rounded-2xl border border-[#e9e5f2] bg-white p-5 shadow-sm">
                   <div className="mb-4 flex items-center justify-between">
-                    <h2 className="text-sm font-semibold text-white">{t.recentOrdersHeading}</h2>
-                    <span className="text-xs text-[#969eb5]">
+                    <h2 className="text-sm font-extrabold text-[#161224]">{t.recentOrdersHeading}</h2>
+                    <span className="text-xs font-semibold text-[#6b657d]">
                       {t.latestOrders} ({data.recentOrders.length})
                     </span>
                   </div>
                   <div className="space-y-2.5 text-xs">
-                    {data.recentOrders.length === 0 && <p className="text-[#969eb5]">{t.noOrders}</p>}
+                    {data.recentOrders.length === 0 && (
+                      <p className="rounded-xl bg-[#f8f9fc] px-4 py-3 text-[#6b657d]">{t.noOrders}</p>
+                    )}
                     {data.recentOrders.map((o) => (
-                      <div key={o.id} className="rounded-xl bg-[#171b26] px-4 py-3 ring-1 ring-white/[0.06]">
+                      <div key={o.id} className="rounded-xl border border-[#e9e5f2] bg-[#f8f9fc] px-4 py-3">
                         <div className="flex items-center justify-between gap-2">
-                          <span className="font-semibold text-white">
+                          <span className="font-bold text-[#161224]">
                             {o.nickname} ({o.public_handle})
                           </span>
                           <span
-                            className={`rounded-full px-2 py-0.5 text-[10px] font-semibold ${
+                            className={`rounded-full px-2.5 py-0.5 text-[10px] font-bold ${
                               o.status === 'PAID'
-                                ? 'bg-[#2ee6b8]/20 text-[#2ee6b8]'
+                                ? 'bg-[#ecfdf5] text-[#047857]'
                                 : o.status === 'FAILED'
-                                  ? 'bg-red-500/20 text-red-300'
-                                  : 'bg-white/10 text-[#969eb5]'
+                                  ? 'bg-[#fff1f2] text-[#e11d48]'
+                                  : 'bg-[#f3eeff] text-[#6b657d]'
                             }`}
                           >
                             {o.status}
                           </span>
                         </div>
-                        <p className="mt-1 text-[#969eb5] tabular-nums">
+                        <p className="mt-1 text-[#6b657d] tabular-nums">
                           {o.pack_title || 'Coin pack'} · {formatInr(o.amount_inr_paise)} (GST{' '}
-                          {formatInr(o.gst_inr_paise)}) · <strong className="text-[#f2b84b]">{o.coins_credited}c</strong>{' '}
+                          {formatInr(o.gst_inr_paise)}) · <strong className="text-[#b45309]">{o.coins_credited}c</strong>{' '}
                           · {o.provider}
                         </p>
                       </div>
@@ -1758,12 +2001,12 @@ export default function AdminDashboardPage() {
               </div>
             )}
 
-            {/* TAB 6: COIN PACKS */}
+            {/* TAB 7: COIN PACKS & PROMO CODES */}
             {tab === 'packs' && (
               <div className="space-y-5">
-                <section className="rounded-2xl border border-white/[0.08] bg-[#11141d] p-5">
-                  <h2 className="mb-4 flex items-center gap-2 text-sm font-semibold text-white">
-                    <Package className="h-4 w-4 text-[#f2b84b]" />
+                <section className="rounded-2xl border border-[#e9e5f2] bg-white p-5 shadow-sm">
+                  <h2 className="mb-4 flex items-center gap-2 text-sm font-extrabold text-[#161224]">
+                    <Package className="h-4 w-4 text-[#d97706]" />
                     {t.packsHeading}
                   </h2>
                   <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
@@ -1796,11 +2039,11 @@ export default function AdminDashboardPage() {
                               true
                             );
                           }}
-                          className="space-y-3 rounded-xl bg-[#171b26] p-4 text-xs ring-1 ring-white/[0.06]"
+                          className="card-interactive space-y-3 rounded-2xl border border-[#e9e5f2] bg-[#f8f9fc] p-4 text-xs"
                         >
                           <div className="flex items-center justify-between gap-2">
-                            <span className="font-mono text-[11px] text-[#7a8299]">{p.id}</span>
-                            <label className="flex cursor-pointer items-center gap-1.5 text-[11px] font-semibold">
+                            <span className="font-mono text-[11px] font-bold text-[#6b657d]">{p.id}</span>
+                            <label className="flex cursor-pointer items-center gap-1.5 text-[11px] font-bold">
                               <input
                                 type="checkbox"
                                 checked={edit.isActive}
@@ -1811,7 +2054,7 @@ export default function AdminDashboardPage() {
                                   }))
                                 }
                               />
-                              <span className={edit.isActive ? 'text-[#2ee6b8]' : 'text-[#969eb5]'}>
+                              <span className={edit.isActive ? 'text-[#059669]' : 'text-[#6b657d]'}>
                                 {edit.isActive ? t.active : t.hidden}
                               </span>
                             </label>
@@ -1819,7 +2062,7 @@ export default function AdminDashboardPage() {
 
                           <div className="grid grid-cols-2 gap-2.5">
                             <div className="col-span-2">
-                              <label className="text-[#969eb5]">{t.packTitleLabel}</label>
+                              <label className="font-semibold text-[#6b657d]">{t.packTitleLabel}</label>
                               <input
                                 value={edit.title}
                                 onChange={(e) =>
@@ -1828,11 +2071,11 @@ export default function AdminDashboardPage() {
                                     [p.id]: { ...prev[p.id], title: e.target.value },
                                   }))
                                 }
-                                className="mt-1 w-full rounded-lg bg-[#090b10] px-2.5 py-2 ring-1 ring-white/10"
+                                className="mt-1 w-full rounded-xl border border-[#dcd6ea] bg-white px-3 py-2 font-semibold text-[#161224] outline-none focus:border-[#6d28d9]"
                               />
                             </div>
                             <div>
-                              <label className="text-[#969eb5]">Price (₹)</label>
+                              <label className="font-semibold text-[#6b657d]">Price (₹)</label>
                               <input
                                 type="number"
                                 min={1}
@@ -1843,11 +2086,11 @@ export default function AdminDashboardPage() {
                                     [p.id]: { ...prev[p.id], priceInr: e.target.value },
                                   }))
                                 }
-                                className="mt-1 w-full rounded-lg bg-[#090b10] px-2.5 py-2 tabular-nums ring-1 ring-white/10"
+                                className="mt-1 w-full rounded-xl border border-[#dcd6ea] bg-white px-3 py-2 font-semibold text-[#161224] tabular-nums outline-none focus:border-[#6d28d9]"
                               />
                             </div>
                             <div>
-                              <label className="text-[#969eb5]">Base Coins</label>
+                              <label className="font-semibold text-[#6b657d]">Base Coins</label>
                               <input
                                 type="number"
                                 min={10}
@@ -1858,11 +2101,11 @@ export default function AdminDashboardPage() {
                                     [p.id]: { ...prev[p.id], coins: e.target.value },
                                   }))
                                 }
-                                className="mt-1 w-full rounded-lg bg-[#090b10] px-2.5 py-2 tabular-nums ring-1 ring-white/10"
+                                className="mt-1 w-full rounded-xl border border-[#dcd6ea] bg-white px-3 py-2 font-semibold text-[#161224] tabular-nums outline-none focus:border-[#6d28d9]"
                               />
                             </div>
                             <div>
-                              <label className="text-[#969eb5]">Bonus Coins</label>
+                              <label className="font-semibold text-[#6b657d]">Bonus Coins</label>
                               <input
                                 type="number"
                                 min={0}
@@ -1873,11 +2116,11 @@ export default function AdminDashboardPage() {
                                     [p.id]: { ...prev[p.id], bonusCoins: e.target.value },
                                   }))
                                 }
-                                className="mt-1 w-full rounded-lg bg-[#090b10] px-2.5 py-2 tabular-nums ring-1 ring-white/10"
+                                className="mt-1 w-full rounded-xl border border-[#dcd6ea] bg-white px-3 py-2 font-semibold text-[#161224] tabular-nums outline-none focus:border-[#6d28d9]"
                               />
                             </div>
                             <div>
-                              <label className="text-[#969eb5]">Play Store SKU</label>
+                              <label className="font-semibold text-[#6b657d]">Play Store SKU</label>
                               <input
                                 value={edit.playSku}
                                 onChange={(e) =>
@@ -1886,14 +2129,14 @@ export default function AdminDashboardPage() {
                                     [p.id]: { ...prev[p.id], playSku: e.target.value },
                                   }))
                                 }
-                                className="mt-1 w-full rounded-lg bg-[#090b10] px-2.5 py-2 ring-1 ring-white/10"
+                                className="mt-1 w-full rounded-xl border border-[#dcd6ea] bg-white px-3 py-2 font-semibold text-[#161224] outline-none focus:border-[#6d28d9]"
                               />
                             </div>
                           </div>
 
                           <button
                             type="submit"
-                            className="w-full rounded-lg bg-[#6845d7] py-2 font-semibold text-white hover:brightness-110"
+                            className="btn-press w-full rounded-xl bg-[#6d28d9] py-2 font-bold text-white hover:brightness-110"
                           >
                             {t.savePack}
                           </button>
@@ -1903,8 +2146,8 @@ export default function AdminDashboardPage() {
                   </div>
                 </section>
 
-                <section className="max-w-xl rounded-2xl border border-white/[0.08] bg-[#11141d] p-5">
-                  <h2 className="mb-3 text-sm font-semibold text-white">{t.addPackHeading}</h2>
+                <section className="max-w-xl rounded-2xl border border-[#e9e5f2] bg-white p-5 shadow-sm">
+                  <h2 className="mb-3 text-sm font-extrabold text-[#161224]">{t.addPackHeading}</h2>
                   <form
                     onSubmit={(e) => {
                       e.preventDefault();
@@ -1932,60 +2175,60 @@ export default function AdminDashboardPage() {
                     className="grid grid-cols-2 gap-3 text-xs"
                   >
                     <div className="col-span-2">
-                      <label className="text-[#969eb5]">Pack title</label>
+                      <label className="font-semibold text-[#6b657d]">Pack title</label>
                       <input
                         required
                         placeholder="e.g. Weekend Mega Pack"
                         value={newPackTitle}
                         onChange={(e) => setNewPackTitle(e.target.value)}
-                        className="mt-1 w-full rounded-lg bg-[#090b10] px-3 py-2 ring-1 ring-white/10"
+                        className="mt-1 w-full rounded-xl border border-[#dcd6ea] bg-[#f8f9fc] px-3 py-2 text-[#161224] outline-none focus:border-[#6d28d9] focus:bg-white"
                       />
                     </div>
                     <div>
-                      <label className="text-[#969eb5]">Price (₹)</label>
+                      <label className="font-semibold text-[#6b657d]">Price (₹)</label>
                       <input
                         type="number"
                         required
                         min={1}
                         value={newPackPriceInr}
                         onChange={(e) => setNewPackPriceInr(e.target.value)}
-                        className="mt-1 w-full rounded-lg bg-[#090b10] px-3 py-2 ring-1 ring-white/10"
+                        className="mt-1 w-full rounded-xl border border-[#dcd6ea] bg-[#f8f9fc] px-3 py-2 text-[#161224] outline-none focus:border-[#6d28d9] focus:bg-white"
                       />
                     </div>
                     <div>
-                      <label className="text-[#969eb5]">Base coins</label>
+                      <label className="font-semibold text-[#6b657d]">Base coins</label>
                       <input
                         type="number"
                         required
                         min={10}
                         value={newPackCoins}
                         onChange={(e) => setNewPackCoins(e.target.value)}
-                        className="mt-1 w-full rounded-lg bg-[#090b10] px-3 py-2 ring-1 ring-white/10"
+                        className="mt-1 w-full rounded-xl border border-[#dcd6ea] bg-[#f8f9fc] px-3 py-2 text-[#161224] outline-none focus:border-[#6d28d9] focus:bg-white"
                       />
                     </div>
                     <div>
-                      <label className="text-[#969eb5]">Bonus coins</label>
+                      <label className="font-semibold text-[#6b657d]">Bonus coins</label>
                       <input
                         type="number"
                         required
                         min={0}
                         value={newPackBonus}
                         onChange={(e) => setNewPackBonus(e.target.value)}
-                        className="mt-1 w-full rounded-lg bg-[#090b10] px-3 py-2 ring-1 ring-white/10"
+                        className="mt-1 w-full rounded-xl border border-[#dcd6ea] bg-[#f8f9fc] px-3 py-2 text-[#161224] outline-none focus:border-[#6d28d9] focus:bg-white"
                       />
                     </div>
                     <div>
-                      <label className="text-[#969eb5]">Play Store SKU</label>
+                      <label className="font-semibold text-[#6b657d]">Play Store SKU</label>
                       <input
                         required
                         value={newPackSku}
                         onChange={(e) => setNewPackSku(e.target.value)}
-                        className="mt-1 w-full rounded-lg bg-[#090b10] px-3 py-2 ring-1 ring-white/10"
+                        className="mt-1 w-full rounded-xl border border-[#dcd6ea] bg-[#f8f9fc] px-3 py-2 text-[#161224] outline-none focus:border-[#6d28d9] focus:bg-white"
                       />
                     </div>
                     <button
                       type="submit"
-                      className="col-span-2 mt-1 rounded-xl bg-[#2ee6b8] py-2.5 font-semibold text-[#090b10]"
+                      className="btn-press col-span-2 mt-1 rounded-xl bg-[#10b981] py-2.5 font-bold text-white"
                     >
                       {t.createPack}
                     </button>
@@ -1993,21 +2236,21 @@ export default function AdminDashboardPage() {
                 </section>
 
                 {/* Promo & Coupon Codes */}
-                <section className="rounded-2xl border border-white/[0.08] bg-[#11141d] p-5">
-                  <h2 className="mb-4 text-sm font-semibold text-white">{t.promosHeading}</h2>
+                <section className="rounded-2xl border border-[#e9e5f2] bg-white p-5 shadow-sm">
+                  <h2 className="mb-4 text-sm font-extrabold text-[#161224]">{t.promosHeading}</h2>
                   <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
                     <div className="space-y-2.5 text-xs">
                       {(data.promoCodes || []).length === 0 && (
-                        <p className="text-[#969eb5]">{t.noPromos}</p>
+                        <p className="rounded-xl bg-[#f8f9fc] px-4 py-3 text-[#6b657d]">{t.noPromos}</p>
                       )}
                       {(data.promoCodes || []).map((pr) => (
                         <div
                           key={pr.id}
-                          className="flex items-center justify-between gap-3 rounded-xl bg-[#171b26] px-4 py-3 ring-1 ring-white/[0.06]"
+                          className="flex items-center justify-between gap-3 rounded-xl border border-[#e9e5f2] bg-[#f8f9fc] px-4 py-3"
                         >
                           <div>
-                            <p className="font-mono text-sm font-bold text-white">{pr.code}</p>
-                            <p className="mt-0.5 text-[#969eb5] tabular-nums">
+                            <p className="font-mono text-sm font-extrabold text-[#161224]">{pr.code}</p>
+                            <p className="mt-0.5 text-[#6b657d] tabular-nums">
                               +{pr.bonus_coins}c · {pr.used_count}/{pr.max_uses}
                             </p>
                           </div>
@@ -2019,10 +2262,10 @@ export default function AdminDashboardPage() {
                                 `${pr.code} ${pr.is_active ? 'paused' : 'activated'}`
                               )
                             }
-                            className={`rounded-lg px-3 py-1.5 font-semibold ${
+                            className={`btn-press rounded-xl px-3 py-1.5 font-bold ${
                               pr.is_active
-                                ? 'bg-[#2ee6b8]/15 text-[#2ee6b8]'
-                                : 'bg-white/10 text-[#969eb5]'
+                                ? 'bg-[#ecfdf5] text-[#047857] ring-1 ring-[#a7f3d0]'
+                                : 'bg-white text-[#6b657d] ring-1 ring-[#e9e5f2]'
                             }`}
                           >
                             {pr.is_active ? t.active : t.paused}
@@ -2051,43 +2294,43 @@ export default function AdminDashboardPage() {
                           `Promo code "${newPromoCode.toUpperCase()}" created`
                         ).then(() => setNewPromoCode(''));
                       }}
-                      className="grid grid-cols-2 gap-3 rounded-xl bg-[#171b26] p-4 text-xs"
+                      className="grid grid-cols-2 gap-3 rounded-2xl border border-[#e9e5f2] bg-[#f8f9fc] p-4 text-xs"
                     >
                       <div className="col-span-2">
-                        <label className="text-[#969eb5]">{t.promoCodeLabel}</label>
+                        <label className="font-semibold text-[#6b657d]">{t.promoCodeLabel}</label>
                         <input
                           required
                           placeholder="e.g. ONAM50"
                           value={newPromoCode}
                           onChange={(e) => setNewPromoCode(e.target.value.toUpperCase())}
-                          className="mt-1 w-full rounded-lg bg-[#090b10] px-3 py-2 font-mono uppercase ring-1 ring-white/10"
+                          className="mt-1 w-full rounded-xl border border-[#dcd6ea] bg-white px-3 py-2 font-mono uppercase text-[#161224] outline-none focus:border-[#6d28d9]"
                         />
                       </div>
                       <div>
-                        <label className="text-[#969eb5]">{t.bonusCoinsLabel}</label>
+                        <label className="font-semibold text-[#6b657d]">{t.bonusCoinsLabel}</label>
                         <input
                           type="number"
                           required
                           min={5}
                           value={newPromoCoins}
                           onChange={(e) => setNewPromoCoins(e.target.value)}
-                          className="mt-1 w-full rounded-lg bg-[#090b10] px-3 py-2 ring-1 ring-white/10"
+                          className="mt-1 w-full rounded-xl border border-[#dcd6ea] bg-white px-3 py-2 text-[#161224] outline-none focus:border-[#6d28d9]"
                         />
                       </div>
                       <div>
-                        <label className="text-[#969eb5]">{t.maxUsesLabel}</label>
+                        <label className="font-semibold text-[#6b657d]">{t.maxUsesLabel}</label>
                         <input
                           type="number"
                           required
                           min={1}
                           value={newPromoMaxUses}
                           onChange={(e) => setNewPromoMaxUses(e.target.value)}
-                          className="mt-1 w-full rounded-lg bg-[#090b10] px-3 py-2 ring-1 ring-white/10"
+                          className="mt-1 w-full rounded-xl border border-[#dcd6ea] bg-white px-3 py-2 text-[#161224] outline-none focus:border-[#6d28d9]"
                         />
                       </div>
                       <button
                         type="submit"
-                        className="col-span-2 rounded-xl bg-[#6845d7] py-2 font-semibold text-white"
+                        className="btn-press col-span-2 rounded-xl bg-[#6d28d9] py-2 font-bold text-white"
                       >
                         {t.createPromo}
                       </button>
@@ -2097,14 +2340,14 @@ export default function AdminDashboardPage() {
               </div>
             )}
 
-            {/* TAB 7: PRICING, COMMISSION & TAX SETTINGS */}
+            {/* TAB 8: PRICING, COMMISSION & TAX SETTINGS */}
             {tab === 'settings' && (
-              <section className="max-w-2xl rounded-2xl border border-white/[0.08] bg-[#11141d] p-6">
-                <h2 className="mb-1 flex items-center gap-2 text-sm font-semibold text-white">
-                  <Settings className="h-4 w-4 text-[#969eb5]" />
+              <section className="max-w-2xl rounded-2xl border border-[#e9e5f2] bg-white p-6 shadow-sm">
+                <h2 className="mb-1 flex items-center gap-2 text-sm font-extrabold text-[#161224]">
+                  <Settings className="h-4 w-4 text-[#6d28d9]" />
                   {t.settingsHeading}
                 </h2>
-                <p className="mb-5 text-xs text-[#969eb5]">{t.settingsSub}</p>
+                <p className="mb-5 text-xs text-[#6b657d]">{t.settingsSub}</p>
                 <form
                   onSubmit={(e) => {
                     e.preventDefault();
@@ -2136,97 +2379,37 @@ export default function AdminDashboardPage() {
                   }}
                   className="grid grid-cols-1 gap-4 text-xs sm:grid-cols-3"
                 >
-                  <div>
-                    <label className="text-[#969eb5]">{t.audioRateLabel}</label>
-                    <input
-                      type="number"
-                      value={audioRate}
-                      onChange={(e) => setAudioRate(e.target.value)}
-                      className="mt-1.5 w-full rounded-xl bg-[#090b10] px-3 py-2.5 tabular-nums ring-1 ring-white/15"
-                    />
-                  </div>
-                  <div>
-                    <label className="text-[#969eb5]">{t.videoRateLabel}</label>
-                    <input
-                      type="number"
-                      value={videoRate}
-                      onChange={(e) => setVideoRate(e.target.value)}
-                      className="mt-1.5 w-full rounded-xl bg-[#090b10] px-3 py-2.5 tabular-nums ring-1 ring-white/15"
-                    />
-                  </div>
-                  <div>
-                    <label className="text-[#969eb5]">{t.genderFeeLabel}</label>
-                    <input
-                      type="number"
-                      value={genderFilterCoins}
-                      onChange={(e) => setGenderFilterCoins(e.target.value)}
-                      className="mt-1.5 w-full rounded-xl bg-[#090b10] px-3 py-2.5 tabular-nums ring-1 ring-white/15"
-                    />
-                  </div>
-                  <div>
-                    <label className="text-[#969eb5]">{t.vibeSecLabel}</label>
-                    <input
-                      type="number"
-                      value={vibeSec}
-                      onChange={(e) => setVibeSec(e.target.value)}
-                      className="mt-1.5 w-full rounded-xl bg-[#090b10] px-3 py-2.5 tabular-nums ring-1 ring-white/15"
-                    />
-                  </div>
-                  <div>
-                    <label className="text-[#969eb5]">{t.welcomeCoinsLabel}</label>
-                    <input
-                      type="number"
-                      value={trialBonusCoins}
-                      onChange={(e) => setTrialBonusCoins(e.target.value)}
-                      className="mt-1.5 w-full rounded-xl bg-[#090b10] px-3 py-2.5 tabular-nums ring-1 ring-white/15"
-                    />
-                  </div>
-                  <div>
-                    <label className="text-[#969eb5]">{t.hostShareLabel}</label>
-                    <input
-                      type="number"
-                      value={hostShare}
-                      onChange={(e) => setHostShare(e.target.value)}
-                      className="mt-1.5 w-full rounded-xl bg-[#090b10] px-3 py-2.5 tabular-nums ring-1 ring-white/15"
-                    />
-                  </div>
-                  <div>
-                    <label className="text-[#969eb5]">{t.paisePerCoinLabel}</label>
-                    <input
-                      type="number"
-                      value={coinToPaiseRate}
-                      onChange={(e) => setCoinToPaiseRate(e.target.value)}
-                      className="mt-1.5 w-full rounded-xl bg-[#090b10] px-3 py-2.5 tabular-nums ring-1 ring-white/15"
-                    />
-                  </div>
-                  <div>
-                    <label className="text-[#969eb5]">{t.minPayoutLabel}</label>
-                    <input
-                      type="number"
-                      value={minPayoutInr}
-                      onChange={(e) => setMinPayoutInr(e.target.value)}
-                      className="mt-1.5 w-full rounded-xl bg-[#090b10] px-3 py-2.5 tabular-nums ring-1 ring-white/15"
-                    />
-                  </div>
-                  <div>
-                    <label className="text-[#969eb5]">{t.gstLabel}</label>
-                    <input
-                      type="number"
-                      value={gstPercent}
-                      onChange={(e) => setGstPercent(e.target.value)}
-                      className="mt-1.5 w-full rounded-xl bg-[#090b10] px-3 py-2.5 tabular-nums ring-1 ring-white/15"
-                    />
-                  </div>
-                  <div className="sm:col-span-3 rounded-xl bg-[#090b10] p-4 ring-1 ring-white/10">
+                  {[
+                    { label: t.audioRateLabel, val: audioRate, set: setAudioRate },
+                    { label: t.videoRateLabel, val: videoRate, set: setVideoRate },
+                    { label: t.genderFeeLabel, val: genderFilterCoins, set: setGenderFilterCoins },
+                    { label: t.vibeSecLabel, val: vibeSec, set: setVibeSec },
+                    { label: t.welcomeCoinsLabel, val: trialBonusCoins, set: setTrialBonusCoins },
+                    { label: t.hostShareLabel, val: hostShare, set: setHostShare },
+                    { label: t.paisePerCoinLabel, val: coinToPaiseRate, set: setCoinToPaiseRate },
+                    { label: t.minPayoutLabel, val: minPayoutInr, set: setMinPayoutInr },
+                    { label: t.gstLabel, val: gstPercent, set: setGstPercent },
+                  ].map((field) => (
+                    <div key={field.label}>
+                      <label className="font-semibold text-[#6b657d]">{field.label}</label>
+                      <input
+                        type="number"
+                        value={field.val}
+                        onChange={(e) => field.set(e.target.value)}
+                        className="mt-1.5 w-full rounded-xl border border-[#dcd6ea] bg-[#f8f9fc] px-3 py-2.5 font-semibold text-[#161224] tabular-nums outline-none focus:border-[#6d28d9] focus:bg-white"
+                      />
+                    </div>
+                  ))}
+                  <div className="sm:col-span-3 rounded-2xl border border-[#e9e5f2] bg-[#f8f9fc] p-4">
                     <div className="flex items-center justify-between gap-2">
-                      <label className="font-semibold text-white">{t.announcementLabel}</label>
-                      <label className="flex cursor-pointer items-center gap-1.5 text-[11px] font-semibold">
+                      <label className="font-bold text-[#161224]">{t.announcementLabel}</label>
+                      <label className="flex cursor-pointer items-center gap-1.5 text-[11px] font-bold">
                         <input
                           type="checkbox"
                           checked={announcementActive}
                           onChange={(e) => setAnnouncementActive(e.target.checked)}
                         />
-                        <span className={announcementActive ? 'text-[#2ee6b8]' : 'text-[#969eb5]'}>
+                        <span className={announcementActive ? 'text-[#059669]' : 'text-[#6b657d]'}>
                           {announcementActive ? t.visibleToUsers : t.hidden}
                         </span>
                       </label>
@@ -2235,12 +2418,12 @@ export default function AdminDashboardPage() {
                       value={announcementText}
                       onChange={(e) => setAnnouncementText(e.target.value)}
                       placeholder={t.announcementPlaceholder}
-                      className="mt-2 w-full rounded-xl bg-[#171b26] px-3 py-2 text-xs text-white ring-1 ring-white/10 outline-none"
+                      className="mt-2 w-full rounded-xl border border-[#dcd6ea] bg-white px-3 py-2 text-xs text-[#161224] outline-none focus:border-[#6d28d9]"
                     />
                   </div>
                   <button
                     type="submit"
-                    className="sm:col-span-3 mt-2 rounded-xl bg-[#6845d7] py-2.5 font-semibold text-white transition hover:brightness-110"
+                    className="btn-press sm:col-span-3 mt-2 rounded-xl bg-[#6d28d9] py-2.5 font-bold text-white transition hover:brightness-110"
                   >
                     {t.saveSettings}
                   </button>
@@ -2251,59 +2434,208 @@ export default function AdminDashboardPage() {
         </div>
       </div>
 
-      {/* User Call & Ledger Detail Drawer Modal */}
+      {/* User Call, Coin Editor & Ledger Detail Drawer Modal */}
       {(loadingUserDetail || userDetail) && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4 backdrop-blur-sm">
-          <div className="max-h-[88vh] w-full max-w-2xl overflow-y-auto overscroll-contain rounded-2xl border border-white/10 bg-[#11141d] p-6 text-xs text-[#f5f7fb] shadow-2xl">
-            <div className="flex items-center justify-between gap-3 border-b border-white/10 pb-3">
-              <h3 className="text-sm font-bold text-white">{t.userDetailsHeading}</h3>
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 backdrop-blur-sm">
+          <div className="animate-modal-pop max-h-[88vh] w-full max-w-2xl overflow-y-auto overscroll-contain rounded-3xl border border-[#e9e5f2] bg-white p-6 text-xs text-[#161224] shadow-2xl">
+            <div className="flex items-center justify-between gap-3 border-b border-[#e9e5f2] pb-3">
+              <h3 className="text-sm font-extrabold text-[#161224]">{t.userDetailsHeading}</h3>
               <button
                 type="button"
                 onClick={() => setUserDetail(null)}
-                className="rounded-lg bg-white/10 px-3 py-1 font-semibold text-white hover:bg-white/20"
+                className="btn-press rounded-xl border border-[#e9e5f2] bg-[#f8f9fc] px-3 py-1.5 font-bold text-[#161224] hover:bg-[#f3eeff]"
               >
                 {t.closeModal}
               </button>
             </div>
 
             {loadingUserDetail && !userDetail ? (
-              <p className="py-8 text-center text-[#969eb5]">{t.loadingDetails}</p>
+              <p className="py-8 text-center font-medium text-[#6b657d]">{t.loadingDetails}</p>
             ) : userDetail ? (
               <div className="mt-4 space-y-5">
-                <div className="grid grid-cols-2 gap-3 rounded-xl bg-[#171b26] p-4 sm:grid-cols-4">
+                <div className="grid grid-cols-2 gap-3 rounded-2xl border border-[#e9e5f2] bg-[#f8f9fc] p-4 sm:grid-cols-4">
                   <div>
-                    <p className="text-[#969eb5]">{userDetail.user.nickname}</p>
-                    <p className="font-mono font-bold text-white">{userDetail.user.public_handle}</p>
-                    <p className="text-[11px] text-[#7a8299]">{userDetail.user.phone}</p>
+                    <p className="font-bold text-[#161224]">{userDetail.user.nickname}</p>
+                    <p className="font-mono font-bold text-[#6d28d9]">{userDetail.user.public_handle}</p>
+                    <p className="text-[11px] text-[#6b657d]">{userDetail.user.phone}</p>
                   </div>
                   <div>
-                    <p className="text-[#969eb5]">{t.coinsLabel}</p>
-                    <p className="text-base font-bold text-[#f2b84b] tabular-nums">{userDetail.user.coin_balance}c</p>
+                    <p className="text-[#6b657d]">{t.coinsLabel}</p>
+                    <p className="text-base font-extrabold text-[#b45309] tabular-nums">
+                      {userDetail.user.coin_balance}c
+                    </p>
                   </div>
                   <div>
-                    <p className="text-[#969eb5]">{t.hostEarningsLabel}</p>
-                    <p className="text-base font-bold text-[#2ee6b8] tabular-nums">
+                    <p className="text-[#6b657d]">{t.hostEarningsLabel}</p>
+                    <p className="text-base font-extrabold text-[#059669] tabular-nums">
                       {formatInr(userDetail.user.host_earnings_paise)}
                     </p>
                   </div>
                   <div>
-                    <p className="text-[#969eb5]">{t.invitedFriendsLabel}</p>
-                    <p className="text-base font-bold text-white tabular-nums">{userDetail.invitedCount}</p>
+                    <p className="text-[#6b657d]">{t.invitedFriendsLabel}</p>
+                    <p className="text-base font-extrabold text-[#161224] tabular-nums">{userDetail.invitedCount}</p>
+                  </div>
+                </div>
+
+                {/* Quick Admin Controls inside Inspector */}
+                <div className="space-y-2.5 rounded-2xl border border-[#e9e5f2] bg-[#f8f9fc] p-4">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="font-bold text-[#6b657d]">{t.quickCoinsLabel}:</span>
+                    {[50, 100, 500, -50].map((preset) => (
+                      <button
+                        key={preset}
+                        type="button"
+                        onClick={() =>
+                          runAction(
+                            () =>
+                              apiFetch(
+                                `/api/admin/users/${userDetail.user.id}/action`,
+                                {
+                                  method: 'POST',
+                                  body: JSON.stringify({ action: 'ADJUST_COINS', coinDelta: preset }),
+                                },
+                                adminToken
+                              ),
+                            `Adjusted ${userDetail.user.nickname} by ${preset > 0 ? '+' : ''}${preset}c`,
+                            false,
+                            userDetail.user.id
+                          )
+                        }
+                        className={`btn-press rounded-lg px-2.5 py-1 font-bold ${
+                          preset > 0
+                            ? 'bg-[#ecfdf5] text-[#047857] ring-1 ring-[#a7f3d0]'
+                            : 'bg-[#fff1f2] text-[#be123c] ring-1 ring-[#fecdd3]'
+                        }`}
+                      >
+                        {preset > 0 ? `+${preset}` : preset}c
+                      </button>
+                    ))}
+                    <div className="flex items-center gap-1.5 rounded-xl border border-[#dcd6ea] bg-white p-1">
+                      <input
+                        type="number"
+                        placeholder="Coins"
+                        value={modalCoinInput}
+                        onChange={(e) => setModalCoinInput(e.target.value)}
+                        className="w-20 bg-transparent px-2 py-1 text-xs font-semibold outline-none"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const delta = Number(modalCoinInput);
+                          if (!delta || Number.isNaN(delta)) return;
+                          runAction(
+                            () =>
+                              apiFetch(
+                                `/api/admin/users/${userDetail.user.id}/action`,
+                                { method: 'POST', body: JSON.stringify({ action: 'ADJUST_COINS', coinDelta: delta }) },
+                                adminToken
+                              ),
+                            `Adjusted ${userDetail.user.nickname} balance`,
+                            false,
+                            userDetail.user.id
+                          ).then(() => setModalCoinInput(''));
+                        }}
+                        className="btn-press rounded-lg bg-[#f59e0b] px-2.5 py-1 text-[11px] font-bold text-white"
+                      >
+                        {t.applyBtn}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          if (modalCoinInput.trim() === '') return;
+                          const exact = Number(modalCoinInput);
+                          if (Number.isNaN(exact) || exact < 0) return;
+                          runAction(
+                            () =>
+                              apiFetch(
+                                `/api/admin/users/${userDetail.user.id}/action`,
+                                { method: 'POST', body: JSON.stringify({ action: 'SET_COINS', coinBalance: Math.round(exact) }) },
+                                adminToken
+                              ),
+                            `Set ${userDetail.user.nickname} balance to ${Math.round(exact)}c`,
+                            false,
+                            userDetail.user.id
+                          ).then(() => setModalCoinInput(''));
+                        }}
+                        className="btn-press rounded-lg bg-[#6d28d9] px-2.5 py-1 text-[11px] font-bold text-white"
+                      >
+                        {t.setExactBtn}
+                      </button>
+                    </div>
+                  </div>
+                  <div className="flex flex-wrap gap-2 pt-1">
+                    {userDetail.user.gender === 'FEMALE' && (
+                      <button
+                        type="button"
+                        onClick={() =>
+                          runAction(
+                            () =>
+                              apiFetch(
+                                `/api/admin/users/${userDetail.user.id}/action`,
+                                {
+                                  method: 'POST',
+                                  body: JSON.stringify({
+                                    action: userDetail.user.is_verified_host === 1 ? 'REVOKE_HOST' : 'VERIFY_HOST',
+                                  }),
+                                },
+                                adminToken
+                              ),
+                            userDetail.user.is_verified_host === 1 ? 'Host revoked' : 'Host verified',
+                            false,
+                            userDetail.user.id
+                          )
+                        }
+                        className="btn-press rounded-xl bg-[#f3eeff] px-3 py-1.5 font-bold text-[#5b21b6]"
+                      >
+                        {userDetail.user.is_verified_host === 1 ? t.revokeHost : t.verifyHost}
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      onClick={() =>
+                        runAction(
+                          () =>
+                            apiFetch(
+                              `/api/admin/users/${userDetail.user.id}/action`,
+                              {
+                                method: 'POST',
+                                body: JSON.stringify({ action: userDetail.user.is_banned === 1 ? 'UNBAN' : 'BAN' }),
+                              },
+                              adminToken
+                            ),
+                          userDetail.user.is_banned === 1 ? 'User unbanned' : 'User suspended',
+                          false,
+                          userDetail.user.id
+                        )
+                      }
+                      className={`btn-press rounded-xl px-3 py-1.5 font-bold ${
+                        userDetail.user.is_banned === 1
+                          ? 'bg-[#10b981] text-white'
+                          : 'bg-[#fff1f2] text-[#e11d48] ring-1 ring-[#fecdd3]'
+                      }`}
+                    >
+                      {userDetail.user.is_banned === 1 ? t.unban : t.suspend}
+                    </button>
                   </div>
                 </div>
 
                 <div>
-                  <h4 className="mb-2 font-semibold text-white">{t.recentCallHistory} ({userDetail.recentCalls.length})</h4>
+                  <h4 className="mb-2 font-extrabold text-[#161224]">
+                    {t.recentCallHistory} ({userDetail.recentCalls.length})
+                  </h4>
                   {userDetail.recentCalls.length === 0 ? (
-                    <p className="text-[#969eb5]">{t.noCompletedCalls}</p>
+                    <p className="text-[#6b657d]">{t.noCompletedCalls}</p>
                   ) : (
                     <div className="space-y-1.5">
                       {userDetail.recentCalls.slice(0, 8).map((c) => (
-                        <div key={c.id} className="flex items-center justify-between rounded-lg bg-[#171b26] px-3 py-2">
-                          <span>
+                        <div
+                          key={c.id}
+                          className="flex items-center justify-between rounded-xl border border-[#e9e5f2] bg-[#f8f9fc] px-3 py-2"
+                        >
+                          <span className="font-semibold">
                             {c.caller_nickname} → {c.callee_nickname} ({c.call_type})
                           </span>
-                          <span className="tabular-nums text-[#969eb5]">
+                          <span className="tabular-nums text-[#6b657d]">
                             {formatDuration(c.duration_seconds)} · {c.coins_charged}c · {c.status}
                           </span>
                         </div>
@@ -2313,17 +2645,22 @@ export default function AdminDashboardPage() {
                 </div>
 
                 <div>
-                  <h4 className="mb-2 font-semibold text-white">{t.recentTransactionsLabel} ({userDetail.transactions.length})</h4>
+                  <h4 className="mb-2 font-extrabold text-[#161224]">
+                    {t.recentTransactionsLabel} ({userDetail.transactions.length})
+                  </h4>
                   {userDetail.transactions.length === 0 ? (
-                    <p className="text-[#969eb5]">{t.noOrders}</p>
+                    <p className="text-[#6b657d]">{t.noOrders}</p>
                   ) : (
                     <div className="space-y-1.5">
                       {userDetail.transactions.slice(0, 10).map((tx) => (
-                        <div key={tx.id} className="flex items-center justify-between rounded-lg bg-[#171b26] px-3 py-2">
-                          <span className="truncate pr-2">{tx.description}</span>
+                        <div
+                          key={tx.id}
+                          className="flex items-center justify-between rounded-xl border border-[#e9e5f2] bg-[#f8f9fc] px-3 py-2"
+                        >
+                          <span className="truncate pr-2 font-medium">{tx.description}</span>
                           <span
-                            className={`shrink-0 font-bold tabular-nums ${
-                              tx.amount >= 0 ? 'text-[#2ee6b8]' : 'text-red-300'
+                            className={`shrink-0 font-extrabold tabular-nums ${
+                              tx.amount >= 0 ? 'text-[#059669]' : 'text-[#e11d48]'
                             }`}
                           >
                             {tx.amount >= 0 ? `+${tx.amount}` : tx.amount}{' '}
