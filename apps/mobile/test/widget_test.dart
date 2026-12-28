@@ -1609,4 +1609,202 @@ void main() {
 
     girlState.dispose();
   });
+
+  testWidgets('Wallet uses Sandbox Test Payment fallback when Play products are not live yet', (
+    WidgetTester tester,
+  ) async {
+    SharedPreferences.setMockInitialValues({});
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.reset);
+
+    var mockedBalance = 640;
+    final mockHttp = MockClient((req) async {
+      final path = req.url.path;
+      if (path == '/api/wallet/orders/create') {
+        return http.Response(
+          jsonEncode({
+            'orderId': 'ord-sbx-1',
+            'provider': 'DEV_TEST',
+            'providerOrderId': 'order_dev_1',
+            'amountPaise': 4900,
+            'gstPaise': 747,
+            'currency': 'INR',
+            'razorpayKeyId': null,
+            'coinsToCredit': 120,
+          }),
+          200,
+        );
+      }
+      if (path == '/api/wallet/orders/verify') {
+        mockedBalance = 760;
+        return http.Response(jsonEncode({'coinBalance': mockedBalance, 'coinsAdded': 120, 'alreadyPaid': false}), 200);
+      }
+      if (path == '/api/auth/me') {
+        return http.Response(
+          jsonEncode({
+            'user': {
+              'id': 'm-sbx',
+              'publicHandle': 'KD-MSBX',
+              'nickname': 'Arjun_99',
+              'gender': 'MALE',
+              'role': 'CALLER',
+              'languages': ['ml'],
+              'moods': ['Chill Talk'],
+              'avatarId': 'av-1',
+              'bio': '',
+              'isVerifiedHost': false,
+              'trustScore': 100,
+              'isOnline': true,
+              'isBusy': false,
+              'kycStatus': 'NONE',
+              'coinBalance': mockedBalance,
+              'hostEarningsPaise': 0,
+              'is18PlusConfirmed': true,
+            },
+          }),
+          200,
+        );
+      }
+      return http.Response(jsonEncode(<String, dynamic>{}), 200);
+    });
+
+    final boyState = AppState(apiClient: ApiClient(baseUrl: 'http://127.0.0.1:0', client: mockHttp))
+      ..initialized = true
+      ..token = 'tok-sbx-1'
+      ..paymentSandboxEnabled = true
+      ..me = _makeSelf(id: 'm-sbx', gender: 'MALE', nickname: 'Arjun_99').copyWith(coinBalance: 640)
+      ..packs = [
+        const CoinPack(
+          id: 'p-1',
+          title: 'Starter',
+          priceInrPaise: 4900,
+          priceInr: 49,
+          coins: 120,
+          bonusCoins: 0,
+          totalCoins: 120,
+          playSku: 'stranger_coins_welcome',
+        ),
+      ];
+
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: buildWebtoolinerTheme(),
+        home: Scaffold(body: WalletStudioTab(appState: boyState)),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('Pay ₹49'));
+    await tester.pump(const Duration(seconds: 5));
+    await tester.pumpAndSettle();
+    expect(find.text('Test Payment (Sandbox)'), findsOneWidget);
+
+    await tester.tap(find.text('Complete Test Pay'));
+    await tester.pumpAndSettle();
+    expect(boyState.me?.coinBalance, 760);
+
+    boyState.dispose();
+  });
+
+  testWidgets('DailyCheckinState parses checkedInToday/streakDays and disables Claim Daily Free Hearts after claim', (
+    WidgetTester tester,
+  ) async {
+    SharedPreferences.setMockInitialValues({});
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.reset);
+
+    final parsedClaimed = DailyCheckinState.fromJson({'checkedInToday': true, 'streakDays': 4});
+    expect(parsedClaimed.claimedToday, isTrue);
+    expect(parsedClaimed.streakCount, 4);
+
+    var claimedOnServer = false;
+    var balance = 100;
+    final mockHttp = MockClient((req) async {
+      final path = req.url.path;
+      if (path == '/api/wallet/checkin') {
+        claimedOnServer = true;
+        balance += 10;
+        return http.Response(jsonEncode({'coinsAwarded': 10, 'coinBalance': balance, 'streakDays': 1}), 200);
+      }
+      if (path == '/api/wallet/summary') {
+        return http.Response(
+          jsonEncode({
+            'coinBalance': balance,
+            'hostEarningsPaise': 0,
+            'minPayoutPaise': 50000,
+            'isFirstRechargeAvailable': true,
+            'dailyCheckin': {'checkedInToday': claimedOnServer, 'streakDays': claimedOnServer ? 1 : 0},
+            'transactions': <dynamic>[],
+            'payouts': <dynamic>[],
+          }),
+          200,
+        );
+      }
+      if (path == '/api/auth/me') {
+        return http.Response(
+          jsonEncode({
+            'user': {
+              'id': 'm-chk',
+              'publicHandle': 'KD-CHK1',
+              'nickname': 'Caller_1',
+              'gender': 'MALE',
+              'role': 'CALLER',
+              'languages': ['ml'],
+              'moods': ['Chill Talk'],
+              'avatarId': 'av-1',
+              'bio': '',
+              'isVerifiedHost': false,
+              'trustScore': 100,
+              'isOnline': true,
+              'isBusy': false,
+              'kycStatus': 'NONE',
+              'coinBalance': balance,
+              'hostEarningsPaise': 0,
+              'is18PlusConfirmed': true,
+            },
+          }),
+          200,
+        );
+      }
+      return http.Response(jsonEncode(<String, dynamic>{}), 200);
+    });
+
+    final state = AppState(apiClient: ApiClient(baseUrl: 'http://127.0.0.1:0', client: mockHttp))
+      ..initialized = true
+      ..token = 'tok-chk-1'
+      ..me = _makeSelf(id: 'm-chk', gender: 'MALE', nickname: 'Caller_1').copyWith(coinBalance: 100)
+      ..walletSummary = WalletSummary.fromJson({
+        'coinBalance': 100,
+        'hostEarningsPaise': 0,
+        'minPayoutPaise': 50000,
+        'isFirstRechargeAvailable': true,
+        'dailyCheckin': {'checkedInToday': false, 'streakDays': 0},
+        'transactions': <dynamic>[],
+        'payouts': <dynamic>[],
+      });
+
+    await tester.pumpWidget(
+      ListenableBuilder(
+        listenable: state,
+        builder: (context, _) => MaterialApp(
+          theme: buildWebtoolinerTheme(),
+          home: Scaffold(body: WalletStudioTab(appState: state)),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('Claim Daily Free Hearts'), findsOneWidget);
+    await tester.tap(find.text('Claim Daily Free Hearts'));
+    await tester.pumpAndSettle();
+
+    expect(state.me?.coinBalance, 110);
+    expect(state.walletSummary?.dailyCheckin?.claimedToday, isTrue);
+    expect(find.text('Claim Daily Free Hearts'), findsNothing);
+    expect(find.text('Claimed Today · Streak 1'), findsOneWidget);
+
+    state.dispose();
+  });
 }

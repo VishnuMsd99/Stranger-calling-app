@@ -40,18 +40,22 @@ class _WalletStudioTabState extends State<WalletStudioTab> {
           ? widget.appState.packs[1].id
           : widget.appState.packs.first.id;
     }
-    if (!kIsWeb) {
-      _purchaseSub = InAppPurchase.instance.purchaseStream.listen(
-        _onPurchaseUpdated,
-        onError: (Object err) {
-          if (mounted) {
-            setState(() => _busy = false);
-            ScaffoldMessenger.of(context).showSnackBar(
-              SnackBar(content: Text('Google Play Billing error: $err')),
-            );
-          }
-        },
-      );
+    if (!kIsWeb && (defaultTargetPlatform == TargetPlatform.android || defaultTargetPlatform == TargetPlatform.iOS)) {
+      try {
+        _purchaseSub = InAppPurchase.instance.purchaseStream.listen(
+          _onPurchaseUpdated,
+          onError: (Object err) {
+            if (mounted) {
+              setState(() => _busy = false);
+              ScaffoldMessenger.of(context).showSnackBar(
+                SnackBar(content: Text('Google Play Billing error: $err')),
+              );
+            }
+          },
+        );
+      } catch (_) {
+        // Store plugin unavailable on unsupported test/desktop hosts
+      }
     }
   }
 
@@ -119,11 +123,13 @@ class _WalletStudioTabState extends State<WalletStudioTab> {
 
   Future<void> _claimCheckin() async {
     final t = widget.appState.token;
-    if (t == null) return;
+    if (t == null || _busy) return;
+    if (widget.appState.walletSummary?.dailyCheckin?.claimedToday == true) return;
     setState(() => _busy = true);
     try {
       if (t == 'preview-demo-token') {
-        widget.appState.addCoinsLocally(15);
+        final nextBal = (widget.appState.me?.coinBalance ?? 0) + 15;
+        widget.appState.markDailyCheckinClaimedLocally(coinBalance: nextBal);
         if (mounted) {
           ScaffoldMessenger.of(context).showSnackBar(
             SnackBar(content: Text('+15 daily hearts added! Balance: ${widget.appState.me?.coinBalance ?? 0}')),
@@ -132,12 +138,19 @@ class _WalletStudioTabState extends State<WalletStudioTab> {
         return;
       }
       final res = await widget.appState.walletRepo.claimDailyCheckin(t);
-      if (res['coinBalance'] is num) {
-        widget.appState.updateCoinBalanceLocally((res['coinBalance'] as num).toInt());
-      }
+      final newBal = res['coinBalance'] is num ? (res['coinBalance'] as num).toInt() : null;
+      final newStreak = res['streakDays'] is num ? (res['streakDays'] as num).toInt() : null;
+      widget.appState.markDailyCheckinClaimedLocally(coinBalance: newBal, streakDays: newStreak);
       await widget.appState.refreshAll();
-      if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Daily check-in claimed!')));
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Daily free hearts claimed! Come back tomorrow.')),
+        );
+      }
     } catch (e) {
+      if (e.toString().toLowerCase().contains('already claimed')) {
+        widget.appState.markDailyCheckinClaimedLocally();
+      }
       if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(e.toString())));
     } finally {
       if (mounted) setState(() => _busy = false);
@@ -178,31 +191,56 @@ class _WalletStudioTabState extends State<WalletStudioTab> {
         return;
       }
       if (!kIsWeb) {
-        final iap = InAppPurchase.instance;
-        final available = await iap.isAvailable();
-        if (!available) {
+        var available = false;
+        ProductDetailsResponse? response;
+        if (defaultTargetPlatform == TargetPlatform.android || defaultTargetPlatform == TargetPlatform.iOS) {
+          try {
+            final iap = InAppPurchase.instance;
+            available = await iap.isAvailable().timeout(const Duration(seconds: 4));
+            if (available) {
+              response = await iap.queryProductDetails({pack.playSku}).timeout(const Duration(seconds: 5));
+            }
+            if (available && response != null && response.productDetails.isNotEmpty) {
+              _pendingPlayPackId = pack.id;
+              await iap.buyConsumable(
+                purchaseParam: PurchaseParam(productDetails: response.productDetails.first),
+                autoConsume: true,
+              );
+              return;
+            }
+          } catch (_) {
+            available = false;
+          }
+        }
+        if (!widget.appState.paymentSandboxEnabled) {
           if (mounted) {
             ScaffoldMessenger.of(context).showSnackBar(
-              const SnackBar(content: Text('Google Play Billing is unavailable on this device.')),
+              SnackBar(
+                content: Text(
+                  !available
+                      ? 'Google Play Billing is unavailable on this device.'
+                      : 'Play Store product "${pack.playSku}" is not configured yet.',
+                ),
+              ),
             );
           }
           return;
         }
-        final response = await iap.queryProductDetails({pack.playSku});
-        if (response.productDetails.isEmpty) {
-          if (mounted) {
-            ScaffoldMessenger.of(context).showSnackBar(
-              SnackBar(content: Text('Play Store product "${pack.playSku}" is not configured yet.')),
-            );
-          }
-          return;
-        }
-        _pendingPlayPackId = pack.id;
-        await iap.buyConsumable(
-          purchaseParam: PurchaseParam(productDetails: response.productDetails.first),
-          autoConsume: true,
+        if (!mounted) return;
+        final confirmTest = await showDialog<bool>(
+          context: context,
+          builder: (ctx) => AlertDialog(
+            title: const Text('Test Payment (Sandbox)'),
+            content: Text(
+              'Play Store billing products are not live yet. Complete a sandbox test recharge for ${pack.totalCoins} Hearts (₹${pack.priceInr})?',
+            ),
+            actions: [
+              TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
+              ElevatedButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Complete Test Pay')),
+            ],
+          ),
         );
-        return;
+        if (confirmTest != true) return;
       }
       final order = await widget.appState.walletRepo.createOrder(t, pack.id);
       if (order['provider'] == 'RAZORPAY') {
@@ -592,7 +630,7 @@ class _WalletStudioTabState extends State<WalletStudioTab> {
                               ),
                               label: Text(
                                 summary.dailyCheckin!.claimedToday
-                                    ? 'Checked in today · Streak ${summary.dailyCheckin!.streakCount}'
+                                    ? 'Claimed Today · Streak ${summary.dailyCheckin!.streakCount}'
                                     : 'Claim Daily Free Hearts',
                                 style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w800),
                               ),

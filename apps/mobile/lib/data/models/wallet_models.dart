@@ -105,8 +105,8 @@ class DailyCheckinState {
 
   factory DailyCheckinState.fromJson(Map<String, dynamic> json) {
     return DailyCheckinState(
-      claimedToday: json['claimedToday'] as bool? ?? false,
-      streakCount: (json['streakCount'] as num?)?.toInt() ?? 0,
+      claimedToday: (json['checkedInToday'] as bool?) ?? (json['claimedToday'] as bool?) ?? false,
+      streakCount: (json['streakDays'] as num?)?.toInt() ?? (json['streakCount'] as num?)?.toInt() ?? 0,
     );
   }
 }

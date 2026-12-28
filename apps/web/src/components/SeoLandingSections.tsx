@@ -45,6 +45,14 @@ const VIBES = [
   { label: 'English Practice', desc: 'Speak fluently with zero pressure', bg: 'bg-[#fff9eb]', color: 'text-[#b45309]' },
 ];
 
+const PUBLIC_PACKS = [
+  { title: 'Welcome Offer', hearts: '300 Hearts', price: '₹19', tag: 'First recharge 2x' },
+  { title: 'Starter Pack', hearts: '450 Hearts', price: '₹49', tag: 'Popular' },
+  { title: 'Popular Pack', hearts: '900 Hearts', price: '₹99', tag: 'Value' },
+  { title: 'Super Talker', hearts: '2,400 Hearts', price: '₹249', tag: '+150 Bonus' },
+  { title: 'Royal Club', hearts: '5,000 Hearts', price: '₹499', tag: '+500 Bonus' },
+];
+
 const FAQS = [
   {
     q: 'Is random stranger voice calling free on CareNlove?',
@@ -297,6 +305,40 @@ export function SeoLandingSections() {
         </div>
       </section>
 
+      {/* Transparent INR Pricing Section (for users & payment verification) */}
+      <section
+        id="pricing"
+        aria-labelledby="pricing-heading"
+        className="rounded-[24px] border border-[#e9e5f2] bg-white p-5 sm:rounded-[28px] sm:p-8"
+      >
+        <div className="flex flex-col justify-between gap-2 sm:flex-row sm:items-end">
+          <div className="space-y-1">
+            <h2 id="pricing-heading" className="text-lg font-extrabold text-[#161224] sm:text-xl">
+              Heart Recharge Packs (INR · Inclusive of 18% GST)
+            </h2>
+            <p className="text-xs text-[#6b657d]">
+              Instant digital delivery to your CareNlove wallet for 1-on-1 voice &amp; consent video calls
+            </p>
+          </div>
+          <Link href="/refund-policy" className="text-xs font-bold text-[#6d28d9] hover:underline">
+            View Refund Policy
+          </Link>
+        </div>
+        <div className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
+          {PUBLIC_PACKS.map((pack) => (
+            <div
+              key={pack.title}
+              className="rounded-2xl border border-[#e9e5f2] bg-[#f9f8fc] p-4"
+            >
+              <p className="text-[11px] font-bold text-[#6d28d9]">{pack.tag}</p>
+              <p className="mt-1 text-sm font-extrabold text-[#161224]">{pack.title}</p>
+              <p className="mt-0.5 text-xs font-semibold text-[#6b657d]">{pack.hearts}</p>
+              <p className="mt-2 text-lg font-extrabold text-[#161224]">{pack.price}</p>
+            </div>
+          ))}
+        </div>
+      </section>
+
       {/* SEO Blog Highlights */}
       <section aria-labelledby="blog-guides-heading" className="space-y-4">
         <div className="flex flex-col justify-between gap-2 sm:flex-row sm:items-end">
@@ -398,14 +440,20 @@ export function SeoLandingSections() {
 
       {/* Semantic SEO Footer */}
       <footer className="flex flex-col items-center justify-between gap-4 border-t border-[#e9e5f2] pt-6 text-xs text-[#6b657d] sm:flex-row">
-        <div className="flex items-center gap-2 font-bold text-[#161224]">
+        <div className="flex flex-wrap items-center justify-center gap-2 font-bold text-[#161224] sm:justify-start">
           <WaveMarkLogo size={26} />
           <BrandWordmark appName="CareNlove" />
-          <span className="font-normal text-[#6b657d]">18+ Private Stranger Calling</span>
+          <span className="font-normal text-[#6b657d]">· CYBERRIED STORE (OPC) PRIVATE LIMITED</span>
         </div>
         <nav aria-label="Footer links" className="flex flex-wrap items-center justify-center gap-4 font-semibold">
           <Link href="/blog" className="hover:text-[#161224]">
             Blog
+          </Link>
+          <Link href="/refund-policy" className="hover:text-[#161224]">
+            Refund Policy
+          </Link>
+          <Link href="/contact" className="hover:text-[#161224]">
+            Contact Us
           </Link>
           <Link href="/privacy" className="hover:text-[#161224]">
             Privacy

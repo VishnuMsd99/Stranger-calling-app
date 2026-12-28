@@ -80,6 +80,7 @@ class AppState extends ChangeNotifier {
   String announcementText = '';
   bool announcementActive = false;
   bool allowDemoLogin = false;
+  bool paymentSandboxEnabled = false;
 
   String selectedLanguage = 'ml';
   String selectedMood = 'Chill Talk';
@@ -182,6 +183,7 @@ class AppState extends ChangeNotifier {
       announcementText = meta.announcementText;
       announcementActive = meta.announcementActive;
       allowDemoLogin = meta.allowDemoLogin;
+      paymentSandboxEnabled = meta.paymentSandboxEnabled;
     } catch (_) {
       // Keep safe defaults
     }
@@ -902,6 +904,30 @@ class AppState extends ChangeNotifier {
   void addCoinsLocally(int deltaCoins) {
     if (me == null) return;
     me = me!.copyWith(coinBalance: (me!.coinBalance + deltaCoins).clamp(0, 99999999));
+    notifyListeners();
+  }
+
+  void markDailyCheckinClaimedLocally({int? coinBalance, int? streakDays}) {
+    if (coinBalance != null && me != null) {
+      me = me!.copyWith(coinBalance: coinBalance.clamp(0, 99999999));
+    }
+    if (walletSummary != null) {
+      final prev = walletSummary!;
+      walletSummary = WalletSummary(
+        coinBalance: coinBalance ?? prev.coinBalance,
+        hostEarningsPaise: prev.hostEarningsPaise,
+        minPayoutPaise: prev.minPayoutPaise,
+        isFirstRechargeAvailable: prev.isFirstRechargeAvailable,
+        dailyCheckin: DailyCheckinState(
+          claimedToday: true,
+          streakCount: streakDays ?? ((prev.dailyCheckin?.streakCount ?? 0) + 1),
+        ),
+        dailyStreak: prev.dailyStreak,
+        hostStats: prev.hostStats,
+        transactions: prev.transactions,
+        payouts: prev.payouts,
+      );
+    }
     notifyListeners();
   }
 

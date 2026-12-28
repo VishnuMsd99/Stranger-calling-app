@@ -30,7 +30,9 @@ export default function TermsOfUsePage() {
           <FileText className="h-5 w-5" />
           <h1 className="text-2xl font-bold tracking-tight text-[#242035]">Terms of Use</h1>
         </div>
-        <p className="text-xs text-[#706b80]">Effective date: December 2026 · Platform: {DEFAULT_APP_NAME}</p>
+        <p className="text-xs text-[#706b80]">
+          Effective date: December 2026 · Platform: {DEFAULT_APP_NAME} · Operated by CYBERRIED STORE (OPC) PRIVATE LIMITED
+        </p>
 
         <section className="space-y-2">
           <h2 className="text-base font-bold text-[#242035]">1. 18+ Eligibility & Account Safety</h2>
@@ -61,7 +63,11 @@ export default function TermsOfUsePage() {
           <p>
             Calls begin with a free preview window before per-second coin deductions apply to paid callers. Verified
             female listeners join free and accrue service rewards subject to KYC & applicable Indian tax (TDS) rules.
-            Purchased coins are non-transferable virtual credits.
+            Purchased coins are non-transferable virtual credits. Please review our{' '}
+            <Link href="/refund-policy" className="font-bold text-[#6845d7] underline">
+              Cancellation &amp; Refund Policy
+            </Link>{' '}
+            for failed or duplicate transaction refunds.
           </p>
         </section>
 

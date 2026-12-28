@@ -5,6 +5,7 @@ import '../services/api_client.dart';
 class DiscoveryMeta {
   final String appName;
   final bool allowDemoLogin;
+  final bool paymentSandboxEnabled;
   final List<LanguageOption> languages;
   final List<String> moods;
   final RateConfig rates;
@@ -14,6 +15,7 @@ class DiscoveryMeta {
   const DiscoveryMeta({
     required this.appName,
     this.allowDemoLogin = true,
+    this.paymentSandboxEnabled = false,
     required this.languages,
     required this.moods,
     required this.rates,
@@ -39,6 +41,7 @@ class CallRepository {
     return DiscoveryMeta(
       appName: (res['appName'] as String?) ?? 'CareNlove',
       allowDemoLogin: res['allowDemoLogin'] as bool? ?? true,
+      paymentSandboxEnabled: res['paymentSandboxEnabled'] as bool? ?? false,
       languages: langs,
       moods: moods,
       rates: rates,

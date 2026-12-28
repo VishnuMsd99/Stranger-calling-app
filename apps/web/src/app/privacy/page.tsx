@@ -30,7 +30,9 @@ export default function PrivacyPolicyPage() {
           <Lock className="h-5 w-5" />
           <h1 className="text-2xl font-bold tracking-tight text-[#242035]">Privacy Policy</h1>
         </div>
-        <p className="text-xs text-[#706b80]">Effective date: December 2026 · Platform: {DEFAULT_APP_NAME}</p>
+        <p className="text-xs text-[#706b80]">
+          Effective date: December 2026 · Platform: {DEFAULT_APP_NAME} · Operated by CYBERRIED STORE (OPC) PRIVATE LIMITED
+        </p>
 
         <section className="space-y-2">
           <h2 className="text-base font-bold text-[#242035]">1. What We Collect & Why</h2>
@@ -70,7 +72,11 @@ export default function PrivacyPolicyPage() {
             <Link href="/child-safety" className="font-bold text-[#6845d7] underline">
               Child Safety Standards (18+ &amp; CSAE Policy)
             </Link>
-            . Contact safety support at <strong>admin@webtooliner.com</strong>.
+            . Contact support at <strong>info@cyberriedstore.com</strong> or visit{' '}
+            <Link href="/contact" className="font-bold text-[#6845d7] underline">
+              Contact Us
+            </Link>
+            .
           </p>
         </section>
 

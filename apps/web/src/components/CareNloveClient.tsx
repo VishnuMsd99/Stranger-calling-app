@@ -1447,7 +1447,7 @@ export default function CareNloveClient({ seoLanding }: { seoLanding?: React.Rea
         },
         token
       );
-      notify(`Test Checkout: +${verified.coinsAdded} Hearts added`);
+      notify(`Added ${verified.coinsAdded} Hearts to your wallet`);
       await refreshProfileAndData(token);
     } catch (err) {
       notify(err instanceof Error ? err.message : 'Checkout failed');
@@ -1525,6 +1525,19 @@ export default function CareNloveClient({ seoLanding }: { seoLanding?: React.Rea
         '/api/wallet/checkin',
         { method: 'POST' },
         token
+      );
+      setWalletSummary((prev) =>
+        prev
+          ? {
+              ...prev,
+              coinBalance: res.coinBalance,
+              dailyCheckin: {
+                checkedInToday: true,
+                streakDays: res.streakDays,
+                nextRewardCoins: prev.dailyCheckin?.nextRewardCoins ?? 10,
+              },
+            }
+          : prev
       );
       notify(`+${res.coinsAwarded} daily bonus hearts claimed! (Day ${res.streakDays})`);
       await refreshProfileAndData(token);

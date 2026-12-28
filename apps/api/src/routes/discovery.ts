@@ -4,6 +4,7 @@ import { config } from '../config';
 import { AppDatabase, db } from '../db/adapter';
 import { AuthenticatedRequest, requireUser } from '../middleware/auth';
 import { getPlatformSettings } from '../services/settings';
+import { isGooglePlayVerificationConfigured, isRazorpayConfigured } from '../services/payments';
 import { broadcastHostsChanged, notifyFavoritesUserOnline } from '../socket';
 import { safeJsonParseArray, toPublicProfile, UserRow } from '../types';
 
@@ -51,6 +52,7 @@ discoveryRouter.get('/meta', async (_req, res) => {
   res.json({
     appName: config.appName,
     allowDemoLogin: config.allowDemoLogin,
+    paymentSandboxEnabled: !isRazorpayConfigured() && !isGooglePlayVerificationConfigured(),
     truecallerPartnerKey: config.truecallerPartnerKey,
     languages: SUPPORTED_LANGUAGES,
     moods: MOOD_TAGS,
