@@ -70,8 +70,7 @@ export default function RefundPolicyPage() {
           <h2 className="text-base font-bold text-[#242035]">4. How to Request a Refund</h2>
           <p>
             Share your registered handle or mobile number, transaction date, INR amount, and Razorpay / UPI reference ID
-            with our billing desk at <strong className="text-[#242035]">info@cyberriedstore.com</strong> or{' '}
-            <strong className="text-[#242035]">admin@webtooliner.com</strong>, or visit our{' '}
+            with our billing desk at <strong className="text-[#242035]">contactus@carenlove.in</strong>, or visit our{' '}
             <Link href="/contact" className="font-bold text-[#6845d7] underline">
               Contact Us page
             </Link>

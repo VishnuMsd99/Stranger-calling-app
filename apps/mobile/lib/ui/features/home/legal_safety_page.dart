@@ -129,7 +129,7 @@ class _LegalSafetyPageState extends State<LegalSafetyPage> {
                   (
                     heading: '4. Support & Moderation',
                     body:
-                        'Users can appeal moderation decisions or request billing help anytime via Me > Help & Support or by writing to admin@webtooliner.com.',
+                        'Users can appeal moderation decisions or request billing help anytime via Me > Help & Support or by writing to contactus@carenlove.in.',
                   ),
                 ],
               )
@@ -159,7 +159,7 @@ class _LegalSafetyPageState extends State<LegalSafetyPage> {
                   (
                     heading: '4. Urgent Safety Contact',
                     body:
-                        'To report suspected underage users or severe safety violations outside the app, contact admin@webtooliner.com immediately or visit carenlove.in/child-safety.',
+                        'To report suspected underage users or severe safety violations outside the app, contact contactus@carenlove.in immediately or visit carenlove.in/child-safety.',
                   ),
                 ],
               ),

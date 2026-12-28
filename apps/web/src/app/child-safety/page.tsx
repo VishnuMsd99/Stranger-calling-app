@@ -69,7 +69,7 @@ export default function ChildSafetyStandardsPage() {
           <h2 className="text-base font-bold text-[#242035]">4. Child Safety Point of Contact</h2>
           <p>
             To report child safety concerns, suspected underage accounts, or CSAE violations, contact our dedicated
-            safety officer immediately at <strong>admin@webtooliner.com</strong>.
+            safety officer immediately at <strong>contactus@carenlove.in</strong>.
           </p>
         </section>
 

@@ -51,8 +51,7 @@ export default function ContactPage() {
             <p className="flex items-center gap-2">
               <Mail className="h-4 w-4 shrink-0 text-[#6845d7]" />
               <span>
-                <strong className="text-[#242035]">Support Email:</strong> info@cyberriedstore.com ·
-                admin@webtooliner.com
+                <strong className="text-[#242035]">Support Email:</strong> contactus@carenlove.in
               </span>
             </p>
             <p className="flex items-center gap-2">

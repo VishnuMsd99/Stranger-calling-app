@@ -72,7 +72,7 @@ export default function PrivacyPolicyPage() {
             <Link href="/child-safety" className="font-bold text-[#6845d7] underline">
               Child Safety Standards (18+ &amp; CSAE Policy)
             </Link>
-            . Contact support at <strong>info@cyberriedstore.com</strong> or visit{' '}
+            . Contact support at <strong>contactus@carenlove.in</strong> or visit{' '}
             <Link href="/contact" className="font-bold text-[#6845d7] underline">
               Contact Us
             </Link>
