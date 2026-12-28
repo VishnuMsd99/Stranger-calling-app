@@ -65,6 +65,28 @@ CREATE TABLE IF NOT EXISTS user_favorites (
   PRIMARY KEY (user_id, favorite_user_id)
 );
 
+CREATE TABLE IF NOT EXISTS calls (
+  id TEXT PRIMARY KEY,
+  caller_id TEXT NOT NULL REFERENCES users(id),
+  callee_id TEXT NOT NULL REFERENCES users(id),
+  call_type TEXT NOT NULL CHECK (call_type IN ('AUDIO', 'VIDEO')),
+  match_mode TEXT NOT NULL CHECK (match_mode IN ('ROULETTE', 'DIRECT')),
+  language TEXT NOT NULL,
+  room_name TEXT NOT NULL,
+  status TEXT NOT NULL DEFAULT 'RINGING' CHECK (status IN ('RINGING', 'ACTIVE', 'ENDED', 'KILLED')),
+  started_at TEXT NOT NULL,
+  billing_started_at TEXT,
+  ended_at TEXT,
+  duration_seconds INTEGER NOT NULL DEFAULT 0,
+  billable_seconds INTEGER NOT NULL DEFAULT 0,
+  dark_screen_paused_seconds INTEGER NOT NULL DEFAULT 0,
+  coins_charged INTEGER NOT NULL DEFAULT 0,
+  host_earned_paise INTEGER NOT NULL DEFAULT 0,
+  caller_reveal_consent INTEGER NOT NULL DEFAULT 0,
+  callee_reveal_consent INTEGER NOT NULL DEFAULT 0,
+  end_reason TEXT
+);
+
 CREATE TABLE IF NOT EXISTS reconnect_invites (
   id TEXT PRIMARY KEY,
   call_id TEXT NOT NULL REFERENCES calls(id) ON DELETE CASCADE,
@@ -125,28 +147,6 @@ CREATE TABLE IF NOT EXISTS payout_requests (
   provider_payout_id TEXT,
   created_at TEXT NOT NULL,
   processed_at TEXT
-);
-
-CREATE TABLE IF NOT EXISTS calls (
-  id TEXT PRIMARY KEY,
-  caller_id TEXT NOT NULL REFERENCES users(id),
-  callee_id TEXT NOT NULL REFERENCES users(id),
-  call_type TEXT NOT NULL CHECK (call_type IN ('AUDIO', 'VIDEO')),
-  match_mode TEXT NOT NULL CHECK (match_mode IN ('ROULETTE', 'DIRECT')),
-  language TEXT NOT NULL,
-  room_name TEXT NOT NULL,
-  status TEXT NOT NULL DEFAULT 'RINGING' CHECK (status IN ('RINGING', 'ACTIVE', 'ENDED', 'KILLED')),
-  started_at TEXT NOT NULL,
-  billing_started_at TEXT,
-  ended_at TEXT,
-  duration_seconds INTEGER NOT NULL DEFAULT 0,
-  billable_seconds INTEGER NOT NULL DEFAULT 0,
-  dark_screen_paused_seconds INTEGER NOT NULL DEFAULT 0,
-  coins_charged INTEGER NOT NULL DEFAULT 0,
-  host_earned_paise INTEGER NOT NULL DEFAULT 0,
-  caller_reveal_consent INTEGER NOT NULL DEFAULT 0,
-  callee_reveal_consent INTEGER NOT NULL DEFAULT 0,
-  end_reason TEXT
 );
 
 CREATE TABLE IF NOT EXISTS chat_messages (
