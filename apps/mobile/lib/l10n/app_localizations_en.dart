@@ -68,7 +68,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get completeKycSubtitle =>
-      'Record a short voice sample and submit your UPI & PAN details for Admin approval before appearing on Host Live.';
+      'Record a short voice sample for Admin approval before appearing on Host Live (UPI & PAN optional).';
 
   @override
   String get completeKycBtn => 'Complete KYC Verification';

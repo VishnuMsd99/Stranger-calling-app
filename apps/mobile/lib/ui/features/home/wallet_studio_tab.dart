@@ -1616,7 +1616,7 @@ class _WalletStudioTabState extends State<WalletStudioTab> {
                           TextField(
                             controller: _panCtrl,
                             decoration: const InputDecoration(
-                              labelText: 'PAN Number (for 10% TDS 194J)',
+                              labelText: 'PAN Number (Optional · avoids 20% TDS)',
                               prefixIcon: Icon(Icons.badge_outlined, size: 18),
                             ),
                           ),
@@ -1980,7 +1980,7 @@ class _HostAutoPayoutScheduleCard extends StatelessWidget {
                             ? (hasMinimumBalance
                                 ? 'KYC verified & threshold met · Eligible for next payout batch'
                                 : 'KYC verified · Reach ₹$minPayoutInr balance to qualify automatically')
-                            : 'Complete Private UPI & PAN KYC below to enable auto-credit',
+                            : 'Add your private UPI ID below to enable auto-credit (PAN optional)',
                         style: TextStyle(
                           fontSize: 11,
                           fontWeight: FontWeight.w600,

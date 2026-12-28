@@ -215,7 +215,7 @@ abstract class AppLocalizations {
   /// No description provided for @completeKycSubtitle.
   ///
   /// In en, this message translates to:
-  /// **'Record a short voice sample and submit your UPI & PAN details for Admin approval before appearing on Host Live.'**
+  /// **'Record a short voice sample for Admin approval before appearing on Host Live (UPI & PAN optional).'**
   String get completeKycSubtitle;
 
   /// No description provided for @completeKycBtn.

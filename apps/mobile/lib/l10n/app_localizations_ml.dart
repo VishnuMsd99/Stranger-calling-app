@@ -68,7 +68,7 @@ class AppLocalizationsMl extends AppLocalizations {
 
   @override
   String get completeKycSubtitle =>
-      'ഹോസ്റ്റ് ലൈവിൽ വരുന്നതിനായി ഒരു വോയിസ് സാമ്പിളും നിങ്ങളുടെ UPI & PAN വിവരങ്ങളും അഡ്മിൻ അപ്രൂവലിനായി സമർപ്പിക്കുക.';
+      'ഹോസ്റ്റ് ലൈവിൽ വരുന്നതിനായി ഒരു ചെറിയ വോയിസ് സാമ്പിൾ അഡ്മിൻ അപ്രൂവലിനായി സമർപ്പിക്കുക (UPI & PAN ഓപ്ഷണൽ).';
 
   @override
   String get completeKycBtn => 'KYC വെരിഫിക്കേഷൻ പൂർത്തിയാക്കുക';

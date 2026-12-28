@@ -3344,10 +3344,22 @@ export default function CareNloveClient({ seoLanding }: { seoLanding?: React.Rea
           </div>
 
           {/* CareNlove Go Live / Go Offline Hero Card */}
-          <section className="rounded-[24px] bg-gradient-to-br from-[#161224] via-[#281952] to-[#5b21b6] p-5 text-white shadow-sm sm:p-6">
+          <section
+            className={`rounded-[24px] bg-gradient-to-br p-5 text-white shadow-sm sm:p-6 ${
+              me.isOnline
+                ? 'from-[#064e3b] via-[#047857] to-[#10b981]'
+                : 'from-[#4c0519] via-[#9f1239] to-[#e11d48]'
+            }`}
+          >
             <div className="flex items-center justify-between gap-3">
-              <span className="inline-flex items-center gap-2 rounded-full bg-white/15 px-3 py-1 text-xs font-bold">
-                <span className={`h-2 w-2 rounded-full ${me.isOnline ? 'bg-[#10b981]' : 'bg-[#c4b5fd]'}`} />
+              <span
+                className={`inline-flex items-center gap-2 rounded-full border px-3 py-1 text-xs font-bold ${
+                  me.isOnline
+                    ? 'border-[#34d399]/70 bg-[#10b981]/25 text-white'
+                    : 'border-[#fda4af]/70 bg-[#f43f5e]/25 text-white'
+                }`}
+              >
+                <span className={`h-2 w-2 rounded-full ${me.isOnline ? 'bg-[#34d399]' : 'bg-[#fb7185]'}`} />
                 {me.isOnline ? 'Online · Receiving Calls' : 'Offline Mode'}
               </span>
               <Mic className="h-5 w-5 text-white/75" />
@@ -3363,7 +3375,9 @@ export default function CareNloveClient({ seoLanding }: { seoLanding?: React.Rea
             <button
               type="button"
               onClick={toggleHostPresence}
-              className="btn-press mt-4 flex min-h-[46px] w-full items-center justify-center gap-2 rounded-2xl bg-white py-2.5 text-sm font-extrabold text-[#161224] transition hover:brightness-95"
+              className={`btn-press mt-4 flex min-h-[46px] w-full items-center justify-center gap-2 rounded-2xl bg-white py-2.5 text-sm font-extrabold transition hover:brightness-95 ${
+                me.isOnline ? 'text-[#047857]' : 'text-[#be123c]'
+              }`}
             >
               <Mic className="h-4 w-4" />
               {me.isOnline ? 'Go Offline' : 'Go Online Now'}
@@ -4970,7 +4984,7 @@ export default function CareNloveClient({ seoLanding }: { seoLanding?: React.Rea
                     </h2>
                     <span
                       className={`rounded-full px-3 py-1 text-xs font-bold ${
-                        me.isOnline ? 'bg-[#ecf8f1] text-[#107758]' : 'bg-[#f0edff] text-[#6845d7]'
+                        me.isOnline ? 'bg-[#ecf8f1] text-[#107758]' : 'bg-[#fff1f2] text-[#be123c]'
                       }`}
                     >
                       {me.isOnline ? 'Online' : 'Offline'}
@@ -5009,7 +5023,7 @@ export default function CareNloveClient({ seoLanding }: { seoLanding?: React.Rea
                   <button
                     onClick={toggleHostPresence}
                     className={`flex min-h-[46px] w-full items-center justify-center gap-2 rounded-2xl py-3 text-sm font-bold ${
-                      me.isOnline ? 'bg-[#f0edff] text-[#5833c6]' : 'bg-[#6845d7] text-white'
+                      me.isOnline ? 'bg-[#ecf8f1] text-[#047857]' : 'bg-[#fff1f2] text-[#be123c]'
                     }`}
                   >
                     <Mic className="h-4 w-4" />

@@ -153,7 +153,7 @@ class HostHomeTab extends StatelessWidget {
                         ? (l10n?.pendingApprovalSubtitle ??
                             'Your KYC and voice sample are under review. Once Admin approves your account, you will appear on Host Live.')
                         : (l10n?.completeKycSubtitle ??
-                            'Record a short voice sample and submit your UPI & PAN details for Admin approval before appearing on Host Live.'),
+                            'Record a short voice sample for Admin approval before appearing on Host Live (UPI & PAN optional).'),
                     style: const TextStyle(color: Color(0xFFE2E8F0), fontSize: 12.5, height: 1.45),
                   ),
                   const SizedBox(height: 16),
@@ -222,13 +222,13 @@ class HostHomeTab extends StatelessWidget {
                 begin: Alignment.topLeft,
                 end: Alignment.bottomRight,
                 colors: isLive
-                    ? const [Color(0xFF221442), AppColors.accentVioletDark]
-                    : const [AppColors.darkCallBg, Color(0xFF281952)],
+                    ? const [Color(0xFF064E3B), Color(0xFF059669)]
+                    : const [Color(0xFF4C0519), Color(0xFFBE123C)],
               ),
               borderRadius: BorderRadius.circular(22),
               boxShadow: [
                 BoxShadow(
-                  color: AppColors.primaryPlum.withValues(alpha: 0.18),
+                  color: (isLive ? AppColors.onlineGreen : AppColors.danger).withValues(alpha: 0.22),
                   blurRadius: 18,
                   offset: const Offset(0, 8),
                 ),
@@ -244,8 +244,11 @@ class HostHomeTab extends StatelessWidget {
                       child: Container(
                         padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
                         decoration: BoxDecoration(
-                          color: Colors.white.withValues(alpha: 0.16),
+                          color: (isLive ? AppColors.onlineGreen : AppColors.danger).withValues(alpha: 0.26),
                           borderRadius: BorderRadius.circular(999),
+                          border: Border.all(
+                            color: isLive ? const Color(0xFF34D399) : const Color(0xFFFDA4AF),
+                          ),
                         ),
                         child: Row(
                           mainAxisSize: MainAxisSize.min,
@@ -254,7 +257,7 @@ class HostHomeTab extends StatelessWidget {
                               width: 8,
                               height: 8,
                               decoration: BoxDecoration(
-                                color: isLive ? AppColors.onlineGreen : const Color(0xFFC4B5FD),
+                                color: isLive ? const Color(0xFF34D399) : const Color(0xFFFB7185),
                                 shape: BoxShape.circle,
                               ),
                             ),
@@ -305,7 +308,7 @@ class HostHomeTab extends StatelessWidget {
                     onPressed: () => appState.toggleOnlinePresence(),
                     style: ElevatedButton.styleFrom(
                       backgroundColor: Colors.white,
-                      foregroundColor: AppColors.primaryPlum,
+                      foregroundColor: isLive ? const Color(0xFF047857) : const Color(0xFFBE123C),
                       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
                     ),
                     icon: Icon(isLive ? Icons.pause_circle_outline_rounded : Icons.podcasts_rounded, size: 20),

@@ -22,7 +22,7 @@
   "answerCall": "Answer call",
   "verificationPending": "Verification Pending",
   "completeKycTitle": "Complete KYC Verification",
-  "completeKycSubtitle": "Record a short voice sample and submit your UPI & PAN details for Admin approval before appearing on Host Live.",
+  "completeKycSubtitle": "Record a short voice sample for Admin approval before appearing on Host Live (UPI & PAN optional).",
   "completeKycBtn": "Complete KYC Verification",
   "pendingApprovalTitle": "Verification Pending · Admin Approval",
   "pendingApprovalSubtitle": "Your KYC and voice sample are under review. Once Admin approves your account, you will appear on Host Live.",

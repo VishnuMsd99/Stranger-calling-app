@@ -1179,12 +1179,14 @@ void main() {
 
     // Dedicated Host Home content (Online toggle, Payout Balance, Daily Bonus)
     expect(find.text('Welcome, Nila_M'), findsOneWidget);
+    expect(find.text('Online · Receiving Calls'), findsOneWidget);
     expect(find.text('Go Offline'), findsOneWidget);
     expect(find.text('Payout Balance'), findsOneWidget);
 
     await tester.tap(find.text('Go Offline'));
     await tester.pump();
     expect(girlState.me?.isOnline, isFalse);
+    expect(find.text('Offline Mode'), findsOneWidget);
     expect(find.text('Go Online Now'), findsOneWidget);
 
     // Scroll down on Go Live to verify Daily/Weekly Earnings & App Top Performers Leaderboard

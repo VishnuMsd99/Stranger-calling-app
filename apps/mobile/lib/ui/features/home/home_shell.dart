@@ -118,14 +118,18 @@ class _HomeShellState extends State<HomeShell> {
                     child: Container(
                       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
                       decoration: BoxDecoration(
-                        color: Colors.white,
+                        color: !me.isVerifiedHost
+                            ? Colors.white
+                            : me.isOnline
+                                ? AppColors.mintBg
+                                : AppColors.dangerBg,
                         borderRadius: BorderRadius.circular(999),
                         border: Border.all(
                           color: !me.isVerifiedHost
                               ? AppColors.accentViolet.withValues(alpha: 0.35)
                               : me.isOnline
-                                  ? AppColors.onlineGreen.withValues(alpha: 0.45)
-                                  : AppColors.border,
+                                  ? AppColors.onlineGreen.withValues(alpha: 0.55)
+                                  : AppColors.danger.withValues(alpha: 0.55),
                         ),
                       ),
                       child: Row(
@@ -139,7 +143,7 @@ class _HomeShellState extends State<HomeShell> {
                                   ? AppColors.accentViolet
                                   : me.isOnline
                                       ? AppColors.onlineGreen
-                                      : AppColors.textMuted,
+                                      : AppColors.danger,
                               shape: BoxShape.circle,
                             ),
                           ),
@@ -156,8 +160,8 @@ class _HomeShellState extends State<HomeShell> {
                               color: !me.isVerifiedHost
                                   ? AppColors.accentVioletDark
                                   : me.isOnline
-                                      ? AppColors.primaryPlum
-                                      : AppColors.textMuted,
+                                      ? AppColors.mintDark
+                                      : AppColors.danger,
                             ),
                           ),
                         ],

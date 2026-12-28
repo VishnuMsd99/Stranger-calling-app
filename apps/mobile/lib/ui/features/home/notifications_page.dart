@@ -119,8 +119,8 @@ class NotificationsPage extends StatelessWidget {
                           iconBg: AppColors.mintBg,
                           title: me.kycStatus == 'PENDING' ? 'Host KYC Under Review' : 'Complete Host KYC for Payouts',
                           subtitle: me.kycStatus == 'PENDING'
-                              ? 'Your PAN & UPI verification is being reviewed by the team.'
-                              : 'Add your private UPI & PAN in Earnings to enable weekly payouts.',
+                              ? 'Your Host verification is being reviewed by the team.'
+                              : 'Add your private UPI ID in Earnings to enable weekly payouts (PAN optional).',
                           badge: 'Action',
                           onTap: () {
                             Navigator.of(context).pop();
