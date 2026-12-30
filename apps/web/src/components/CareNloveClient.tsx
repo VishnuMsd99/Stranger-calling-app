@@ -3935,10 +3935,10 @@ export default function CareNloveClient({ seoLanding }: { seoLanding?: React.Rea
                 if (full.sparks?.items?.length) {
                   setSparkViewerState({ host: full.profile, sparks: full.sparks.items, initialIndex: 0 });
                 } else {
-                  setProfileModalUserId(entry.host.id);
+                  notify(`${entry.host.nickname} has no active Vibes right now`);
                 }
               } catch {
-                setProfileModalUserId(entry.host.id);
+                notify('Could not open Vibe status right now');
               }
             }}
           />

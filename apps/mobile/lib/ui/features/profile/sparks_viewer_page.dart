@@ -34,9 +34,11 @@ class SparksViewerPage extends StatefulWidget {
 class _SparksViewerPageState extends State<SparksViewerPage> {
   static const _reactionEmojis = ['❤️', '🔥', '😍', '👏', '😂', '✨'];
 
+  late final List<SparkItem> _orderedSparks;
   late int _index;
   AudioPlayer? _audioPlayer;
   StreamSubscription<void>? _completeSub;
+  Timer? _rotateTimer;
   bool _playingAudio = false;
   bool _deleting = false;
   final Map<String, String?> _myReactions = {};
@@ -47,12 +49,15 @@ class _SparksViewerPageState extends State<SparksViewerPage> {
   @override
   void initState() {
     super.initState();
-    for (final s in widget.sparks) {
+    _orderedSparks = widget.initialIndex == 0
+        ? (List<SparkItem>.of(widget.sparks)..sort((a, b) => b.createdAt.compareTo(a.createdAt)))
+        : List<SparkItem>.of(widget.sparks);
+    for (final s in _orderedSparks) {
       _myReactions[s.id] = s.myReaction;
       _reactionTotals[s.id] = s.reactionCount;
       _reactionBreakdowns[s.id] = s.reactions;
     }
-    _index = widget.initialIndex.clamp(0, widget.sparks.isEmpty ? 0 : widget.sparks.length - 1);
+    _index = widget.initialIndex.clamp(0, _orderedSparks.isEmpty ? 0 : _orderedSparks.length - 1);
     _markCurrentViewed();
   }
 
@@ -118,18 +123,28 @@ class _SparksViewerPageState extends State<SparksViewerPage> {
 
   @override
   void dispose() {
+    _rotateTimer?.cancel();
     _completeSub?.cancel();
     _audioPlayer?.dispose();
     super.dispose();
   }
 
   void _markCurrentViewed() {
-    if (widget.sparks.isEmpty) return;
-    final spark = widget.sparks[_index];
+    if (_orderedSparks.isEmpty) return;
+    _rotateTimer?.cancel();
+    final spark = _orderedSparks[_index];
     widget.appState.markSparkViewed(spark.id);
     _stopAudio();
     if (spark.mediaType == 'AUDIO' && spark.mediaUrl != null && spark.mediaUrl!.isNotEmpty) {
       _playAudio(spark.mediaUrl!);
+    } else if (_orderedSparks.length > 1) {
+      _rotateTimer = Timer(const Duration(seconds: 6), () {
+        if (!mounted) return;
+        setState(() {
+          _index = (_index + 1) % _orderedSparks.length;
+        });
+        _markCurrentViewed();
+      });
     }
   }
 
@@ -182,7 +197,7 @@ class _SparksViewerPageState extends State<SparksViewerPage> {
   }
 
   void _next() {
-    if (_index + 1 < widget.sparks.length) {
+    if (_index + 1 < _orderedSparks.length) {
       setState(() => _index += 1);
       _markCurrentViewed();
     } else {
@@ -198,7 +213,8 @@ class _SparksViewerPageState extends State<SparksViewerPage> {
   }
 
   Future<void> _deleteCurrent() async {
-    final spark = widget.sparks[_index];
+    final spark = _orderedSparks[_index];
+    _rotateTimer?.cancel();
     setState(() => _deleting = true);
     try {
       await widget.appState.deleteSpark(spark.id);
@@ -222,7 +238,7 @@ class _SparksViewerPageState extends State<SparksViewerPage> {
 
   @override
   Widget build(BuildContext context) {
-    if (widget.sparks.isEmpty) {
+    if (_orderedSparks.isEmpty) {
       return Scaffold(
         backgroundColor: AppColors.darkCallBg,
         body: Center(
@@ -234,7 +250,7 @@ class _SparksViewerPageState extends State<SparksViewerPage> {
       );
     }
 
-    final spark = widget.sparks[_index];
+    final spark = _orderedSparks[_index];
     final isMine = widget.appState.me?.id == widget.host.id;
     final myReaction = _myReactions[spark.id];
     final reactionTotal = _reactionTotals[spark.id] ?? spark.reactionCount;
@@ -257,7 +273,7 @@ class _SparksViewerPageState extends State<SparksViewerPage> {
                 Padding(
                   padding: const EdgeInsets.fromLTRB(12, 10, 12, 8),
                   child: Row(
-                    children: List.generate(widget.sparks.length, (i) {
+                    children: List.generate(_orderedSparks.length, (i) {
                       return Expanded(
                         child: Container(
                           height: 3.5,

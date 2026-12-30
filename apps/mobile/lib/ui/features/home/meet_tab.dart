@@ -247,7 +247,9 @@ class _MeetTabState extends State<MeetTab> {
       final full = await widget.appState.fetchUserProfile(entry.host.id);
       if (!mounted) return;
       if (full.sparks.isEmpty) {
-        await _openHostProfile(entry.host.id);
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('${entry.host.nickname} has no active Vibes right now')),
+        );
         return;
       }
       await Navigator.of(context).push<void>(
@@ -261,8 +263,12 @@ class _MeetTabState extends State<MeetTab> {
         ),
       );
       await widget.appState.refreshSparksFeed();
-    } catch (_) {
-      if (mounted) await _openHostProfile(entry.host.id);
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(e.toString().replaceFirst('Exception: ', ''))),
+        );
+      }
     }
   }
 
@@ -730,18 +736,15 @@ class _MeetTabState extends State<MeetTab> {
                                     ),
                                 ],
                               ),
-                              InkWell(
-                                onTap: () => _openHostProfile(entry.host.id),
-                                child: Text(
-                                  entry.host.nickname,
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  textAlign: TextAlign.center,
-                                  style: const TextStyle(
-                                    fontSize: 12,
-                                    fontWeight: FontWeight.w800,
-                                    color: Colors.white,
-                                  ),
+                              Text(
+                                entry.host.nickname,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                textAlign: TextAlign.center,
+                                style: const TextStyle(
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.w800,
+                                  color: Colors.white,
                                 ),
                               ),
                               SizedBox(

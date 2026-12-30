@@ -166,16 +166,9 @@ export function SparksStripSection({
                 )}
               </div>
 
-              <button
-                type="button"
-                onClick={(e) => {
-                  e.stopPropagation();
-                  onOpenProfile(entry.host.id);
-                }}
-                className="w-full truncate text-center text-xs font-extrabold text-white hover:underline"
-              >
+              <span className="w-full truncate text-center text-xs font-extrabold text-white">
                 {entry.host.nickname}
-              </button>
+              </span>
 
               <button
                 type="button"

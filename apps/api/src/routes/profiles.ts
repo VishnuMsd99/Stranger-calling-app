@@ -120,10 +120,12 @@ profilesRouter.get('/sparks/feed', requireUser, async (req: AuthenticatedRequest
     .sort((a, b) => {
       if (a.followStatus === 'SELF' && b.followStatus !== 'SELF') return -1;
       if (b.followStatus === 'SELF' && a.followStatus !== 'SELF') return 1;
+      const cmp = (b.latestCreatedAt ?? '').localeCompare(a.latestCreatedAt ?? '');
+      if (cmp !== 0) return cmp;
       if (a.isUnlocked !== b.isUnlocked) return a.isUnlocked ? -1 : 1;
       if (a.hasUnseen !== b.hasUnseen) return a.hasUnseen ? -1 : 1;
       if (a.host.isOnline !== b.host.isOnline) return a.host.isOnline ? -1 : 1;
-      return (b.latestCreatedAt ?? '').localeCompare(a.latestCreatedAt ?? '');
+      return 0;
     });
 
   res.json({

@@ -2789,6 +2789,15 @@ void main() {
       ..me = _makeSelf(id: 'm-viewer-1', gender: 'MALE', nickname: 'Arjun_99');
 
     final host = _makePeer(id: 'f-vibe-host', gender: 'FEMALE', nickname: 'Nila_M');
+    const olderSpark = SparkItem(
+      id: 'spark-react-0',
+      mediaType: 'TEXT',
+      caption: 'Earlier morning hello',
+      bgTone: 'rose',
+      expiresAt: '2026-12-31T22:00:00.000Z',
+      createdAt: '2026-12-30T19:00:00.000Z',
+      viewedByMe: false,
+    );
     const spark = SparkItem(
       id: 'spark-react-1',
       mediaType: 'TEXT',
@@ -2805,12 +2814,14 @@ void main() {
         home: SparksViewerPage(
           appState: state,
           host: host,
-          sparks: const [spark],
+          sparks: const [olderSpark, spark],
         ),
       ),
     );
     await tester.pump();
 
+    // Latest uploaded status renders first regardless of list order
+    expect(find.text('Evening tea & music!'), findsOneWidget);
     expect(find.byIcon(Icons.close_rounded), findsOneWidget);
     expect(find.byType(TextField), findsNothing);
     expect(find.text('❤️'), findsOneWidget);
@@ -2825,6 +2836,10 @@ void main() {
     expect(find.text('View Profile'), findsOneWidget);
     expect(find.text('Call Audio'), findsNothing);
     expect(find.text('Video Call'), findsNothing);
+
+    // Rotates smoothly after 6s to the next status
+    await tester.pump(const Duration(seconds: 6));
+    expect(find.text('Earlier morning hello'), findsOneWidget);
 
     await tester.pumpWidget(const SizedBox.shrink());
     await tester.pump();
