@@ -71,7 +71,7 @@ CREATE TABLE IF NOT EXISTS calls (
   match_mode TEXT NOT NULL CHECK (match_mode IN ('ROULETTE', 'DIRECT')),
   language TEXT NOT NULL,
   room_name TEXT NOT NULL,
-  status TEXT NOT NULL DEFAULT 'RINGING' CHECK (status IN ('RINGING', 'ACTIVE', 'ENDED', 'KILLED')),
+  status TEXT NOT NULL DEFAULT 'RINGING' CHECK (status IN ('RINGING', 'ACTIVE', 'ENDED', 'KILLED', 'MISSED')),
   started_at TEXT NOT NULL,
   billing_started_at TEXT,
   ended_at TEXT,

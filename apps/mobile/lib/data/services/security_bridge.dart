@@ -39,4 +39,26 @@ class SecurityBridge {
       // Ignore
     }
   }
+
+  static Future<void> startOngoingCallService({
+    required String peerName,
+    required String callType,
+  }) async {
+    try {
+      await _audio.invokeMethod<bool>('startCallService', {
+        'peerName': peerName,
+        'callType': callType == 'VIDEO' ? 'Video' : 'Audio',
+      });
+    } catch (_) {
+      // Ignored on Web/tests/unsupported hosts
+    }
+  }
+
+  static Future<void> stopOngoingCallService() async {
+    try {
+      await _audio.invokeMethod<bool>('stopCallService');
+    } catch (_) {
+      // Ignore
+    }
+  }
 }

@@ -203,8 +203,8 @@ class CallModeActionRow extends StatelessWidget {
   Widget build(BuildContext context) {
     final safeAudioSec = audioPerSec > 0 ? audioPerSec : 1;
     final safeVideoSec = videoPerSec > 0 ? videoPerSec : 5;
-    final audioLabel = '$safeAudioSec ${safeAudioSec == 1 ? 'heart' : 'hearts'}/sec';
-    final videoLabel = '$safeVideoSec ${safeVideoSec == 1 ? 'heart' : 'hearts'}/sec';
+    final audioLabel = '❤️ $safeAudioSec/sec';
+    final videoLabel = '❤️ $safeVideoSec/sec';
 
     return Row(
       crossAxisAlignment: CrossAxisAlignment.center,

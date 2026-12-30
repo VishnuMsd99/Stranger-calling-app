@@ -362,7 +362,7 @@ class _SparksViewerPageState extends State<SparksViewerPage> {
                 // Footer Action Bar
                 Padding(
                   padding: const EdgeInsets.fromLTRB(16, 8, 16, 18),
-                  child: isMine
+                  child: (isMine || (widget.appState.me?.isFemale ?? false))
                       ? Container(
                           padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
                           decoration: BoxDecoration(

@@ -261,10 +261,32 @@ class _UserProfilePageState extends State<UserProfilePage> {
                   videoPerSec: videoPerSec,
                   onAudioTap: data.profile.isBusy
                       ? null
-                      : () => widget.appState.startDirectCall(data.profile.id, 'AUDIO'),
+                      : () async {
+                          try {
+                            final started = await widget.appState.startDirectCall(data.profile.id, 'AUDIO');
+                            if (!started && context.mounted) {
+                              Navigator.of(context).pop();
+                            }
+                          } catch (err) {
+                            if (context.mounted) {
+                              ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(err.toString())));
+                            }
+                          }
+                        },
                   onVideoTap: data.profile.isBusy
                       ? null
-                      : () => widget.appState.startDirectCall(data.profile.id, 'VIDEO'),
+                      : () async {
+                          try {
+                            final started = await widget.appState.startDirectCall(data.profile.id, 'VIDEO');
+                            if (!started && context.mounted) {
+                              Navigator.of(context).pop();
+                            }
+                          } catch (err) {
+                            if (context.mounted) {
+                              ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(err.toString())));
+                            }
+                          }
+                        },
                 ),
               ),
             )

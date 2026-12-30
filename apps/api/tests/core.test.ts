@@ -10,6 +10,7 @@ import { calculateHostTdsPaise } from '../src/services/payouts';
 import { buildHostLeaderboard } from '../src/routes/discovery';
 import { getHostEarningsStats } from '../src/routes/wallet';
 import { processCallHeartbeat } from '../src/services/wallet';
+import { endCallById, expireStaleRingingCalls } from '../src/socket';
 import { toPublicProfile } from '../src/types';
 
 async function setupMemoryDb(): Promise<AppDatabase> {
@@ -431,21 +432,23 @@ test('Google Play purchase verification credits once on purchaseState=0 and bloc
   await database.close();
 });
 
-test('endCallById marks unanswered RINGING call as MISSED with 0 duration', async () => {
+test('endCallById & expireStaleRingingCalls mark unanswered RINGING calls as MISSED and prevent zombie rings', async () => {
   const database = await setupMemoryDb();
   const callId = crypto.randomUUID();
   const now = new Date().toISOString();
+  await database.execute('UPDATE users SET is_busy = 1 WHERE id IN ($1, $2)', ['user-caller-1', 'user-host-ml-1']);
   await database.execute(
     `INSERT INTO calls (id, caller_id, callee_id, call_type, match_mode, language, room_name, status, started_at)
      VALUES ($1, 'user-caller-1', 'user-host-ml-1', 'AUDIO', 'DIRECT', 'ml', 'room_missed_test', 'RINGING', $2)`,
     [callId, now]
   );
 
-  // Use SQL check directly on the RINGING -> MISSED state rule cleanly
-  await database.execute(
-    "UPDATE calls SET status = 'MISSED', end_reason = 'MISSED', ended_at = $1, duration_seconds = 0 WHERE id = $2 AND status = 'RINGING'",
-    [now, callId]
-  );
+  const firstEnd = await endCallById(callId, 'user-caller-1', 'USER_ENDED', database);
+  assert.equal(firstEnd, 'OK');
+  // Second idempotent call must preserve MISSED status without failing or turning into ENDED
+  const secondEnd = await endCallById(callId, 'user-caller-1', 'USER_ENDED', database);
+  assert.equal(secondEnd, 'OK');
+
   const row = await database.queryOne<{ status: string; end_reason: string; duration_seconds: number }>(
     'SELECT status, end_reason, duration_seconds FROM calls WHERE id = $1',
     [callId]
@@ -453,6 +456,33 @@ test('endCallById marks unanswered RINGING call as MISSED with 0 duration', asyn
   assert.equal(row?.status, 'MISSED');
   assert.equal(row?.end_reason, 'MISSED');
   assert.equal(Number(row?.duration_seconds), 0);
+
+  const busyRow = await database.queryOne<{ is_busy: number }>('SELECT is_busy FROM users WHERE id = $1', ['user-host-ml-1']);
+  assert.equal(Number(busyRow?.is_busy), 0);
+
+  // Stale RINGING call (>55s old) is automatically retired while a fresh RINGING call remains active
+  const staleCallId = crypto.randomUUID();
+  const freshCallId = crypto.randomUUID();
+  const staleIso = new Date(Date.now() - 90_000).toISOString();
+  const freshIso = new Date(Date.now() - 5_000).toISOString();
+  await database.execute(
+    `INSERT INTO calls (id, caller_id, callee_id, call_type, match_mode, language, room_name, status, started_at)
+     VALUES ($1, 'user-caller-1', 'user-host-ml-1', 'AUDIO', 'DIRECT', 'ml', 'room_stale', 'RINGING', $2)`,
+    [staleCallId, staleIso]
+  );
+  await database.execute(
+    `INSERT INTO calls (id, caller_id, callee_id, call_type, match_mode, language, room_name, status, started_at)
+     VALUES ($1, 'user-caller-1', 'user-host-ta-1', 'AUDIO', 'DIRECT', 'ta', 'room_fresh', 'RINGING', $2)`,
+    [freshCallId, freshIso]
+  );
+
+  const expiredCount = await expireStaleRingingCalls(55_000, database);
+  assert.equal(expiredCount, 1);
+
+  const staleAfter = await database.queryOne<{ status: string }>('SELECT status FROM calls WHERE id = $1', [staleCallId]);
+  const freshAfter = await database.queryOne<{ status: string }>('SELECT status FROM calls WHERE id = $1', [freshCallId]);
+  assert.equal(staleAfter?.status, 'MISSED');
+  assert.equal(freshAfter?.status, 'RINGING');
 
   await database.close();
 });

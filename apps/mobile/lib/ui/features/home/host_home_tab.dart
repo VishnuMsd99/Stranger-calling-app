@@ -858,7 +858,13 @@ class HostHomeTab extends StatelessWidget {
                         final caller = onlineFavs[idx];
                         return InkWell(
                           borderRadius: BorderRadius.circular(14),
-                          onTap: () => appState.startDirectCall(caller.id, 'AUDIO'),
+                          onTap: () {
+                            Navigator.of(context).push<void>(
+                              MaterialPageRoute<void>(
+                                builder: (_) => UserProfilePage(appState: appState, userId: caller.id),
+                              ),
+                            );
+                          },
                           child: Container(
                             width: 82,
                             padding: const EdgeInsets.all(8),

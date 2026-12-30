@@ -109,6 +109,40 @@ class _PostCallScreenState extends State<PostCallScreen> {
     }
   }
 
+  Future<void> _quickBlockPeer() async {
+    final peer = widget.summary.peer;
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text('Block ${peer.nickname}?'),
+        content: const Text(
+          'You will not receive calls from this person and you will be hidden from each other on CareNlove.',
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
+          ElevatedButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            style: ElevatedButton.styleFrom(backgroundColor: AppColors.danger),
+            child: const Text('Block'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) return;
+    final token = widget.appState.token;
+    if (token != null && token != 'preview-demo-token') {
+      setState(() => _busy = true);
+      try {
+        await widget.appState.callRepo.blockUser(token, peer.id);
+      } catch (_) {}
+      if (mounted) setState(() => _busy = false);
+    }
+    if (mounted) {
+      widget.appState.showNotice('Blocked ${peer.nickname}');
+      widget.appState.dismissReceipt();
+    }
+  }
+
   String _formatDuration(int totalSeconds) {
     final safe = max(0, totalSeconds);
     final mm = (safe ~/ 60).toString().padLeft(2, '0');
@@ -820,6 +854,22 @@ class _PostCallScreenState extends State<PostCallScreen> {
               ],
             ),
           ],
+          const Divider(height: 22),
+          OutlinedButton.icon(
+            onPressed: _busy ? null : _quickBlockPeer,
+            style: OutlinedButton.styleFrom(
+              foregroundColor: AppColors.danger,
+              side: BorderSide(color: AppColors.danger.withValues(alpha: 0.35)),
+              minimumSize: const Size(0, 44),
+            ),
+            icon: const Icon(Icons.block_rounded, size: 17),
+            label: Text(
+              "Don't want to talk? Block ${widget.summary.peer.nickname}",
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w800),
+            ),
+          ),
         ],
       ),
     );

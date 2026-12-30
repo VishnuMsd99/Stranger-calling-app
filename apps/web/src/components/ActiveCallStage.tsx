@@ -554,16 +554,11 @@ export default function ActiveCallStage({
     const handleVisibility = () => {
       if (!active) return;
       if (document.hidden) {
-        // Mute microphone & pause audio playback when screen turns off or browser backgrounds; withdraw reveal video too.
-        lkRoomRef.current?.localParticipant.setMicrophoneEnabled(false).catch(() => undefined);
+        // Keep voice alive immediately when phone screen locks or browser backgrounds; withdraw reveal video!
+        ensureBackgroundAudioKeepAlive();
         localStreamRef.current?.getAudioTracks().forEach((t) => {
-          t.enabled = false;
+          t.enabled = !mutedRef.current;
         });
-        if (remoteAudioRef.current) {
-          remoteAudioRef.current.muted = true;
-          remoteAudioRef.current.pause();
-        }
-        keepAliveCtxRef.current?.suspend().catch(() => undefined);
         if (callTypeRef.current === 'VIDEO' && myRevealRef.current) {
           myRevealRef.current = false;
           setMyRevealConsent(false);
@@ -578,17 +573,7 @@ export default function ActiveCallStage({
         }
       } else if (document.visibilityState === 'visible') {
         requestWakeLock();
-        keepAliveCtxRef.current?.resume().catch(() => undefined);
-        lkRoomRef.current?.startAudio().catch(() => undefined);
-        lkRoomRef.current?.localParticipant.setMicrophoneEnabled(!mutedRef.current).catch(() => undefined);
-        localStreamRef.current?.getAudioTracks().forEach((t) => {
-          t.enabled = !mutedRef.current;
-        });
-        if (remoteAudioRef.current) {
-          remoteAudioRef.current.muted = false;
-          remoteAudioRef.current.volume = 1;
-          remoteAudioRef.current.play().catch(() => undefined);
-        }
+        ensureBackgroundAudioKeepAlive();
         remoteVideoRef.current?.play().catch(() => undefined);
       }
     };
@@ -1698,6 +1683,10 @@ export default function ActiveCallStage({
     if (endedRef.current) return;
     socket?.emit('call:end', { callId: session.callId });
     const req = endCallOnServer('USER_ENDED', true);
+    if (!callAccepted) {
+      finishCall('USER_ENDED');
+      return;
+    }
     await Promise.race([req, new Promise((resolve) => setTimeout(resolve, 1200))]);
     finishCall('USER_ENDED');
   }

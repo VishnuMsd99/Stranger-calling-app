@@ -28,6 +28,30 @@ class _HomeShellState extends State<HomeShell> {
   int _tabIndex = 0;
 
   @override
+  void initState() {
+    super.initState();
+    widget.appState.addListener(_handlePendingTab);
+    final initialTab = widget.appState.consumePendingTab();
+    if (initialTab != null) {
+      _tabIndex = initialTab;
+    }
+  }
+
+  @override
+  void dispose() {
+    widget.appState.removeListener(_handlePendingTab);
+    super.dispose();
+  }
+
+  void _handlePendingTab() {
+    if (!mounted) return;
+    final next = widget.appState.consumePendingTab();
+    if (next != null && next != _tabIndex) {
+      setState(() => _tabIndex = next);
+    }
+  }
+
+  @override
   Widget build(BuildContext context) {
     final appState = widget.appState;
     return ListenableBuilder(
@@ -271,6 +295,51 @@ class _HomeShellState extends State<HomeShell> {
             top: false,
             child: Column(
               children: [
+                if (appState.activeCall != null && appState.callMinimized)
+                  Material(
+                    color: AppColors.mint,
+                    child: InkWell(
+                      onTap: appState.expandActiveCall,
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 9),
+                        child: Row(
+                          children: [
+                            const Icon(Icons.graphic_eq_rounded, size: 17, color: Colors.white),
+                            const SizedBox(width: 8),
+                            Expanded(
+                              child: Text(
+                                'In call with ${appState.activeCall!.peer.nickname} · ${(appState.activeCallElapsedSeconds ~/ 60).toString().padLeft(2, '0')}:${(appState.activeCallElapsedSeconds % 60).toString().padLeft(2, '0')} · Tap to return',
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: const TextStyle(
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.w800,
+                                  color: Colors.white,
+                                  fontFeatures: AppColors.tabularFigures,
+                                ),
+                              ),
+                            ),
+                            const SizedBox(width: 8),
+                            InkWell(
+                              borderRadius: BorderRadius.circular(999),
+                              onTap: appState.hangupActiveCall,
+                              child: Container(
+                                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                                decoration: BoxDecoration(
+                                  color: AppColors.danger,
+                                  borderRadius: BorderRadius.circular(999),
+                                ),
+                                child: const Text(
+                                  'End',
+                                  style: TextStyle(fontSize: 11, fontWeight: FontWeight.w800, color: Colors.white),
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
                 if (appState.bannerNotice != null)
                   Container(
                     width: double.infinity,

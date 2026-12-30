@@ -42,7 +42,7 @@ class _ActiveCallScreenState extends State<ActiveCallScreen>
   int _hostEarnedPaise = 0;
 
   bool _muted = false;
-  bool _speakerOn = true;
+  bool _speakerOn = false;
   bool _camOff = true;
   bool _myRevealConsent = false;
   bool _mutuallyRevealed = false;
@@ -137,6 +137,16 @@ class _ActiveCallScreenState extends State<ActiveCallScreen>
     duration: const Duration(milliseconds: 1100),
   )..repeat();
 
+  Future<void> _applyAudioOutputRouting() async {
+    await SecurityBridge.setSpeakerphone(_speakerOn);
+    await AudioManager.instance.setSpeakerOutputPreferred(_speakerOn, force: true).catchError((_) {});
+  }
+
+  void _toggleSpeakerMode() {
+    setState(() => _speakerOn = !_speakerOn);
+    _applyAudioOutputRouting();
+  }
+
   @override
   void didUpdateWidget(covariant ActiveCallScreen oldWidget) {
     super.didUpdateWidget(oldWidget);
@@ -196,9 +206,14 @@ class _ActiveCallScreenState extends State<ActiveCallScreen>
     }
     WidgetsBinding.instance.addObserver(this);
     widget.appState.addListener(_onAppStateChanged);
+    widget.appState.registerActiveCallHangup(() => _endCallAndClose('USER_ENDED'));
     WakelockPlus.enable().catchError((_) {});
     SecurityBridge.setSecureScreen(true); // Native Android FLAG_SECURE
-    SecurityBridge.setSpeakerphone(_speakerOn);
+    _applyAudioOutputRouting();
+    SecurityBridge.startOngoingCallService(
+      peerName: widget.session.peer.nickname,
+      callType: _activeCallType,
+    );
 
     _prefillPinNote();
     _loadIcebreakers();
@@ -210,6 +225,7 @@ class _ActiveCallScreenState extends State<ActiveCallScreen>
   @override
   void dispose() {
     _purchaseSub?.cancel();
+    widget.appState.registerActiveCallHangup(null);
     widget.appState.removeListener(_onAppStateChanged);
     WidgetsBinding.instance.removeObserver(this);
     _tickTimer?.cancel();
@@ -225,23 +241,16 @@ class _ActiveCallScreenState extends State<ActiveCallScreen>
     _noteCtrl.dispose();
     WakelockPlus.disable().catchError((_) {});
     SecurityBridge.setSecureScreen(false);
+    SecurityBridge.stopOngoingCallService();
     super.dispose();
   }
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    // Mute microphone & pause remote audio when screen turns off or app backgrounds; withdraw reveal video too.
+    // Keep voice audio & mic active when minimized or backgrounded; immediately withdraw camera reveal for privacy.
     if (state == AppLifecycleState.paused ||
         state == AppLifecycleState.inactive ||
         state == AppLifecycleState.hidden) {
-      _room?.localParticipant?.setMicrophoneEnabled(false).catchError((_) => null);
-      for (final p in _room?.remoteParticipants.values ?? const <RemoteParticipant>[]) {
-        for (final pub in p.audioTrackPublications) {
-          try {
-            pub.track?.mediaStreamTrack.enabled = false;
-          } catch (_) {}
-        }
-      }
       if (_activeCallType == 'VIDEO' && _myRevealConsent) {
         setState(() {
           _myRevealConsent = false;
@@ -257,13 +266,6 @@ class _ActiveCallScreenState extends State<ActiveCallScreen>
     } else if (state == AppLifecycleState.resumed) {
       SecurityBridge.setSecureScreen(true);
       _room?.localParticipant?.setMicrophoneEnabled(!_muted).catchError((_) => null);
-      for (final p in _room?.remoteParticipants.values ?? const <RemoteParticipant>[]) {
-        for (final pub in p.audioTrackPublications) {
-          try {
-            pub.track?.mediaStreamTrack.enabled = true;
-          } catch (_) {}
-        }
-      }
     }
   }
 
@@ -303,7 +305,7 @@ class _ActiveCallScreenState extends State<ActiveCallScreen>
         roomOptions: const RoomOptions(
           adaptiveStream: false,
           dynacast: false,
-          defaultAudioOutputOptions: AudioOutputOptions(speakerOn: true),
+          defaultAudioOutputOptions: AudioOutputOptions(speakerOn: false),
         ),
       );
       _room = room;
@@ -373,6 +375,7 @@ class _ActiveCallScreenState extends State<ActiveCallScreen>
       await room.connect(url, lkToken);
       await room.localParticipant?.setMicrophoneEnabled(true);
       await room.localParticipant?.setCameraEnabled(false);
+      await _applyAudioOutputRouting();
 
       if (mounted) {
         setState(() {
@@ -566,6 +569,7 @@ class _ActiveCallScreenState extends State<ActiveCallScreen>
           _coinsSpent += deltaCoins;
         }
       });
+      widget.appState.updateActiveCallElapsed(nextElapsed);
       if (!_lowBalanceSnacked &&
           _showLowBalanceBanner &&
           !_inFreePreview &&
@@ -664,11 +668,25 @@ class _ActiveCallScreenState extends State<ActiveCallScreen>
   Future<void> _endCallAndClose(String reason) async {
     if (_ended) return;
     final token = widget.appState.token;
+    final wasAccepted = _callAccepted;
     int? serverDur;
+
     if (token != null && token != 'preview-demo-token') {
       widget.appState.socketService.emit('call:end', {'callId': widget.session.callId});
+      if (!wasAccepted) {
+        // Ringing cancel: cut immediately without blocking on HTTP latency
+        unawaited(
+          widget.appState.callRepo
+              .endCall(token, widget.session.callId, reason: reason)
+              .catchError((_) => <String, dynamic>{}),
+        );
+        _finishLocally(reason, serverDurationSeconds: 0);
+        return;
+      }
       try {
-        final endRes = await widget.appState.callRepo.endCall(token, widget.session.callId, reason: reason);
+        final endRes = await widget.appState.callRepo
+            .endCall(token, widget.session.callId, reason: reason)
+            .timeout(const Duration(milliseconds: 900));
         serverDur = (endRes['durationSeconds'] as num?)?.toInt();
         if (endRes['coinsCharged'] is num) {
           _coinsSpent = (endRes['coinsCharged'] as num).toInt();
@@ -1573,12 +1591,7 @@ class _ActiveCallScreenState extends State<ActiveCallScreen>
       canPop: false,
       onPopInvokedWithResult: (didPop, _) {
         if (!didPop && mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(
-              content: Text('Call stays active — tap End to hang up.'),
-              duration: Duration(seconds: 2),
-            ),
-          );
+          widget.appState.minimizeActiveCall();
         }
       },
       child: Scaffold(
@@ -1601,14 +1614,35 @@ class _ActiveCallScreenState extends State<ActiveCallScreen>
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
                       Flexible(
-                        child: Container(
-                          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-                          decoration: BoxDecoration(
-                            color: AppColors.darkCallSurface,
-                            borderRadius: BorderRadius.circular(999),
-                            border: Border.all(color: AppColors.darkCallBorder),
-                          ),
-                          child: Row(
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            InkWell(
+                              borderRadius: BorderRadius.circular(999),
+                              onTap: widget.appState.minimizeActiveCall,
+                              child: Tooltip(
+                                message: 'Back to app (keep call running)',
+                                child: Container(
+                                  padding: const EdgeInsets.all(7),
+                                  decoration: BoxDecoration(
+                                    color: AppColors.darkCallSurface,
+                                    shape: BoxShape.circle,
+                                    border: Border.all(color: AppColors.darkCallBorder),
+                                  ),
+                                  child: const Icon(Icons.arrow_back_rounded, size: 16, color: Colors.white),
+                                ),
+                              ),
+                            ),
+                            const SizedBox(width: 8),
+                            Flexible(
+                              child: Container(
+                                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                                decoration: BoxDecoration(
+                                  color: AppColors.darkCallSurface,
+                                  borderRadius: BorderRadius.circular(999),
+                                  border: Border.all(color: AppColors.darkCallBorder),
+                                ),
+                                child: Row(
                             mainAxisSize: MainAxisSize.min,
                             children: [
                               Icon(
@@ -1631,6 +1665,9 @@ class _ActiveCallScreenState extends State<ActiveCallScreen>
                           ),
                         ),
                       ),
+                    ],
+                  ),
+                ),
                       const SizedBox(width: 8),
                       if (_callAccepted && _activeCard != null) ...[
                         InkWell(
@@ -2143,11 +2180,7 @@ class _ActiveCallScreenState extends State<ActiveCallScreen>
                           icon: _speakerOn ? Icons.volume_up_rounded : Icons.hearing_rounded,
                           label: _speakerOn ? 'Speaker' : 'Earpiece',
                           active: _speakerOn,
-                          onTap: () {
-                            setState(() => _speakerOn = !_speakerOn);
-                            SecurityBridge.setSpeakerphone(_speakerOn);
-                            AudioManager.instance.setSpeakerOutputPreferred(_speakerOn, force: _speakerOn).catchError((_) {});
-                          },
+                          onTap: _toggleSpeakerMode,
                         ),
                         _DockButton(
                           icon: Icons.call_end_rounded,
@@ -2213,11 +2246,7 @@ class _ActiveCallScreenState extends State<ActiveCallScreen>
                             icon: _speakerOn ? Icons.volume_up_rounded : Icons.hearing_rounded,
                             label: _speakerOn ? 'Speaker' : 'Earpiece',
                             active: _speakerOn,
-                            onTap: () {
-                              setState(() => _speakerOn = !_speakerOn);
-                              SecurityBridge.setSpeakerphone(_speakerOn);
-                              AudioManager.instance.setSpeakerOutputPreferred(_speakerOn, force: _speakerOn).catchError((_) {});
-                            },
+                            onTap: _toggleSpeakerMode,
                           ),
                         ),
                         Expanded(
@@ -2274,36 +2303,42 @@ class _DockButton extends StatelessWidget {
             : AppColors.darkCallSurface;
     final fg = (danger || active) ? Colors.white : (tint ?? Colors.white);
 
-    return InkWell(
-      onTap: onTap,
-      borderRadius: BorderRadius.circular(14),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Container(
-            width: 46,
-            height: 46,
-            decoration: BoxDecoration(
-              color: bg,
-              shape: BoxShape.circle,
-              border: (danger || active) ? null : Border.all(color: AppColors.darkCallBorder),
-            ),
-            child: Icon(icon, color: fg, size: 21),
-          ),
-          const SizedBox(height: 5),
-          FittedBox(
-            fit: BoxFit.scaleDown,
-            child: Text(
-              label,
-              maxLines: 1,
-              style: TextStyle(
-                fontSize: 11,
-                fontWeight: FontWeight.w700,
-                color: danger ? AppColors.coral : const Color(0xFFE7E2F4),
+    return Material(
+      color: Colors.transparent,
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(14),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 6),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Container(
+                width: 46,
+                height: 46,
+                decoration: BoxDecoration(
+                  color: bg,
+                  shape: BoxShape.circle,
+                  border: (danger || active) ? null : Border.all(color: AppColors.darkCallBorder),
+                ),
+                child: Icon(icon, color: fg, size: 21),
               ),
-            ),
+              const SizedBox(height: 5),
+              FittedBox(
+                fit: BoxFit.scaleDown,
+                child: Text(
+                  label,
+                  maxLines: 1,
+                  style: TextStyle(
+                    fontSize: 11,
+                    fontWeight: FontWeight.w700,
+                    color: danger ? AppColors.coral : const Color(0xFFE7E2F4),
+                  ),
+                ),
+              ),
+            ],
           ),
-        ],
+        ),
       ),
     );
   }

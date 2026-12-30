@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
@@ -2147,8 +2148,8 @@ void main() {
     );
     await tester.pump();
 
-    expect(find.text('1 heart/sec'), findsOneWidget);
-    expect(find.text('5 hearts/sec'), findsOneWidget);
+    expect(find.text('❤️ 1/sec'), findsOneWidget);
+    expect(find.text('❤️ 5/sec'), findsOneWidget);
     expect(find.text('● Online'), findsOneWidget);
     expect(find.text('Audio'), findsOneWidget);
     expect(find.text('Video Call'), findsOneWidget);
@@ -2296,5 +2297,260 @@ void main() {
     expect(find.text('AppReady'), findsOneWidget);
     firstState.dispose();
     reopenState.dispose();
+  });
+
+  testWidgets('Ringing End button cuts call immediately even if endCall API stalls, and PostCallScreen offers direct Block', (tester) async {
+    final stalledCompleter = Completer<Map<String, dynamic>>();
+    String? blockedTargetId;
+
+    final mockHttp = MockClient((req) async {
+      if (req.url.path == '/api/calls/call-ring-1/end') {
+        await stalledCompleter.future;
+        return http.Response(jsonEncode(<String, dynamic>{'ended': true}), 200);
+      }
+      if (req.url.path == '/api/calls/safety/block') {
+        final body = jsonDecode(req.body) as Map<String, dynamic>;
+        blockedTargetId = body['targetUserId'] as String?;
+        return http.Response(jsonEncode(<String, dynamic>{'blocked': true}), 200);
+      }
+      return http.Response(jsonEncode(<String, dynamic>{}), 200);
+    });
+
+    final state = AppState(apiClient: ApiClient(baseUrl: 'http://127.0.0.1:0', client: mockHttp))
+      ..initialized = true
+      ..token = 'tok-ring-cut'
+      ..me = _makeSelf(id: 'm-ring-1', gender: 'MALE', nickname: 'Arjun_99');
+
+    final ringingSession = ActiveCallSession(
+      callId: 'call-ring-1',
+      roomName: 'room-ring-1',
+      callType: 'AUDIO',
+      peer: _makePeer(id: 'f-host-ring', gender: 'FEMALE', nickname: 'Diya_Kochi'),
+      media: const MediaSessionInfo(mode: 'livekit', roomName: 'room-ring-1'),
+      freeVibeCheckSeconds: 15,
+      ratePerMin: 60,
+      callStatus: 'RINGING',
+      durationSeconds: 0,
+      isInitiator: true,
+    );
+    state.activeCall = ringingSession;
+
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: buildWebtoolinerTheme(),
+        home: ActiveCallScreen(appState: state, session: ringingSession),
+      ),
+    );
+    await tester.pump();
+
+    // Tap Red End while ringing — must cut immediately without awaiting stalled HTTP endCall!
+    await tester.tap(find.byIcon(Icons.call_end_rounded));
+    await tester.pump();
+    expect(state.activeCall, isNull);
+    expect(state.callReceipt, isNull);
+
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pump();
+
+    // PostCallScreen exposes standalone Block button without requiring an abuse tag
+    final peer = _makePeer(id: 'm-block-peer', gender: 'MALE', nickname: 'Vikram_K');
+    final girlState = AppState(apiClient: ApiClient(baseUrl: 'http://127.0.0.1:0', client: mockHttp))
+      ..initialized = true
+      ..token = 'tok-girl-block'
+      ..me = _makeSelf(id: 'f-girl-1', gender: 'FEMALE', nickname: 'Nila_M');
+    final summary = CallEndSummary(
+      callId: 'call-ended-1',
+      callType: 'AUDIO',
+      topic: 'Chill Talk',
+      language: 'ml',
+      peer: peer,
+      durationSeconds: 45,
+      coinsSpent: 30,
+      hostEarnedPaise: 200,
+      freeVibeCheckSeconds: 15,
+    );
+    girlState.callReceipt = summary;
+
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: buildWebtoolinerTheme(),
+        home: PostCallScreen(appState: girlState, summary: summary),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    final blockBtn = find.text("Don't want to talk? Block Vikram_K");
+    await tester.scrollUntilVisible(blockBtn, 200, scrollable: find.byType(Scrollable).first);
+    await tester.pumpAndSettle();
+    await tester.tap(blockBtn);
+    await tester.pumpAndSettle();
+
+    expect(find.text('Block Vikram_K?'), findsOneWidget);
+    await tester.tap(find.text('Block'));
+    await tester.pumpAndSettle();
+
+    expect(blockedTargetId, 'm-block-peer');
+    expect(girlState.callReceipt, isNull);
+
+    stalledCompleter.complete(<String, dynamic>{'ended': true});
+    await tester.pump(const Duration(seconds: 5));
+    state.dispose();
+    girlState.dispose();
+  });
+
+  testWidgets('Pressing Back during connected call minimizes to Home without cutting call and Ongoing bar restores or ends it', (tester) async {
+    final state = AppState()
+      ..initialized = true
+      ..token = 'preview-demo-token'
+      ..me = _makeSelf(id: 'm-min-1', gender: 'MALE', nickname: 'Arjun_99');
+
+    final activeSession = _makeSession(
+      _makePeer(id: 'f-min-1', gender: 'FEMALE', nickname: 'Nila_M'),
+      callType: 'AUDIO',
+    );
+    state.setActiveCallFromSession(activeSession);
+
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: buildWebtoolinerTheme(),
+        home: ListenableBuilder(
+          listenable: state,
+          builder: (_, _) => Stack(
+            children: [
+              HomeShell(appState: state),
+              if (state.activeCall != null)
+                Positioned.fill(
+                  child: Offstage(
+                    offstage: state.callMinimized,
+                    child: ActiveCallScreen(
+                      key: ValueKey('call-${state.activeCall!.callId}'),
+                      appState: state,
+                      session: state.activeCall!,
+                    ),
+                  ),
+                ),
+            ],
+          ),
+        ),
+      ),
+    );
+    await tester.pump();
+
+    // Tap Back arrow in ActiveCallScreen top bar -> minimizes without cutting call
+    expect(find.text('Earpiece'), findsOneWidget);
+    expect(find.text('Speaker'), findsNothing);
+    await tester.tap(find.text('Earpiece'));
+    await tester.pump();
+    expect(find.text('Speaker'), findsOneWidget);
+
+    await tester.tap(find.byIcon(Icons.arrow_back_rounded));
+    await tester.pump();
+
+    expect(state.callMinimized, isTrue);
+    expect(state.activeCall, isNotNull);
+    expect(find.textContaining('In call with Nila_M'), findsOneWidget);
+
+    // Tap ongoing call bar -> expands full-screen call again
+    await tester.tap(find.textContaining('In call with Nila_M'));
+    await tester.pump();
+    expect(state.callMinimized, isFalse);
+
+    // Minimize again and tap End inside the ongoing call bar -> ends call cleanly
+    await tester.tap(find.byIcon(Icons.arrow_back_rounded));
+    await tester.pump();
+    await tester.tap(find.text('End').first);
+    await tester.pump();
+    expect(state.activeCall, isNull);
+
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pump();
+    state.dispose();
+  });
+
+  testWidgets('Zero or insufficient Boy coins redirects to Wallet instead of throwing error on call tap', (tester) async {
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.reset);
+
+    final state = AppState()
+      ..initialized = true
+      ..token = 'preview-demo-token'
+      ..me = _makeSelf(id: 'm-zero-1', gender: 'MALE', nickname: 'Arjun_0').copyWith(coinBalance: 0)
+      ..hosts = [_makePeer(id: 'f-host-z', gender: 'FEMALE', nickname: 'Nila_M')];
+
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: buildWebtoolinerTheme(),
+        home: HomeShell(appState: state),
+      ),
+    );
+    await tester.pump();
+
+    // Tap Audio while coinBalance is 0 -> redirects straight to Wallet tab
+    await tester.tap(find.text('Audio').first);
+    await tester.pumpAndSettle();
+
+    expect(state.activeCall, isNull);
+    expect(find.text('Available Balance'), findsOneWidget);
+    expect(find.text('Add Hearts'), findsOneWidget);
+
+    await tester.pump(const Duration(seconds: 5));
+    state.dispose();
+  });
+
+  testWidgets('Female Host cannot trigger outgoing calls from Home pinned callers or startDirectCall', (tester) async {
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.reset);
+
+    final state = AppState()
+      ..initialized = true
+      ..token = 'preview-demo-token'
+      ..me = _makeSelf(id: 'f-host-99', gender: 'FEMALE', nickname: 'Nila_M')
+      ..favorites = [
+        const FavoriteProfile(
+          id: 'm-pinned-1',
+          publicHandle: 'KD-7741',
+          nickname: 'Arjun_99',
+          gender: 'MALE',
+          role: 'CALLER',
+          languages: ['ml'],
+          moods: ['Chill Talk'],
+          avatarId: 'av-1',
+          bio: '',
+          isVerifiedHost: false,
+          trustScore: 100,
+          isOnline: true,
+          isBusy: false,
+          note: '',
+          favoritedAt: '2026-12-30T10:00:00.000Z',
+        ),
+      ];
+
+    // Direct call call-site guard returns false for Female Host accounts
+    final blocked = await state.startDirectCall('m-pinned-1', 'AUDIO');
+    expect(blocked, isFalse);
+    expect(state.activeCall, isNull);
+
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: buildWebtoolinerTheme(),
+        home: HomeShell(appState: state),
+      ),
+    );
+    await tester.pump();
+
+    // Tapping a pinned caller on HostHomeTab opens UserProfilePage instead of dialing
+    await tester.scrollUntilVisible(find.text('Arjun_99'), 300, scrollable: find.byType(Scrollable).first);
+    await tester.drag(find.byType(Scrollable).first, const Offset(0, -150));
+    await tester.pump();
+    await tester.tap(find.text('Arjun_99'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(state.activeCall, isNull);
+
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pump();
+    state.dispose();
   });
 }

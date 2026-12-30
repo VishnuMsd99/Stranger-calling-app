@@ -11,7 +11,7 @@ export interface CallRow {
   match_mode: 'ROULETTE' | 'DIRECT';
   language: string;
   room_name: string;
-  status: 'RINGING' | 'ACTIVE' | 'ENDED' | 'KILLED';
+  status: 'RINGING' | 'ACTIVE' | 'ENDED' | 'KILLED' | 'MISSED';
   started_at: string;
   billing_started_at: string | null;
   ended_at: string | null;

@@ -95,6 +95,19 @@ export class AppDatabase implements DbRunner {
       await this.pgPool.query("ALTER TABLE users ADD COLUMN IF NOT EXISTS accepts_audio INTEGER NOT NULL DEFAULT 1");
       await this.pgPool.query("ALTER TABLE users ADD COLUMN IF NOT EXISTS accepts_video INTEGER NOT NULL DEFAULT 1");
       await this.pgPool.query("ALTER TABLE user_favorites ADD COLUMN IF NOT EXISTS note TEXT NOT NULL DEFAULT ''");
+      await this.pgPool.query('ALTER TABLE calls DROP CONSTRAINT IF EXISTS calls_status_check');
+      await this.pgPool.query(
+        "ALTER TABLE calls ADD CONSTRAINT calls_status_check CHECK (status IN ('RINGING', 'ACTIVE', 'ENDED', 'KILLED', 'MISSED'))"
+      );
+      const staleCutoff = new Date(Date.now() - 60_000).toISOString();
+      const nowIso = new Date().toISOString();
+      await this.pgPool.query(
+        "UPDATE calls SET status = 'MISSED', ended_at = COALESCE(ended_at, $1), end_reason = COALESCE(end_reason, 'MISSED') WHERE status = 'RINGING' AND started_at < $2",
+        [nowIso, staleCutoff]
+      );
+      await this.pgPool.query(
+        "UPDATE users SET is_busy = 0 WHERE is_busy = 1 AND id NOT IN (SELECT caller_id FROM calls WHERE status IN ('RINGING', 'ACTIVE') UNION SELECT callee_id FROM calls WHERE status IN ('RINGING', 'ACTIVE'))"
+      );
       this.runner = new PostgresRunner(this.pgPool);
       return;
     }
@@ -106,6 +119,25 @@ export class AppDatabase implements DbRunner {
     this.sqliteDb = new DatabaseSync(dbPath);
     const schemaSql = this.readSchemaFile('sqlite-schema.sql');
     this.sqliteDb.exec(schemaSql);
+    const callsTable = this.sqliteDb
+      .prepare("SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'calls'")
+      .get() as { sql?: string } | undefined;
+    if (callsTable?.sql && !callsTable.sql.includes("'MISSED'")) {
+      const upgradedSql = callsTable.sql
+        .replace(/CREATE TABLE(?:\s+IF NOT EXISTS)?\s+calls\b/i, 'CREATE TABLE calls_migrated')
+        .replace("'KILLED')", "'KILLED', 'MISSED')");
+      this.sqliteDb.exec('BEGIN IMMEDIATE');
+      try {
+        this.sqliteDb.exec(upgradedSql);
+        this.sqliteDb.exec('INSERT INTO calls_migrated SELECT * FROM calls');
+        this.sqliteDb.exec('DROP TABLE calls');
+        this.sqliteDb.exec('ALTER TABLE calls_migrated RENAME TO calls');
+        this.sqliteDb.exec('COMMIT');
+      } catch (err) {
+        this.sqliteDb.exec('ROLLBACK');
+        throw err;
+      }
+    }
     const cols = this.sqliteDb.prepare('PRAGMA table_info(users)').all() as Array<{ name: string }>;
     if (!cols.some((c) => c.name === 'availability_hours')) {
       this.sqliteDb.exec("ALTER TABLE users ADD COLUMN availability_hours TEXT NOT NULL DEFAULT ''");
@@ -120,6 +152,18 @@ export class AppDatabase implements DbRunner {
     if (!favCols.some((c) => c.name === 'note')) {
       this.sqliteDb.exec("ALTER TABLE user_favorites ADD COLUMN note TEXT NOT NULL DEFAULT ''");
     }
+    const staleCutoff = new Date(Date.now() - 60_000).toISOString();
+    const nowIso = new Date().toISOString();
+    this.sqliteDb
+      .prepare(
+        "UPDATE calls SET status = 'MISSED', ended_at = COALESCE(ended_at, ?), end_reason = COALESCE(end_reason, 'MISSED') WHERE status = 'RINGING' AND started_at < ?"
+      )
+      .run(nowIso, staleCutoff);
+    this.sqliteDb
+      .prepare(
+        "UPDATE users SET is_busy = 0 WHERE is_busy = 1 AND id NOT IN (SELECT caller_id FROM calls WHERE status IN ('RINGING', 'ACTIVE') UNION SELECT callee_id FROM calls WHERE status IN ('RINGING', 'ACTIVE'))"
+      )
+      .run();
     this.runner = new SqliteRunner(this.sqliteDb);
   }
 

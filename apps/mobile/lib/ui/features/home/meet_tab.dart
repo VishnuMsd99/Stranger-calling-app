@@ -267,6 +267,11 @@ class _MeetTabState extends State<MeetTab> {
   }
 
   Future<void> _startRandomHostCall(String callType) async {
+    if ((widget.appState.me?.isMale ?? false) && !widget.appState.hasSufficientCoinsForCall(callType)) {
+      widget.appState.redirectToWalletForRecharge(callType);
+      widget.onOpenWalletTab();
+      return;
+    }
     await Navigator.of(context).push<void>(
       MaterialPageRoute<void>(
         builder: (_) => PreCallMatchingScreen(

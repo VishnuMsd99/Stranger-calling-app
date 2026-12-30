@@ -125,11 +125,104 @@ class AppState extends ChangeNotifier {
   ActiveCallSession? incomingCall;
   ActiveCallSession? activeCall;
   CallEndSummary? callReceipt;
+  bool callMinimized = false;
+  int activeCallElapsedSeconds = 0;
+  int? pendingTabIndex;
+  VoidCallback? _activeCallHangupHandler;
 
   String? bannerNotice;
   List<AppNoticeItem> pushNotices = const [];
+  final Set<String> _recentlyEndedCallIds = <String>{};
   Timer? _incomingPoller;
   Timer? _previewRingTimer;
+
+  void _markCallHandled(String? callId) {
+    if (callId == null || callId.isEmpty) return;
+    _recentlyEndedCallIds.add(callId);
+    if (_recentlyEndedCallIds.length > 30) {
+      _recentlyEndedCallIds.remove(_recentlyEndedCallIds.first);
+    }
+  }
+
+  bool _shouldIgnoreIncomingSession(ActiveCallSession session) {
+    if (session.callId.isEmpty) return true;
+    if (activeCall != null) return true;
+    if (session.isInitiator) return true;
+    if (session.peer.id == me?.id) return true;
+    if (_recentlyEndedCallIds.contains(session.callId)) return true;
+    if (session.matchMode != 'ROULETTE' && session.callStatus != 'RINGING') return true;
+    return false;
+  }
+
+  void requestHomeTab(int index) {
+    pendingTabIndex = index;
+    notifyListeners();
+  }
+
+  int? consumePendingTab() {
+    final idx = pendingTabIndex;
+    pendingTabIndex = null;
+    return idx;
+  }
+
+  bool hasSufficientCoinsForCall(String callType) {
+    final user = me;
+    if (user == null || user.isFemale) return true;
+    final perSec = callType == 'VIDEO' ? rates.videoCoinsPerSec : rates.audioCoinsPerSec;
+    final minNeeded = perSec > 0 ? perSec : (callType == 'VIDEO' ? 5 : 1);
+    return user.coinBalance >= minNeeded;
+  }
+
+  void redirectToWalletForRecharge([String callType = 'AUDIO']) {
+    final perSec = callType == 'VIDEO' ? rates.videoCoinsPerSec : rates.audioCoinsPerSec;
+    final needed = perSec > 0 ? perSec : (callType == 'VIDEO' ? 5 : 1);
+    showNotice('Need at least $needed ❤️ to start a ${callType == 'VIDEO' ? 'video' : 'voice'} call — add Hearts in Wallet.');
+    requestHomeTab(3);
+  }
+
+  void minimizeActiveCall() {
+    if (activeCall == null || callMinimized) return;
+    callMinimized = true;
+    notifyListeners();
+  }
+
+  void expandActiveCall() {
+    if (activeCall == null || !callMinimized) return;
+    callMinimized = false;
+    notifyListeners();
+  }
+
+  void updateActiveCallElapsed(int seconds) {
+    if (activeCallElapsedSeconds == seconds) return;
+    activeCallElapsedSeconds = seconds;
+    if (callMinimized) notifyListeners();
+  }
+
+  void registerActiveCallHangup(VoidCallback? handler) {
+    _activeCallHangupHandler = handler;
+  }
+
+  void hangupActiveCall() {
+    final handler = _activeCallHangupHandler;
+    if (handler != null) {
+      handler();
+      return;
+    }
+    finishActiveCall(
+      CallEndSummary(
+        callId: activeCall?.callId ?? '',
+        callType: activeCall?.callType ?? 'AUDIO',
+        topic: activeCall?.topic ?? 'Chill Talk',
+        language: activeCall?.language ?? 'ml',
+        peer: activeCall?.peer ?? _resolvePeer(''),
+        durationSeconds: activeCallElapsedSeconds,
+        coinsSpent: 0,
+        hostEarnedPaise: 0,
+        freeVibeCheckSeconds: rates.freeVibeCheckSeconds,
+      ),
+      showReceipt: false,
+    );
+  }
 
   int get actionableAlertCount {
     final unreadPush = pushNotices.where((n) => !n.read).length;
@@ -432,6 +525,7 @@ class AppState extends ChangeNotifier {
     _previewRingTimer = null;
     socketService.disconnect();
     await SecurityBridge.stopRingtone();
+    await SecurityBridge.stopOngoingCallService();
     await SecurityBridge.setSecureScreen(false);
     final prefs = await SharedPreferences.getInstance();
     await prefs.remove('wt_token');
@@ -439,6 +533,9 @@ class AppState extends ChangeNotifier {
     me = null;
     incomingCall = null;
     activeCall = null;
+    callMinimized = false;
+    activeCallElapsedSeconds = 0;
+    _activeCallHangupHandler = null;
     callReceipt = null;
     dailyLeaderboard = const [];
     weeklyLeaderboard = const [];
@@ -474,7 +571,7 @@ class AppState extends ChangeNotifier {
         if (type == 'INCOMING_CALL' && incomingCall == null && activeCall == null) {
           try {
             final pending = await callRepo.fetchIncomingCall(t);
-            if (pending != null && activeCall == null) {
+            if (pending != null && !_shouldIgnoreIncomingSession(pending)) {
               incomingCall = pending;
               await SecurityBridge.startRingtone();
               notifyListeners();
@@ -489,7 +586,7 @@ class AppState extends ChangeNotifier {
       onIncomingCall: (data) {
         if (activeCall != null) return;
         final session = ActiveCallSession.fromJson(data);
-        if (session.callId.isEmpty) return;
+        if (_shouldIgnoreIncomingSession(session)) return;
         incomingCall = session;
         SecurityBridge.startRingtone();
         notifyListeners();
@@ -503,6 +600,7 @@ class AppState extends ChangeNotifier {
       },
       onCallEnded: (data) {
         final callId = data['callId'] as String?;
+        _markCallHandled(callId);
         if (incomingCall?.callId == callId) {
           incomingCall = null;
           SecurityBridge.stopRingtone();
@@ -511,6 +609,7 @@ class AppState extends ChangeNotifier {
       },
       onCallForceEnded: (data) {
         final callId = data['callId'] as String?;
+        _markCallHandled(callId);
         if (incomingCall?.callId == callId) {
           incomingCall = null;
           SecurityBridge.stopRingtone();
@@ -519,6 +618,7 @@ class AppState extends ChangeNotifier {
       },
       onCallRejected: (data) {
         final callId = data['callId'] as String?;
+        _markCallHandled(callId);
         if (incomingCall?.callId == callId) {
           incomingCall = null;
           SecurityBridge.stopRingtone();
@@ -575,10 +675,20 @@ class AppState extends ChangeNotifier {
 
     _incomingPoller?.cancel();
     _incomingPoller = Timer.periodic(const Duration(seconds: 4), (_) async {
-      if (token == null || activeCall != null || incomingCall != null) return;
+      if (token == null || token == 'preview-demo-token' || activeCall != null) return;
       try {
+        if (incomingCall != null) {
+          final st = await callRepo.getCallStatus(token!, incomingCall!.callId);
+          final status = st['status'] as String?;
+          if (status != null && status != 'RINGING' && incomingCall != null && activeCall == null) {
+            incomingCall = null;
+            await SecurityBridge.stopRingtone();
+            notifyListeners();
+          }
+          return;
+        }
         final found = await callRepo.fetchIncomingCall(token!);
-        if (found != null && activeCall == null && incomingCall == null) {
+        if (found != null && incomingCall == null && !_shouldIgnoreIncomingSession(found)) {
           incomingCall = found;
           await SecurityBridge.startRingtone();
           notifyListeners();
@@ -1157,12 +1267,19 @@ class AppState extends ChangeNotifier {
   void setActiveCallFromSession(ActiveCallSession session) {
     _previewRingTimer?.cancel();
     activeCall = session;
+    callMinimized = false;
+    activeCallElapsedSeconds = session.durationSeconds;
     callReceipt = null;
     notifyListeners();
   }
 
-  Future<void> startDirectCall(String calleeId, String callType, {String? topic}) async {
-    if (token == null) return;
+  Future<bool> startDirectCall(String calleeId, String callType, {String? topic}) async {
+    if (token == null) return false;
+    if (me?.isFemale ?? false) return false;
+    if ((me?.isMale ?? false) && !hasSufficientCoinsForCall(callType)) {
+      redirectToWalletForRecharge(callType);
+      return false;
+    }
     if (token == 'preview-demo-token') {
       _previewRingTimer?.cancel();
       final peer = _resolvePeer(calleeId);
@@ -1181,6 +1298,8 @@ class AppState extends ChangeNotifier {
         durationSeconds: 0,
         isInitiator: true,
       );
+      callMinimized = false;
+      activeCallElapsedSeconds = 0;
       callReceipt = null;
       notifyListeners();
 
@@ -1190,26 +1309,40 @@ class AppState extends ChangeNotifier {
           notifyListeners();
         }
       });
-      return;
+      return true;
     }
-    final session = await callRepo.startDirectCall(
-      token!,
-      calleeId: calleeId,
-      callType: callType,
-      topic: topic ?? selectedMood,
-      language: selectedLanguage,
-    );
-    activeCall = session;
-    callReceipt = null;
-    notifyListeners();
+    try {
+      final session = await callRepo.startDirectCall(
+        token!,
+        calleeId: calleeId,
+        callType: callType,
+        topic: topic ?? selectedMood,
+        language: selectedLanguage,
+      );
+      activeCall = session;
+      callMinimized = false;
+      activeCallElapsedSeconds = session.durationSeconds;
+      callReceipt = null;
+      notifyListeners();
+      return true;
+    } on ApiException catch (e) {
+      if (e.statusCode == 402) {
+        redirectToWalletForRecharge(callType);
+        return false;
+      }
+      rethrow;
+    }
   }
 
   Future<void> acceptIncomingCall() async {
     final call = incomingCall;
     if (call == null || token == null) return;
+    _markCallHandled(call.callId);
     await SecurityBridge.stopRingtone();
     incomingCall = null;
     activeCall = call.copyWith(callStatus: 'ACTIVE', durationSeconds: 0);
+    callMinimized = false;
+    activeCallElapsedSeconds = 0;
     socketService.emit('call:accept', {
       'callId': call.callId,
       'callerId': call.peer.id,
@@ -1223,6 +1356,7 @@ class AppState extends ChangeNotifier {
     if (call == null) return;
     // Girls cannot decline incoming ringing calls per current requirement
     if (me?.isFemale ?? false) return;
+    _markCallHandled(call.callId);
     SecurityBridge.stopRingtone();
     incomingCall = null;
     socketService.emit('call:reject', {
@@ -1235,10 +1369,16 @@ class AppState extends ChangeNotifier {
   void finishActiveCall(CallEndSummary summary, {bool showReceipt = true}) {
     _previewRingTimer?.cancel();
     _previewRingTimer = null;
+    _markCallHandled(summary.callId);
+    _markCallHandled(activeCall?.callId);
     activeCall = null;
+    callMinimized = false;
+    activeCallElapsedSeconds = 0;
+    _activeCallHangupHandler = null;
     callReceipt = showReceipt ? summary : null;
     SecurityBridge.setSecureScreen(false);
     SecurityBridge.stopRingtone();
+    SecurityBridge.stopOngoingCallService();
     notifyListeners();
     refreshAll();
   }

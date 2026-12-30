@@ -3,12 +3,14 @@ package com.webtooliner.webtooliner_mobile
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.content.Context
+import android.content.Intent
 import android.media.AudioAttributes
 import android.media.AudioManager
 import android.media.Ringtone
 import android.media.RingtoneManager
 import android.os.Build
 import android.view.WindowManager
+import androidx.core.content.ContextCompat
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
@@ -55,6 +57,16 @@ class MainActivity : FlutterActivity() {
                     am.mode = AudioManager.MODE_IN_COMMUNICATION
                     @Suppress("DEPRECATION")
                     am.isSpeakerphoneOn = on
+                    result.success(true)
+                }
+                "startCallService" -> {
+                    val peerName = call.argument<String>("peerName") ?: "Member"
+                    val callType = call.argument<String>("callType") ?: "Audio"
+                    startOngoingCallService(peerName, callType)
+                    result.success(true)
+                }
+                "stopCallService" -> {
+                    stopOngoingCallService()
                     result.success(true)
                 }
                 else -> result.notImplemented()
@@ -106,8 +118,27 @@ class MainActivity : FlutterActivity() {
         }
     }
 
+    private fun startOngoingCallService(peerName: String, callType: String) {
+        try {
+            val intent = Intent(this, CallForegroundService::class.java).apply {
+                putExtra(CallForegroundService.EXTRA_PEER_NAME, peerName)
+                putExtra(CallForegroundService.EXTRA_CALL_TYPE, callType)
+            }
+            ContextCompat.startForegroundService(this, intent)
+        } catch (_: Exception) {
+        }
+    }
+
+    private fun stopOngoingCallService() {
+        try {
+            stopService(Intent(this, CallForegroundService::class.java))
+        } catch (_: Exception) {
+        }
+    }
+
     override fun onDestroy() {
         stopIncomingRingtone()
+        stopOngoingCallService()
         super.onDestroy()
     }
 }

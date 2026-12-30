@@ -20,10 +20,7 @@ GoRouter createAppRouter(AppState appState) {
       if (!loggedIn) {
         return path == '/auth' ? null : '/auth';
       }
-      if (appState.activeCall != null) {
-        return path == '/call' ? null : '/call';
-      }
-      if (appState.callReceipt != null) {
+      if (appState.callReceipt != null && appState.activeCall == null) {
         return path == '/post-call' ? null : '/post-call';
       }
       if (appState.needsLanguageOnboarding) {

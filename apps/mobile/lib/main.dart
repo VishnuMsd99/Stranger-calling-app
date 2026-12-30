@@ -12,6 +12,7 @@ import 'app/mobile_preview_shell.dart';
 import 'app/theme.dart';
 import 'l10n/app_localizations.dart';
 import 'ui/core/carenlove_splash.dart';
+import 'ui/features/call/active_call_screen.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -39,14 +40,36 @@ class WebtoolinerApp extends StatefulWidget {
   State<WebtoolinerApp> createState() => _WebtoolinerAppState();
 }
 
-class _WebtoolinerAppState extends State<WebtoolinerApp> {
+class _WebtoolinerAppState extends State<WebtoolinerApp> with WidgetsBindingObserver {
   late final GoRouter _router = createAppRouter(widget.appState);
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  @override
+  Future<bool> didPopRoute() async {
+    if (widget.appState.activeCall != null && !widget.appState.callMinimized) {
+      widget.appState.minimizeActiveCall();
+      return true;
+    }
+    return super.didPopRoute();
+  }
 
   @override
   Widget build(BuildContext context) {
     final app = ListenableBuilder(
       listenable: widget.appState,
       builder: (context, _) {
+        final liveCall = widget.appState.activeCall;
         return MaterialApp.router(
           title: 'CareNlove',
           debugShowCheckedModeBanner: false,
@@ -66,7 +89,22 @@ class _WebtoolinerAppState extends State<WebtoolinerApp> {
           builder: (context, child) => CareNloveSplashGate(
             appState: widget.appState,
             isFirstLaunch: widget.isFirstLaunch,
-            child: child ?? const SizedBox.shrink(),
+            child: Stack(
+              children: [
+                child ?? const SizedBox.shrink(),
+                if (liveCall != null && widget.appState.me != null)
+                  Positioned.fill(
+                    child: Offstage(
+                      offstage: widget.appState.callMinimized,
+                      child: ActiveCallScreen(
+                        key: ValueKey('active-call-${liveCall.callId}'),
+                        appState: widget.appState,
+                        session: liveCall,
+                      ),
+                    ),
+                  ),
+              ],
+            ),
           ),
         );
       },

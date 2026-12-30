@@ -1,7 +1,7 @@
 import http from 'node:http';
 import { Server as SocketIOServer } from 'socket.io';
 import { config } from './config';
-import { db } from './db/adapter';
+import { AppDatabase, db } from './db/adapter';
 import { verifyToken } from './middleware/auth';
 import { matchmakingQueue } from './services/matchmaking';
 import { sendMissedCallPush } from './services/push';
@@ -14,9 +14,10 @@ const disconnectGraceTimers = new Map<string, ReturnType<typeof setTimeout>>();
 export async function endCallById(
   callId: string,
   actorUserId: string,
-  rawReason = 'USER_ENDED'
+  rawReason = 'USER_ENDED',
+  database: AppDatabase = db
 ): Promise<'OK' | 'NOT_FOUND' | 'FORBIDDEN'> {
-  const call = await db.queryOne<{
+  const call = await database.queryOne<{
     id: string;
     caller_id: string;
     callee_id: string;
@@ -27,6 +28,13 @@ export async function endCallById(
   }>('SELECT id, caller_id, callee_id, call_type, status, started_at, duration_seconds FROM calls WHERE id = $1', [callId]);
   if (!call) return 'NOT_FOUND';
   if (call.caller_id !== actorUserId && call.callee_id !== actorUserId) return 'FORBIDDEN';
+
+  if (call.status === 'ENDED' || call.status === 'MISSED' || call.status === 'KILLED') {
+    await database
+      .execute('UPDATE users SET is_busy = 0 WHERE id IN ($1, $2)', [call.caller_id, call.callee_id])
+      .catch(() => undefined);
+    return 'OK';
+  }
 
   const safeReason = ['USER_ENDED', 'PEER_DISCONNECTED', 'REJECTED'].includes(rawReason)
     ? rawReason
@@ -46,7 +54,7 @@ export async function endCallById(
   }
 
   const nextStatus = isMissed ? 'MISSED' : 'ENDED';
-  await db.withTransaction(async (tx) => {
+  await database.withTransaction(async (tx) => {
     await tx.execute(
       `UPDATE calls
        SET status = CASE WHEN status = 'KILLED' THEN 'KILLED' ELSE $5 END,
@@ -60,7 +68,7 @@ export async function endCallById(
   });
 
   if (isMissed) {
-    const callerRow = await db.queryOne<{ nickname: string }>('SELECT nickname FROM users WHERE id = $1', [
+    const callerRow = await database.queryOne<{ nickname: string }>('SELECT nickname FROM users WHERE id = $1', [
       call.caller_id,
     ]);
     const callerAlias = callerRow?.nickname || 'Someone';
@@ -92,6 +100,22 @@ export async function endCallById(
   });
   broadcastHostsChanged();
   return 'OK';
+}
+
+export async function expireStaleRingingCalls(
+  maxAgeMs = 55_000,
+  database: AppDatabase = db
+): Promise<number> {
+  const cutoffIso = new Date(Date.now() - maxAgeMs).toISOString();
+  const staleRows = await database.query<{ id: string; caller_id: string }>(
+    `SELECT id, caller_id FROM calls
+     WHERE status = 'RINGING' AND started_at < $1`,
+    [cutoffIso]
+  );
+  for (const row of staleRows) {
+    await endCallById(row.id, row.caller_id, 'USER_ENDED', database).catch(() => undefined);
+  }
+  return staleRows.length;
 }
 
 export function emitToUser(userId: string, event: string, payload: unknown): void {
@@ -294,7 +318,7 @@ export function initSocketServer(httpServer: http.Server): SocketIOServer {
           await db.execute('UPDATE users SET is_online = 0 WHERE id = $1', [userId]).catch(() => undefined);
           broadcastHostsChanged();
 
-          // Grace period: if user closed tab or dropped offline for >10s, end lingering active/ringing calls
+          // Grace period: if user closed tab or dropped offline for >30s, end lingering active/ringing calls
           const timer = setTimeout(async () => {
             disconnectGraceTimers.delete(userId);
             if (userSockets.has(userId)) return;
@@ -310,7 +334,7 @@ export function initSocketServer(httpServer: http.Server): SocketIOServer {
             } catch {
               // Ignore cleanup error
             }
-          }, 10000);
+          }, 30000);
           disconnectGraceTimers.set(userId, timer);
         }
       }

@@ -778,11 +778,11 @@ export default function CareNloveClient({ seoLanding }: { seoLanding?: React.Rea
       try {
         const res = await apiFetch<{ call: ActiveCallSession | null }>('/api/calls/incoming', {}, token);
         if (cancelled || activeCallRef.current) return;
-        if (res.call && !res.call.isInitiator) {
+        if (res.call && !res.call.isInitiator && (res.call.callStatus === 'RINGING' || res.call.matchMode === 'ROULETTE')) {
           setSearchingRoulette(false);
           setQueueWaitSec(0);
           setIncomingCall(res.call);
-        } else if (!res.call && incomingCallRef.current) {
+        } else if ((!res.call || res.call.isInitiator) && incomingCallRef.current) {
           setIncomingCall(null);
         }
       } catch {
@@ -1352,6 +1352,15 @@ export default function CareNloveClient({ seoLanding }: { seoLanding?: React.Rea
 
   async function startDirectCall(hostId: string, callType: 'AUDIO' | 'VIDEO', topicLabel?: string) {
     if (!token) return;
+    const minNeeded =
+      callType === 'VIDEO'
+        ? Math.max(1, Math.round(rates.videoCoinsPerMin / 60))
+        : Math.max(1, Math.round(rates.audioCoinsPerMin / 60));
+    if (me?.gender === 'MALE' && me.coinBalance < minNeeded) {
+      setTab('wallet');
+      notify(`Need at least ${minNeeded} ❤️ to start a ${callType === 'VIDEO' ? 'video' : 'voice'} call — add Hearts in Wallet.`);
+      return;
+    }
     try {
       const res = await apiFetch<Omit<ActiveCallSession, 'isInitiator'>>(
         '/api/calls/start',
@@ -1364,7 +1373,11 @@ export default function CareNloveClient({ seoLanding }: { seoLanding?: React.Rea
       setCallReceipt(null);
       setActiveCall({ ...res, topic: topicLabel || selectedMood, language: selectedLang, isInitiator: true });
     } catch (err) {
-      notify(err instanceof Error ? err.message : 'Unable to connect call');
+      const msg = err instanceof Error ? err.message : 'Unable to connect call';
+      if (msg.toLowerCase().includes('coin') || msg.toLowerCase().includes('need at least')) {
+        setTab('wallet');
+      }
+      notify(msg);
     }
   }
 
@@ -1373,6 +1386,15 @@ export default function CareNloveClient({ seoLanding }: { seoLanding?: React.Rea
     if (searchingRoulette) {
       await apiFetch('/api/calls/roulette/leave', { method: 'POST' }, token).catch(() => undefined);
       setSearchingRoulette(false);
+      return;
+    }
+    const minNeeded =
+      rouletteCallType === 'VIDEO'
+        ? Math.max(1, Math.round(rates.videoCoinsPerMin / 60))
+        : Math.max(1, Math.round(rates.audioCoinsPerMin / 60));
+    if (me?.gender === 'MALE' && me.coinBalance < minNeeded) {
+      setTab('wallet');
+      notify(`Need at least ${minNeeded} ❤️ to start a match — add Hearts in Wallet.`);
       return;
     }
     try {
@@ -1410,7 +1432,11 @@ export default function CareNloveClient({ seoLanding }: { seoLanding?: React.Rea
       }
     } catch (err) {
       setSearchingRoulette(false);
-      notify(err instanceof Error ? err.message : 'Could not join queue');
+      const msg = err instanceof Error ? err.message : 'Could not join queue';
+      if (msg.toLowerCase().includes('coin') || msg.toLowerCase().includes('need at least')) {
+        setTab('wallet');
+      }
+      notify(msg);
     }
   }
 
@@ -4112,7 +4138,7 @@ export default function CareNloveClient({ seoLanding }: { seoLanding?: React.Rea
                               className="btn-press inline-flex min-h-[46px] items-center justify-center gap-1.5 whitespace-nowrap rounded-2xl bg-[#6845d7] px-3 py-2 text-xs font-bold text-white"
                             >
                               <PhoneCall className="h-3.5 w-3.5 shrink-0" />
-                              <span>Audio ({Math.max(1, Math.round(rates.audioCoinsPerMin / 60))}♥/s)</span>
+                              <span>Audio (❤️ {Math.max(1, Math.round(rates.audioCoinsPerMin / 60))}/sec)</span>
                             </button>
                           )}
                           {host.acceptsVideo !== false && (
@@ -4121,7 +4147,7 @@ export default function CareNloveClient({ seoLanding }: { seoLanding?: React.Rea
                               className="btn-press inline-flex min-h-[46px] items-center justify-center gap-1.5 whitespace-nowrap rounded-2xl border border-[#6845d7] bg-[#f0edff] px-3 py-2 text-xs font-bold text-[#5833c6]"
                             >
                               <Video className="h-3.5 w-3.5 shrink-0" />
-                              <span>Video Call ({Math.max(1, Math.round(rates.videoCoinsPerMin / 60))}♥/s)</span>
+                              <span>Video Call (❤️ {Math.max(1, Math.round(rates.videoCoinsPerMin / 60))}/sec)</span>
                             </button>
                           )}
                         </div>

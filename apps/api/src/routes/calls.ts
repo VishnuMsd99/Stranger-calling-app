@@ -9,7 +9,7 @@ import { sendIncomingCallPush } from '../services/push';
 import { getPlatformSettings } from '../services/settings';
 import { CallRow, processCallHeartbeat, sendVirtualGift } from '../services/wallet';
 import { toPublicProfile, UserRow } from '../types';
-import { broadcastHostsChanged, emitToUser, endCallById } from '../socket';
+import { broadcastHostsChanged, emitToUser, endCallById, expireStaleRingingCalls } from '../socket';
 
 export const callsRouter = Router();
 
@@ -372,12 +372,17 @@ callsRouter.delete('/favorites/:targetUserId', requireUser, async (req: Authenti
 // Fallback polling endpoint for incoming/matched calls (ensures delivery even behind strict CDN proxies)
 callsRouter.get('/incoming', requireUser, async (req: AuthenticatedRequest, res) => {
   const me = req.user!;
+  await expireStaleRingingCalls().catch(() => undefined);
+  const rouletteCutoff = new Date(Date.now() - 15_000).toISOString();
   const call = await db.queryOne<CallRow>(
     `SELECT * FROM calls
-     WHERE (callee_id = $1 OR caller_id = $1)
-       AND status IN ('RINGING', 'ACTIVE')
+     WHERE callee_id = $1
+       AND (
+         status = 'RINGING'
+         OR (match_mode = 'ROULETTE' AND status = 'ACTIVE' AND started_at >= $2)
+       )
      ORDER BY started_at DESC LIMIT 1`,
-    [me.id]
+    [me.id, rouletteCutoff]
   );
   if (!call) {
     res.json({ call: null });
@@ -405,7 +410,7 @@ callsRouter.get('/incoming', requireUser, async (req: AuthenticatedRequest, res)
       ratePerMin,
       callStatus: call.status,
       durationSeconds: call.duration_seconds,
-      isInitiator: call.caller_id === me.id,
+      isInitiator: false,
     },
   });
 });
@@ -435,6 +440,15 @@ callsRouter.post('/start', requireUser, async (req: AuthenticatedRequest, res) =
     if (blocked.has(body.targetUserId)) {
       res.status(403).json({ error: 'Cannot connect with a blocked user' });
       return;
+    }
+
+    await expireStaleRingingCalls().catch(() => undefined);
+    const priorRinging = await db.query<{ id: string }>(
+      "SELECT id FROM calls WHERE caller_id = $1 AND status = 'RINGING'",
+      [caller.id]
+    );
+    for (const row of priorRinging) {
+      await endCallById(row.id, caller.id, 'USER_ENDED').catch(() => undefined);
     }
 
     const callee = await db.queryOne<UserRow>(
