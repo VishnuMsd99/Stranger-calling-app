@@ -214,7 +214,8 @@ export async function completeOtpRegistration(
 
 export async function loginWithGoogleIdToken(
   params: {
-    idToken: string;
+    idToken?: string;
+    accessToken?: string;
     nickname?: string;
     gender?: Gender;
     languages?: string[];
@@ -223,34 +224,82 @@ export async function loginWithGoogleIdToken(
   },
   database: AppDatabase = db
 ): Promise<{ user?: UserRow; isNewUser: boolean; requiresProfileSetup?: boolean; registrationToken?: string }> {
-  const verifyRes = await fetch(
-    `https://oauth2.googleapis.com/tokeninfo?id_token=${encodeURIComponent(params.idToken.trim())}`,
-    { headers: { Accept: 'application/json' } }
-  );
-  if (!verifyRes.ok) {
-    throw new Error('Google sign-in token verification failed');
+  let sub: string | undefined;
+  let aud: string | undefined;
+  let emailVerified: string | boolean | undefined;
+  let givenName: string | undefined;
+  let fullName: string | undefined;
+
+  if (params.idToken && params.idToken.trim()) {
+    const verifyRes = await fetch(
+      `https://oauth2.googleapis.com/tokeninfo?id_token=${encodeURIComponent(params.idToken.trim())}`,
+      { headers: { Accept: 'application/json' } }
+    );
+    if (!verifyRes.ok) {
+      throw new Error('Google sign-in token verification failed');
+    }
+    const info = (await verifyRes.json()) as {
+      sub?: string;
+      aud?: string;
+      email_verified?: string | boolean;
+      given_name?: string;
+      name?: string;
+    };
+    sub = info.sub;
+    aud = info.aud;
+    emailVerified = info.email_verified;
+    givenName = info.given_name;
+    fullName = info.name;
+  } else if (params.accessToken && params.accessToken.trim()) {
+    const tokenRes = await fetch(
+      `https://oauth2.googleapis.com/tokeninfo?access_token=${encodeURIComponent(params.accessToken.trim())}`,
+      { headers: { Accept: 'application/json' } }
+    );
+    if (!tokenRes.ok) {
+      throw new Error('Google access token verification failed');
+    }
+    const tInfo = (await tokenRes.json()) as {
+      sub?: string;
+      aud?: string;
+      azp?: string;
+      email_verified?: string | boolean;
+    };
+    sub = tInfo.sub;
+    aud = tInfo.aud || tInfo.azp;
+    emailVerified = tInfo.email_verified;
+    const userInfoRes = await fetch('https://www.googleapis.com/oauth2/v3/userinfo', {
+      headers: { Authorization: `Bearer ${params.accessToken.trim()}`, Accept: 'application/json' },
+    });
+    if (userInfoRes.ok) {
+      const uInfo = (await userInfoRes.json()) as {
+        sub?: string;
+        email_verified?: boolean;
+        given_name?: string;
+        name?: string;
+      };
+      sub = uInfo.sub || sub;
+      emailVerified = uInfo.email_verified ?? emailVerified;
+      givenName = uInfo.given_name;
+      fullName = uInfo.name;
+    }
+  } else {
+    throw new Error('Google sign-in token is required');
   }
-  const info = (await verifyRes.json()) as {
-    sub?: string;
-    aud?: string;
-    email_verified?: string | boolean;
-    given_name?: string;
-    name?: string;
-  };
-  if (!info.sub) {
+
+  if (!sub) {
     throw new Error('Invalid Google account token');
   }
-  if (info.email_verified !== true && info.email_verified !== 'true') {
+  if (emailVerified !== true && emailVerified !== 'true') {
     throw new Error('Google account email is not verified');
   }
   if (config.googleClientId) {
     const allowed = config.googleClientId.split(',').map((s) => s.trim()).filter(Boolean);
-    if (allowed.length > 0 && (!info.aud || !allowed.includes(info.aud))) {
+    if (allowed.length > 0 && (!aud || !allowed.includes(aud))) {
       throw new Error('Google token audience mismatch');
     }
   }
 
-  const googleKey = `google:${info.sub}`;
+  const googleKey = `google:${sub}`;
   const existing = await database.queryOne<UserRow>('SELECT * FROM users WHERE phone = $1', [googleKey]);
   if (!existing && (!params.gender || !params.acceptTerms || !params.confirm18Plus)) {
     return {
@@ -260,7 +309,7 @@ export async function loginWithGoogleIdToken(
     };
   }
 
-  const cleanName = (params.nickname || info.given_name || info.name || '').trim().slice(0, 24) || undefined;
+  const cleanName = (params.nickname || givenName || fullName || '').trim().slice(0, 24) || undefined;
   return loginOrCreateVerifiedPhoneUser(
     {
       phone: googleKey,

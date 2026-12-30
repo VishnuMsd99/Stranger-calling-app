@@ -190,13 +190,15 @@ authRouter.post('/google', async (req, res) => {
   try {
     const body = z
       .object({
-        idToken: z.string().min(20),
+        idToken: z.string().min(20).optional(),
+        accessToken: z.string().min(20).optional(),
         nickname: z.string().min(2).max(24).optional(),
         gender: z.enum(['MALE', 'FEMALE']).optional(),
         languages: z.array(z.string().min(2).max(8)).optional(),
         acceptTerms: z.boolean().optional(),
         confirm18Plus: z.boolean().optional(),
       })
+      .refine((v) => Boolean(v.idToken || v.accessToken), { message: 'Missing Google token' })
       .parse(req.body);
 
     const result = await loginWithGoogleIdToken(body);

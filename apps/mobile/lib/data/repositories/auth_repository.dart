@@ -58,7 +58,8 @@ class AuthRepository {
   }
 
   Future<AuthResult> loginWithGoogle({
-    required String idToken,
+    String? idToken,
+    String? accessToken,
     String? nickname,
     String? gender,
     List<String>? languages,
@@ -68,7 +69,8 @@ class AuthRepository {
     final res = await _api.postJson(
       '/api/auth/google',
       body: {
-        'idToken': idToken,
+        'idToken': ?idToken,
+        'accessToken': ?accessToken,
         if (nickname != null && nickname.trim().isNotEmpty) 'nickname': nickname.trim(),
         'gender': ?gender,
         'languages': ?languages,

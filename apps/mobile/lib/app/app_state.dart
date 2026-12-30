@@ -247,13 +247,15 @@ class AppState extends ChangeNotifier {
   }
 
   Future<String?> completeGoogleLogin({
-    required String idToken,
+    String? idToken,
+    String? accessToken,
     String? nickname,
     String? gender,
     bool confirm18Plus = true,
   }) async {
     final res = await authRepo.loginWithGoogle(
       idToken: idToken,
+      accessToken: accessToken,
       nickname: nickname,
       gender: gender,
       languages: [selectedLanguage],

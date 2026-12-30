@@ -37,6 +37,7 @@ class _AuthScreenState extends State<AuthScreen> with TickerProviderStateMixin {
   bool _otpSent = false;
   String? _devOtpHint;
   bool _submitting = false;
+  bool _googleSubmitting = false;
   int _otpCooldown = 0;
   int _resendsRemaining = 2;
   Timer? _cooldownTimer;
@@ -110,30 +111,40 @@ class _AuthScreenState extends State<AuthScreen> with TickerProviderStateMixin {
       return;
     }
     setState(() {
-      _submitting = true;
+      _googleSubmitting = true;
       _error = null;
     });
     try {
       final googleSignIn = GoogleSignIn(
         scopes: const ['email', 'profile'],
-        serverClientId: _googleServerClientId.isEmpty ? null : _googleServerClientId,
+        clientId: kIsWeb && _googleServerClientId.isNotEmpty ? _googleServerClientId : null,
+        serverClientId: !kIsWeb && _googleServerClientId.isNotEmpty ? _googleServerClientId : null,
       );
-      final account = await googleSignIn.signIn();
+      final account = await googleSignIn.signIn().timeout(
+        const Duration(seconds: 20),
+        onTimeout: () => throw Exception(
+          kIsWeb
+              ? 'Google popup was blocked or http://127.0.0.1:3050 is not an authorized OAuth origin. Test with Mobile OTP or use https://carenlove.in / Android APK.'
+              : 'Google Sign-In timed out. Please try again.',
+        ),
+      );
       if (account == null) {
-        if (mounted) setState(() => _submitting = false);
+        if (mounted) setState(() => _googleSubmitting = false);
         return;
       }
       final auth = await account.authentication;
       final idToken = auth.idToken;
-      if (idToken == null || idToken.isEmpty) {
-        throw Exception('Google ID token unavailable. Configure Google OAuth Web Client ID.');
+      final accessToken = auth.accessToken;
+      if ((idToken == null || idToken.isEmpty) && (accessToken == null || accessToken.isEmpty)) {
+        throw Exception('Google sign-in token unavailable. Configure Google OAuth Client ID.');
       }
       final registrationToken = await widget.appState.completeGoogleLogin(
-        idToken: idToken,
+        idToken: (idToken != null && idToken.isNotEmpty) ? idToken : null,
+        accessToken: (accessToken != null && accessToken.isNotEmpty) ? accessToken : null,
         nickname: account.displayName,
       );
       if (registrationToken == null || !mounted) return;
-      setState(() => _submitting = false);
+      setState(() => _googleSubmitting = false);
       await _openNewUserIdentityStep(registrationToken, presetNickname: account.displayName);
     } catch (err) {
       final msg = err.toString().toLowerCase();
@@ -145,7 +156,7 @@ class _AuthScreenState extends State<AuthScreen> with TickerProviderStateMixin {
       }
       if (mounted) setState(() => _error = err.toString().replaceFirst('Exception: ', ''));
     } finally {
-      if (mounted) setState(() => _submitting = false);
+      if (mounted) setState(() => _googleSubmitting = false);
     }
   }
 
@@ -804,7 +815,7 @@ class _AuthScreenState extends State<AuthScreen> with TickerProviderStateMixin {
                                         SizedBox(
                                           height: 48,
                                           child: ElevatedButton(
-                                            onPressed: _submitting ? null : _sendOtp,
+                                            onPressed: (_submitting || _googleSubmitting) ? null : _sendOtp,
                                             style: ElevatedButton.styleFrom(
                                               shape: RoundedRectangleBorder(
                                                 borderRadius: BorderRadius.circular(12),
@@ -844,7 +855,7 @@ class _AuthScreenState extends State<AuthScreen> with TickerProviderStateMixin {
                                         SizedBox(
                                           height: 48,
                                           child: OutlinedButton(
-                                            onPressed: _submitting ? null : _signInWithGoogle,
+                                            onPressed: (_submitting || _googleSubmitting) ? null : _signInWithGoogle,
                                             style: OutlinedButton.styleFrom(
                                               backgroundColor: Colors.white,
                                               foregroundColor: AppColors.primaryPlum,
@@ -854,14 +865,16 @@ class _AuthScreenState extends State<AuthScreen> with TickerProviderStateMixin {
                                                 borderRadius: BorderRadius.circular(12),
                                               ),
                                             ),
-                                            child: const Row(
+                                            child: Row(
                                               mainAxisAlignment: MainAxisAlignment.center,
                                               children: [
-                                                _GoogleLogoMark(size: 19),
-                                                SizedBox(width: 10),
+                                                if (!_googleSubmitting) ...[
+                                                  const _GoogleLogoMark(size: 19),
+                                                  const SizedBox(width: 10),
+                                                ],
                                                 Text(
-                                                  'Continue with Google',
-                                                  style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w800),
+                                                  _googleSubmitting ? 'Connecting to Google...' : 'Continue with Google',
+                                                  style: const TextStyle(fontSize: 13.5, fontWeight: FontWeight.w800),
                                                 ),
                                               ],
                                             ),

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../data/models/call_models.dart';
+import '../data/models/profile_social_models.dart';
 import '../data/models/user_profile.dart';
 import '../data/models/wallet_models.dart';
 import 'app_state.dart';
@@ -151,11 +152,38 @@ class _MobilePhoneFrameShellState extends State<MobilePhoneFrameShell> {
       s.incomingCall = null;
       s.activeCall = null;
       s.callReceipt = null;
+      final hosts = _demoHosts();
+      s.sparksFeed = [
+        SparkFeedEntry(
+          host: hosts[0],
+          followStatus: 'NONE',
+          isUnlocked: false,
+          activeCount: 2,
+          hasUnseen: true,
+        ),
+        SparkFeedEntry(
+          host: hosts[1],
+          followStatus: 'PENDING',
+          isUnlocked: false,
+          activeCount: 1,
+          hasUnseen: true,
+        ),
+      ];
     } else if (mode == 'girl_home') {
       s.me = _demoGirl();
       s.incomingCall = null;
       s.activeCall = null;
       s.callReceipt = null;
+      s.pendingFollowRequestsCount = 2;
+      s.sparksFeed = [
+        SparkFeedEntry(
+          host: _demoHosts().first,
+          followStatus: 'SELF',
+          isUnlocked: true,
+          activeCount: 1,
+          hasUnseen: false,
+        ),
+      ];
       s.leaderboardPeriod = 'daily';
       s.walletSummary = const WalletSummary(
         coinBalance: 0,
@@ -463,7 +491,7 @@ class _MobilePhoneFrameShellState extends State<MobilePhoneFrameShell> {
                     constraints: const BoxConstraints(maxWidth: 270),
                     child: Material(
                       color: Colors.transparent,
-                      child: Padding(
+                      child: SingleChildScrollView(
                         padding: const EdgeInsets.all(20),
                         child: Column(
                           mainAxisAlignment: MainAxisAlignment.center,
@@ -547,7 +575,7 @@ class _MobilePhoneFrameShellState extends State<MobilePhoneFrameShell> {
                     fit: BoxFit.contain,
                     child: Container(
                       width: 406,
-                      height: 868,
+                      height: 874,
                       padding: const EdgeInsets.all(8),
                       decoration: BoxDecoration(
                         color: const Color(0xFF0E0C16),
