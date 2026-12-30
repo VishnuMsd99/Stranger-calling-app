@@ -856,8 +856,8 @@ class _WalletStudioTabState extends State<WalletStudioTab> {
             // Modern Female Host Earnings Studio
             Builder(
               builder: (context) {
-                final minPayoutPaise = summary?.minPayoutPaise ?? 100000;
-                final payoutProgress = (me.hostEarningsPaise / (minPayoutPaise > 0 ? minPayoutPaise : 100000))
+                final minPayoutPaise = summary?.minPayoutPaise ?? 120000;
+                final payoutProgress = (me.hostEarningsPaise / (minPayoutPaise > 0 ? minPayoutPaise : 120000))
                     .clamp(0.0, 1.0);
                 final remainingForMin = (minPayoutPaise - me.hostEarningsPaise).clamp(0, minPayoutPaise);
                 final todayEarnPaise = summary?.hostStats?.todayEarningsPaise ?? 0;
@@ -2212,7 +2212,7 @@ void _openWalletSupportSheet(
               const _SupportFaqRow(
                 icon: Icons.account_balance_rounded,
                 title: 'UPI Settlement & TDS',
-                subtitle: 'Minimum ₹1,000 per request. Automated Mon/Thu payout schedule with transparent TDS summary.',
+                subtitle: 'Minimum ₹1,200 per request. Automated Mon/Thu payout schedule with transparent TDS summary.',
               ),
             ] else ...[
               const _SupportFaqRow(

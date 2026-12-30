@@ -329,7 +329,7 @@ export default function AdminDashboardPage() {
   const [trialBonusCoins, setTrialBonusCoins] = useState('30');
   const [hostShare, setHostShare] = useState('45');
   const [coinToPaiseRate, setCoinToPaiseRate] = useState('11');
-  const [minPayoutInr, setMinPayoutInr] = useState('1000');
+  const [minPayoutInr, setMinPayoutInr] = useState('1200');
   const [gstPercent, setGstPercent] = useState('18');
   const [announcementText, setAnnouncementText] = useState('');
   const [announcementActive, setAnnouncementActive] = useState(false);

@@ -393,7 +393,7 @@ export default function CareNloveClient({ seoLanding }: { seoLanding?: React.Rea
   const [uploadingKycSelfie, setUploadingKycSelfie] = useState(false);
   const [kycUpiId, setKycUpiId] = useState('');
   const [kycPan, setKycPan] = useState('');
-  const [withdrawRupees, setWithdrawRupees] = useState('1000');
+  const [withdrawRupees, setWithdrawRupees] = useState('1200');
   const [payoutModalOpen, setPayoutModalOpen] = useState(false);
 
   // Profile editor & Me section state
@@ -5066,7 +5066,7 @@ export default function CareNloveClient({ seoLanding }: { seoLanding?: React.Rea
                   <div className="flex items-center justify-between text-xs text-[#efeaff]">
                     <span>Available payout balance</span>
                     <span className="rounded-full bg-white/15 px-3 py-1 font-bold">
-                      Min ₹{((walletSummary?.minPayoutPaise ?? 100000) / 100).toFixed(0)}
+                      Min ₹{((walletSummary?.minPayoutPaise ?? 120000) / 100).toFixed(0)}
                     </span>
                   </div>
                   <p className="text-4xl font-bold tracking-tight tabular-nums">
@@ -6152,12 +6152,12 @@ export default function CareNloveClient({ seoLanding }: { seoLanding?: React.Rea
               </button>
             </div>
             <p className="text-xs text-[#706b80]">
-              Minimum payout ₹{((walletSummary?.minPayoutPaise ?? 100000) / 100).toFixed(0)}. Sec 194J / 206AA TDS rules
+              Minimum payout ₹{((walletSummary?.minPayoutPaise ?? 120000) / 100).toFixed(0)}. Sec 194J / 206AA TDS rules
               apply automatically based on KYC PAN status.
             </p>
             <input
               type="number"
-              min={1000}
+              min={1200}
               value={withdrawRupees}
               onChange={(e) => setWithdrawRupees(e.target.value)}
               className="w-full rounded-2xl border border-[#e7e4ed] bg-white px-4 py-3 text-sm font-bold tabular-nums outline-none focus:border-[#6845d7]"

@@ -2898,13 +2898,13 @@ void main() {
     state.dispose();
   });
 
-  testWidgets('Girls viewing Boy profile do not see Follow button, minPayout defaults to 100000, Boy Calls clean copy, Girl FAB Post Vibe',
+  testWidgets('Girls viewing Boy profile do not see Follow button, minPayout defaults to 120000, Boy Calls clean copy, Girl FAB Post Vibe',
       (tester) async {
     tester.view.physicalSize = const Size(390, 844);
     tester.view.devicePixelRatio = 1.0;
     addTearDown(tester.view.reset);
 
-    expect(WalletSummary.fromJson(const {}).minPayoutPaise, 100000);
+    expect(WalletSummary.fromJson(const {}).minPayoutPaise, 120000);
 
     final mockClient = MockClient((req) async {
       if (req.url.path == '/api/profiles/m-boy-target') {

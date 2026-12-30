@@ -328,7 +328,7 @@ class _HostKycPageState extends State<HostKycPage> {
                   Text(
                     isMl
                         ? 'ഹോസ്റ്റ് ലൈവിൽ വരുന്നതിനായി 5–15 സെക്കന്റ് വോയിസ് സാമ്പിൾ മാത്രം നിർബന്ധമാണ്. സെൽഫിയും UPI/PAN ഉം ഓപ്ഷണലാണ്.'
-                        : 'Just record a quick 5–15s voice sample to unlock Host Live. Min ₹1,000 weekly UPI payout. Selfie & UPI/PAN are optional.',
+                        : 'Just record a quick 5–15s voice sample to unlock Host Live. Min ₹1,200 weekly UPI payout. Selfie & UPI/PAN are optional.',
                     style: const TextStyle(color: Color(0xFFE9E2FF), fontSize: 12.5, height: 1.45),
                   ),
                 ],

@@ -9,7 +9,7 @@ export const DEFAULT_SETTINGS: Record<string, string> = {
   trial_bonus_coins: '30',
   host_share_percent: '45',
   coin_to_paise_rate: '11', // ₹98 / 900 coins ≈ ₹0.11 per coin
-  min_payout_paise: '100000', // ₹1,000
+  min_payout_paise: '120000', // ₹1,200
   gst_percent: '18',
   announcement_text: '',
   announcement_active: '0',
@@ -45,7 +45,7 @@ export async function seedDatabase(
     [now]
   );
   await database.execute(
-    "UPDATE app_settings SET value = '100000', updated_at = $1 WHERE key = 'min_payout_paise' AND value = '50000'",
+    "UPDATE app_settings SET value = '120000', updated_at = $1 WHERE key = 'min_payout_paise' AND value IN ('50000', '100000')",
     [now]
   );
 
