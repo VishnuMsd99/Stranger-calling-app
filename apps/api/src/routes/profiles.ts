@@ -88,7 +88,7 @@ profilesRouter.get('/sparks/feed', requireUser, async (req: AuthenticatedRequest
   }
 
   const hostIds = [...grouped.keys()];
-  const hostRows =
+  const hostRows: UserRow[] =
     hostIds.length === 0
       ? []
       : await db.query<UserRow>(
@@ -274,7 +274,10 @@ profilesRouter.get('/me/follow-requests', requireUser, async (req: Authenticated
   ]);
 
   const pendingIds = incomingRows.map((r) => r.id);
-  const [callStats, ratingStats] =
+  const [callStats, ratingStats]: [
+    Array<{ user_id: string; call_type: string; total_sec: number | string }>,
+    Array<{ rated_user_id: string; avg_stars: number | string; rating_count: number | string }>,
+  ] =
     pendingIds.length === 0
       ? [[], []]
       : await Promise.all([
@@ -472,13 +475,13 @@ profilesRouter.get('/:userId', requireUser, async (req: AuthenticatedRequest, re
     activeSparks,
   ] = await Promise.all([
     target.id === me.id
-      ? Promise.resolve(null)
+      ? Promise.resolve(null as { status: 'PENDING' | 'ACCEPTED' } | null)
       : db.queryOne<{ status: 'PENDING' | 'ACCEPTED' }>(
           'SELECT status FROM user_follows WHERE follower_id = $1 AND following_id = $2',
           [me.id, target.id]
         ),
     target.id === me.id
-      ? Promise.resolve(null)
+      ? Promise.resolve(null as { status: 'PENDING' | 'ACCEPTED' } | null)
       : db.queryOne<{ status: 'PENDING' | 'ACCEPTED' }>(
           'SELECT status FROM user_follows WHERE follower_id = $1 AND following_id = $2',
           [target.id, me.id]
@@ -547,7 +550,17 @@ profilesRouter.get('/:userId', requireUser, async (req: AuthenticatedRequest, re
            ORDER BY created_at DESC`,
           [target.id, nowIso]
         )
-      : Promise.resolve([]),
+      : Promise.resolve(
+          [] as Array<{
+            id: string;
+            media_type: string;
+            caption: string;
+            media_url: string | null;
+            bg_tone: string;
+            expires_at: string;
+            created_at: string;
+          }>
+        ),
   ]);
 
   let audioSeconds = 0;
@@ -595,7 +608,7 @@ profilesRouter.get('/:userId', requireUser, async (req: AuthenticatedRequest, re
               .join(', ')}) GROUP BY spark_id`,
             sparkIds
           )
-        : Promise.resolve([]),
+        : Promise.resolve([] as Array<{ spark_id: string; cnt: number | string }>),
     ]);
     const myViewSet = new Set(myViews.map((v) => v.spark_id));
     const countMap = new Map(viewCounts.map((c) => [c.spark_id, Number(c.cnt ?? 0)]));
@@ -614,7 +627,8 @@ profilesRouter.get('/:userId', requireUser, async (req: AuthenticatedRequest, re
   }
 
   const ratingCount = Number(ratingAggRow?.rating_count ?? 0);
-  const ratingAvg = ratingCount > 0 && ratingAggRow?.avg_stars !== null ? Math.round(Number(ratingAggRow.avg_stars) * 10) / 10 : null;
+  const rawAvg = ratingAggRow?.avg_stars;
+  const ratingAvg = ratingCount > 0 && rawAvg != null ? Math.round(Number(rawAvg) * 10) / 10 : null;
 
   res.json({
     profile: toPublicProfile(target),

@@ -988,8 +988,8 @@ export function SparkComposerModal({
           {mediaType === 'AUDIO' && (
             <div className="rounded-2xl border border-[#e9e5f2] bg-[#f8f9fc] p-3">
               <VoiceRecorderButton
-                existingUrl={mediaUrl || null}
-                onRecorded={async (dataUrl) => setMediaUrl(dataUrl)}
+                value={mediaUrl || null}
+                onChange={(dataUrl) => setMediaUrl(dataUrl || '')}
               />
             </div>
           )}
