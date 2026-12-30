@@ -11,6 +11,7 @@ import 'package:webtooliner_mobile/app/app_router.dart';
 import 'package:webtooliner_mobile/app/app_state.dart';
 import 'package:webtooliner_mobile/app/theme.dart';
 import 'package:webtooliner_mobile/l10n/app_localizations.dart';
+import 'package:webtooliner_mobile/main.dart';
 import 'package:webtooliner_mobile/data/models/call_models.dart';
 import 'package:webtooliner_mobile/data/models/profile_social_models.dart';
 import 'package:webtooliner_mobile/data/models/user_profile.dart';
@@ -2548,6 +2549,42 @@ void main() {
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 300));
     expect(state.activeCall, isNull);
+
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pump();
+    state.dispose();
+  });
+
+  testWidgets('WebtoolinerApp persistent call overlay provides Overlay/Navigator without No Overlay error',
+      (tester) async {
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.reset);
+
+    final state = AppState()
+      ..initialized = true
+      ..token = 'preview-demo-token'
+      ..me = _makeSelf(id: 'm-overlay-1', gender: 'MALE', nickname: 'Arjun_99')
+      ..activeCall = ActiveCallSession(
+        callId: 'overlay-call-1',
+        roomName: 'room-overlay-1',
+        callType: 'AUDIO',
+        language: 'ml',
+        peer: _makePeer(id: 'f-host-ov', gender: 'FEMALE', nickname: 'Nila_M'),
+        media: const MediaSessionInfo(mode: 'preview', roomName: 'room-overlay-1'),
+        freeVibeCheckSeconds: 15,
+        ratePerMin: 60,
+        callStatus: 'ACTIVE',
+        durationSeconds: 10,
+        isInitiator: true,
+      );
+
+    await tester.pumpWidget(WebtoolinerApp(appState: state));
+    await tester.pump(const Duration(milliseconds: 600));
+
+    expect(tester.takeException(), isNull);
+    expect(find.text('Nila_M'), findsWidgets);
+    expect(find.text('Earpiece'), findsOneWidget);
 
     await tester.pumpWidget(const SizedBox.shrink());
     await tester.pump();

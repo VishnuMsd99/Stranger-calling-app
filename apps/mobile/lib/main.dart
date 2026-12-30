@@ -42,6 +42,7 @@ class WebtoolinerApp extends StatefulWidget {
 
 class _WebtoolinerAppState extends State<WebtoolinerApp> with WidgetsBindingObserver {
   late final GoRouter _router = createAppRouter(widget.appState);
+  final GlobalKey<NavigatorState> _callOverlayNavKey = GlobalKey<NavigatorState>();
 
   @override
   void initState() {
@@ -58,6 +59,10 @@ class _WebtoolinerAppState extends State<WebtoolinerApp> with WidgetsBindingObse
   @override
   Future<bool> didPopRoute() async {
     if (widget.appState.activeCall != null && !widget.appState.callMinimized) {
+      if (_callOverlayNavKey.currentState?.canPop() ?? false) {
+        await _callOverlayNavKey.currentState!.maybePop();
+        return true;
+      }
       widget.appState.minimizeActiveCall();
       return true;
     }
@@ -96,10 +101,18 @@ class _WebtoolinerAppState extends State<WebtoolinerApp> with WidgetsBindingObse
                   Positioned.fill(
                     child: Offstage(
                       offstage: widget.appState.callMinimized,
-                      child: ActiveCallScreen(
-                        key: ValueKey('active-call-${liveCall.callId}'),
-                        appState: widget.appState,
-                        session: liveCall,
+                      child: HeroControllerScope.none(
+                        key: ValueKey('call-overlay-${liveCall.callId}'),
+                        child: Navigator(
+                          key: _callOverlayNavKey,
+                          onGenerateRoute: (_) => MaterialPageRoute<void>(
+                            builder: (_) => ActiveCallScreen(
+                              key: ValueKey('active-call-${liveCall.callId}'),
+                              appState: widget.appState,
+                              session: liveCall,
+                            ),
+                          ),
+                        ),
                       ),
                     ),
                   ),
