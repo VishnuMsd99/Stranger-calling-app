@@ -156,7 +156,7 @@ class _SparksViewerPageState extends State<SparksViewerPage> {
         body: Center(
           child: TextButton(
             onPressed: () => Navigator.of(context).pop(),
-            child: const Text('No active Sparks', style: TextStyle(color: Colors.white)),
+            child: const Text('No active Vibes', style: TextStyle(color: Colors.white)),
           ),
         ),
       );
@@ -246,7 +246,7 @@ class _SparksViewerPageState extends State<SparksViewerPage> {
                                   ],
                                 ),
                                 Text(
-                                  '✨ Spark · ${_timeAgoLabel(spark.createdAt)}',
+                                  '✨ Vibe · ${_timeAgoLabel(spark.createdAt)}',
                                   style: TextStyle(color: Colors.white.withValues(alpha: 0.78), fontSize: 11),
                                 ),
                               ],
@@ -274,7 +274,7 @@ class _SparksViewerPageState extends State<SparksViewerPage> {
                         IconButton(
                           onPressed: _deleting ? null : _deleteCurrent,
                           icon: const Icon(Icons.delete_outline_rounded, color: Colors.white),
-                          tooltip: 'Delete Spark',
+                          tooltip: 'Delete Vibe',
                         ),
                       ],
                       IconButton(
@@ -329,7 +329,7 @@ class _SparksViewerPageState extends State<SparksViewerPage> {
                                     ),
                                     const SizedBox(height: 10),
                                     Text(
-                                      _playingAudio ? 'Playing Voice Spark...' : 'Tap to hear Voice Spark',
+                                      _playingAudio ? 'Playing Voice Vibe...' : 'Tap to hear Voice Vibe',
                                       style: const TextStyle(
                                         color: Colors.white,
                                         fontSize: 15,
@@ -375,7 +375,7 @@ class _SparksViewerPageState extends State<SparksViewerPage> {
                               const Icon(Icons.visibility_outlined, size: 16, color: Colors.white),
                               const SizedBox(width: 6),
                               Text(
-                                'Seen by ${spark.viewCount ?? 0} approved followers · 24h Private Spark',
+                                'Seen by ${spark.viewCount ?? 0} approved followers · 24h Private Vibe',
                                 style: const TextStyle(color: Colors.white, fontSize: 12, fontWeight: FontWeight.w700),
                               ),
                             ],

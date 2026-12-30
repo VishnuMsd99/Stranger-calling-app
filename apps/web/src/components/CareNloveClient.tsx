@@ -696,9 +696,19 @@ export default function CareNloveClient({ seoLanding }: { seoLanding?: React.Rea
 
     s.on('follow:accepted', (payload: { host?: PublicProfile }) => {
       if (payload?.host) {
-        notify(`${payload.host.nickname} accepted your Follow Request! Private Sparks unlocked.`);
+        notify(`${payload.host.nickname} accepted your Follow Request! Private Vibes unlocked.`);
       }
       loadSparksFeed(token).catch(() => undefined);
+    });
+
+    s.on('push:notice', (payload: { title?: string; body?: string; type?: string }) => {
+      const msg = payload?.body ? `${payload.title ? `${payload.title}: ` : ''}${payload.body}` : payload?.title;
+      if (msg) notify(msg);
+      if (payload?.type === 'MISSED_CALL') {
+        apiFetch<{ calls: RecentCallItem[] }>('/api/calls/recent', {}, token)
+          .then((res) => setRecentCalls(res.calls))
+          .catch(() => undefined);
+      }
     });
 
     s.on('favorite:online', (payload: { user: PublicProfile }) => {
@@ -4472,6 +4482,11 @@ export default function CareNloveClient({ seoLanding }: { seoLanding?: React.Rea
                             <span className="rounded-full bg-[#f0edff] px-2 py-0.5 text-[10px] font-bold text-[#5833c6]">
                               {item.callType} {durMm}:{durSs}
                             </span>
+                            {(item.status === 'MISSED' || item.status === 'NO_ANSWER' || item.durationSeconds === 0) && (
+                              <span className="rounded-full bg-[#fff1f4] px-2 py-0.5 text-[10px] font-bold text-[#e11d48]">
+                                Missed
+                              </span>
+                            )}
                             {me.gender === 'MALE' ? (
                               <span className="text-[11px] font-bold text-[#6e6782] tabular-nums">
                                 {item.coinsCharged}c

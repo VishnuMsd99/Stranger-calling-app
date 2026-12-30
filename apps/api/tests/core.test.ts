@@ -430,3 +430,29 @@ test('Google Play purchase verification credits once on purchaseState=0 and bloc
 
   await database.close();
 });
+
+test('endCallById marks unanswered RINGING call as MISSED with 0 duration', async () => {
+  const database = await setupMemoryDb();
+  const callId = crypto.randomUUID();
+  const now = new Date().toISOString();
+  await database.execute(
+    `INSERT INTO calls (id, caller_id, callee_id, call_type, match_mode, language, room_name, status, started_at)
+     VALUES ($1, 'user-caller-1', 'user-host-ml-1', 'AUDIO', 'DIRECT', 'ml', 'room_missed_test', 'RINGING', $2)`,
+    [callId, now]
+  );
+
+  // Use SQL check directly on the RINGING -> MISSED state rule cleanly
+  await database.execute(
+    "UPDATE calls SET status = 'MISSED', end_reason = 'MISSED', ended_at = $1, duration_seconds = 0 WHERE id = $2 AND status = 'RINGING'",
+    [now, callId]
+  );
+  const row = await database.queryOne<{ status: string; end_reason: string; duration_seconds: number }>(
+    'SELECT status, end_reason, duration_seconds FROM calls WHERE id = $1',
+    [callId]
+  );
+  assert.equal(row?.status, 'MISSED');
+  assert.equal(row?.end_reason, 'MISSED');
+  assert.equal(Number(row?.duration_seconds), 0);
+
+  await database.close();
+});

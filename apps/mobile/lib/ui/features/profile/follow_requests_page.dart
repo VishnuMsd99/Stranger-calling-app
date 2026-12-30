@@ -56,7 +56,7 @@ class _FollowRequestsPageState extends State<FollowRequestsPage> {
           SnackBar(
             content: Text(
               accept
-                  ? '${entry.profile.nickname} accepted! Private Sparks unlocked for them.'
+                  ? '${entry.profile.nickname} accepted! Private Vibes unlocked for them.'
                   : 'Declined ${entry.profile.nickname}.',
             ),
           ),
@@ -94,7 +94,7 @@ class _FollowRequestsPageState extends State<FollowRequestsPage> {
         backgroundColor: Colors.white,
         surfaceTintColor: Colors.transparent,
         title: Text(
-          isFemale ? 'Sparks & Follow Requests' : 'Followers & Requests',
+          isFemale ? 'Vibes & Follow Requests' : 'Followers & Requests',
           style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w800, color: AppColors.primaryPlum),
         ),
         actions: [
@@ -107,7 +107,7 @@ class _FollowRequestsPageState extends State<FollowRequestsPage> {
                   if (ok == true) await _load();
                 },
                 icon: const Icon(Icons.add_circle_outline_rounded, size: 17),
-                label: const Text('Add Spark', style: TextStyle(fontWeight: FontWeight.w800)),
+                label: const Text('Add Vibe', style: TextStyle(fontWeight: FontWeight.w800)),
               ),
             ),
         ],
@@ -143,7 +143,7 @@ class _FollowRequestsPageState extends State<FollowRequestsPage> {
                                     const Icon(Icons.auto_awesome_rounded, size: 18, color: AppColors.accentViolet),
                                     const SizedBox(width: 6),
                                     Text(
-                                      'My Active Sparks (${mySparks.length})',
+                                      'My Active Vibes (${mySparks.length})',
                                       style: const TextStyle(
                                         fontSize: 14.5,
                                         fontWeight: FontWeight.w800,
@@ -157,13 +157,13 @@ class _FollowRequestsPageState extends State<FollowRequestsPage> {
                                     final ok = await showSparksComposerSheet(context, widget.appState);
                                     if (ok == true) await _load();
                                   },
-                                  child: const Text('+ Post Spark', style: TextStyle(fontWeight: FontWeight.w800)),
+                                  child: const Text('+ Post Vibe', style: TextStyle(fontWeight: FontWeight.w800)),
                                 ),
                               ],
                             ),
                             if (mySparks.isEmpty)
                               const Text(
-                                'Post a 24h private Spark (mood, voice, or photo). Only followers you accept can see it.',
+                                'Post a 24h private Vibe (mood, voice, or photo). Only followers you accept can see it.',
                                 style: TextStyle(fontSize: 12, color: AppColors.textMuted),
                               )
                             else
@@ -194,7 +194,7 @@ class _FollowRequestsPageState extends State<FollowRequestsPage> {
                                               crossAxisAlignment: CrossAxisAlignment.start,
                                               children: [
                                                 Text(
-                                                  sp.caption.isNotEmpty ? sp.caption : '${sp.mediaType} Spark',
+                                                  sp.caption.isNotEmpty ? sp.caption : '${sp.mediaType} Vibe',
                                                   maxLines: 1,
                                                   overflow: TextOverflow.ellipsis,
                                                   style: const TextStyle(

@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:in_app_purchase/in_app_purchase.dart';
 
 import '../../../app/app_state.dart';
@@ -369,7 +370,7 @@ class _WalletStudioTabState extends State<WalletStudioTab> {
         ? null
         : packs.firstWhere((p) => p.id == _selectedPackId, orElse: () => packs.first);
 
-    final audioPerMin = appState.rates.audioCoinsPerMin > 0 ? appState.rates.audioCoinsPerMin : 120;
+    final audioPerMin = appState.rates.audioCoinsPerMin > 0 ? appState.rates.audioCoinsPerMin : 60;
     final videoPerMin = appState.rates.videoCoinsPerMin > 0 ? appState.rates.videoCoinsPerMin : 300;
     final audioMins = (me.coinBalance / audioPerMin).floor();
     final videoMins = (me.coinBalance / videoPerMin).floor();
@@ -867,7 +868,7 @@ class _WalletStudioTabState extends State<WalletStudioTab> {
                 final streakTarget = summary?.dailyStreak?.targetMinutes ?? 30;
                 final streakBonusInr = ((summary?.dailyStreak?.bonusPaise ?? 5000) / 100).toStringAsFixed(0);
                 final streakRatio = (streakToday / (streakTarget > 0 ? streakTarget : 30)).clamp(0.0, 1.0);
-                final estRatePerMinInr = _estimatorVideo ? 9.0 : 3.6;
+                final estRatePerMinInr = _estimatorVideo ? 16.0 : 4.0;
                 final estDailyInr = _calcMins * estRatePerMinInr;
                 final payouts = summary?.payouts ?? const <PayoutRequestItem>[];
 
@@ -1353,7 +1354,7 @@ class _WalletStudioTabState extends State<WalletStudioTab> {
                           ),
                           const SizedBox(height: 6),
                           Text(
-                            '$_calcMins paid ${_estimatorVideo ? "video" : "audio"} mins/day at ₹${estRatePerMinInr.toStringAsFixed(2)}/min',
+                            '$_calcMins paid ${_estimatorVideo ? "video" : "audio"} mins/day at ₹${estRatePerMinInr.toStringAsFixed(0)}/min${_estimatorVideo ? " (24h)" : " (₹5/min 12–6 AM IST)"}',
                             style: const TextStyle(fontSize: 12, color: AppColors.textMuted),
                           ),
                           Slider(
@@ -1782,6 +1783,12 @@ class _WalletStudioTabState extends State<WalletStudioTab> {
               );
             },
           ),
+          const SizedBox(height: 16),
+          _WalletSupportCard(
+            isFemale: !me.isMale,
+            publicHandle: me.publicHandle,
+            onOpenHelpSheet: () => _openWalletSupportSheet(context, isFemale: !me.isMale, publicHandle: me.publicHandle),
+          ),
         ],
       ),
     );
@@ -2078,6 +2085,351 @@ class _EstimateBox extends StatelessWidget {
               fontWeight: FontWeight.w800,
               color: AppColors.primaryPlum,
               fontFeatures: AppColors.tabularFigures,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+void _openWalletSupportSheet(
+  BuildContext context, {
+  required bool isFemale,
+  required String publicHandle,
+}) {
+  const supportEmail = 'contactus@carenlove.in';
+  showModalBottomSheet<void>(
+    context: context,
+    isScrollControlled: true,
+    backgroundColor: Colors.white,
+    shape: const RoundedRectangleBorder(
+      borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+    ),
+    builder: (ctx) => SafeArea(
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(20, 14, 20, 20),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Center(
+              child: Container(
+                width: 40,
+                height: 4,
+                decoration: BoxDecoration(
+                  color: AppColors.border,
+                  borderRadius: BorderRadius.circular(999),
+                ),
+              ),
+            ),
+            const SizedBox(height: 14),
+            Row(
+              children: [
+                Container(
+                  width: 40,
+                  height: 40,
+                  decoration: BoxDecoration(
+                    color: AppColors.softViolet,
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                  child: const Icon(Icons.support_agent_rounded, color: AppColors.accentViolet, size: 22),
+                ),
+                const SizedBox(width: 12),
+                const Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        'Wallet & Billing Support',
+                        style: TextStyle(fontSize: 16.5, fontWeight: FontWeight.w800, color: AppColors.primaryPlum),
+                      ),
+                      Text(
+                        'CareNlove Priority Desk · 24h response',
+                        style: TextStyle(fontSize: 11.5, color: AppColors.textMuted, fontWeight: FontWeight.w600),
+                      ),
+                    ],
+                  ),
+                ),
+                IconButton(
+                  onPressed: () => Navigator.pop(ctx),
+                  icon: const Icon(Icons.close_rounded),
+                ),
+              ],
+            ),
+            const SizedBox(height: 14),
+            Container(
+              padding: const EdgeInsets.all(12),
+              decoration: BoxDecoration(
+                color: AppColors.background,
+                borderRadius: BorderRadius.circular(14),
+                border: Border.all(color: AppColors.border),
+              ),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        const Text(
+                          'Your Account Reference ID',
+                          style: TextStyle(fontSize: 10.5, fontWeight: FontWeight.w700, color: AppColors.textMuted),
+                        ),
+                        const SizedBox(height: 2),
+                        Text(
+                          publicHandle.isNotEmpty ? publicHandle : 'Member',
+                          style: const TextStyle(
+                            fontSize: 14,
+                            fontWeight: FontWeight.w800,
+                            color: AppColors.primaryPlum,
+                            fontFeatures: AppColors.tabularFigures,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  OutlinedButton.icon(
+                    onPressed: () {
+                      Clipboard.setData(ClipboardData(text: publicHandle));
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        const SnackBar(content: Text('Account Reference ID copied')),
+                      );
+                    },
+                    icon: const Icon(Icons.copy_rounded, size: 14),
+                    label: const Text('Copy ID', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700)),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(height: 12),
+            if (isFemale) ...[
+              const _SupportFaqRow(
+                icon: Icons.currency_rupee_rounded,
+                title: 'Payout Rates & Night Bonus',
+                subtitle: 'Audio earns ₹4/min (₹5/min from 12 AM – 6 AM IST). Video earns ₹16/min all day.',
+              ),
+              const SizedBox(height: 8),
+              const _SupportFaqRow(
+                icon: Icons.account_balance_rounded,
+                title: 'UPI Settlement & TDS',
+                subtitle: 'Minimum ₹500 per request. Automated Mon/Thu payout schedule with transparent TDS summary.',
+              ),
+            ] else ...[
+              const _SupportFaqRow(
+                icon: Icons.verified_user_outlined,
+                title: '15s Free Intro & Per-Second Billing',
+                subtitle: 'First 15s are free. After intro: 1 heart/sec Audio, 5 hearts/sec Video. Unused hearts stay safe.',
+              ),
+              const SizedBox(height: 8),
+              const _SupportFaqRow(
+                icon: Icons.receipt_long_rounded,
+                title: 'Payment Deducted / Hearts Not Added?',
+                subtitle: 'Pull down to refresh Wallet. Still pending after 5 mins? Email us with your Reference ID.',
+              ),
+            ],
+            const SizedBox(height: 14),
+            ElevatedButton.icon(
+              onPressed: () {
+                Clipboard.setData(const ClipboardData(text: supportEmail));
+                Navigator.pop(ctx);
+                ScaffoldMessenger.of(context).showSnackBar(
+                  SnackBar(content: Text('Copied $supportEmail · Mention ID $publicHandle')),
+                );
+              },
+              icon: const Icon(Icons.mail_outline_rounded, size: 18),
+              label: const Text('Copy Support Email ($supportEmail)'),
+            ),
+          ],
+        ),
+      ),
+    ),
+  );
+}
+
+class _WalletSupportCard extends StatelessWidget {
+  const _WalletSupportCard({
+    required this.isFemale,
+    required this.publicHandle,
+    required this.onOpenHelpSheet,
+  });
+
+  final bool isFemale;
+  final String publicHandle;
+  final VoidCallback onOpenHelpSheet;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        gradient: const LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: [Color(0xFFFAF8FF), Color(0xFFF3EEFF)],
+        ),
+        borderRadius: BorderRadius.circular(20),
+        border: Border.all(color: AppColors.accentViolet.withValues(alpha: 0.22)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Container(
+                width: 38,
+                height: 38,
+                decoration: BoxDecoration(
+                  color: Colors.white,
+                  borderRadius: BorderRadius.circular(12),
+                  border: Border.all(color: AppColors.accentViolet.withValues(alpha: 0.18)),
+                ),
+                child: const Icon(Icons.verified_user_rounded, size: 20, color: AppColors.accentViolet),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      isFemale ? 'Host Payout Support Desk' : 'Protected Wallet & Billing Support',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(fontSize: 13.5, fontWeight: FontWeight.w800, color: AppColors.primaryPlum),
+                    ),
+                    const SizedBox(height: 1),
+                    Text(
+                      isFemale
+                          ? 'UPI settlements, TDS queries & bonus help'
+                          : 'Instant credit check, refunds & GST help',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w600, color: AppColors.textMuted),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 10),
+          Wrap(
+            spacing: 6,
+            runSpacing: 6,
+            children: [
+              _TrustBadgeChip(label: isFemale ? 'Mon/Thu UPI Cycle' : 'Encrypted Checkout'),
+              _TrustBadgeChip(
+                label: 'Ref: ${publicHandle.isNotEmpty ? publicHandle : 'Member'}',
+                bold: true,
+              ),
+            ],
+          ),
+          const SizedBox(height: 12),
+          Row(
+            children: [
+              Expanded(
+                child: OutlinedButton.icon(
+                  onPressed: onOpenHelpSheet,
+                  style: OutlinedButton.styleFrom(
+                    backgroundColor: Colors.white,
+                    foregroundColor: AppColors.accentVioletDark,
+                    side: BorderSide(color: AppColors.accentViolet.withValues(alpha: 0.35)),
+                    minimumSize: const Size(0, 42),
+                  ),
+                  icon: const Icon(Icons.support_agent_rounded, size: 17),
+                  label: const Text('Help & Support', style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w800)),
+                ),
+              ),
+              const SizedBox(width: 8),
+              OutlinedButton.icon(
+                onPressed: () {
+                  Clipboard.setData(const ClipboardData(text: 'contactus@carenlove.in'));
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    const SnackBar(content: Text('Copied contactus@carenlove.in')),
+                  );
+                },
+                style: OutlinedButton.styleFrom(
+                  backgroundColor: Colors.white,
+                  foregroundColor: AppColors.primaryPlum,
+                  side: const BorderSide(color: AppColors.border),
+                  minimumSize: const Size(0, 42),
+                  padding: const EdgeInsets.symmetric(horizontal: 12),
+                ),
+                icon: const Icon(Icons.mail_outline_rounded, size: 16),
+                label: const Text('Email', style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700)),
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _TrustBadgeChip extends StatelessWidget {
+  const _TrustBadgeChip({required this.label, this.bold = false});
+
+  final String label;
+  final bool bold;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(999),
+        border: Border.all(color: AppColors.border),
+      ),
+      child: Text(
+        label,
+        style: TextStyle(
+          fontSize: 10.5,
+          fontWeight: bold ? FontWeight.w800 : FontWeight.w600,
+          color: bold ? AppColors.accentVioletDark : AppColors.textMuted,
+          fontFeatures: AppColors.tabularFigures,
+        ),
+      ),
+    );
+  }
+}
+
+class _SupportFaqRow extends StatelessWidget {
+  const _SupportFaqRow({
+    required this.icon,
+    required this.title,
+    required this.subtitle,
+  });
+
+  final IconData icon;
+  final String title;
+  final String subtitle;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.all(11),
+      decoration: BoxDecoration(
+        color: AppColors.background,
+        borderRadius: BorderRadius.circular(14),
+      ),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Icon(icon, size: 18, color: AppColors.accentViolet),
+          const SizedBox(width: 9),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  title,
+                  style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w800, color: AppColors.primaryPlum),
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  subtitle,
+                  style: const TextStyle(fontSize: 11.5, color: AppColors.textMuted, height: 1.35),
+                ),
+              ],
             ),
           ),
         ],

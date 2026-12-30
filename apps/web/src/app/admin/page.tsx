@@ -280,6 +280,15 @@ export default function AdminDashboardPage() {
   const [announcementText, setAnnouncementText] = useState('');
   const [announcementActive, setAnnouncementActive] = useState(false);
 
+  // Push Notification Templates & Broadcast state
+  const [pushAudience, setPushAudience] = useState<'ALL' | 'MALE' | 'FEMALE'>('ALL');
+  const [pushTitle, setPushTitle] = useState('Night Bonus Live: ₹5/min Audio!');
+  const [pushBody, setPushBody] = useState(
+    '12 AM – 6 AM IST bonus is active. Go Online now to earn ₹5/min on audio & ₹16/min on video.'
+  );
+  const [pushTemplateId, setPushTemplateId] = useState<string>('night_bonus');
+  const [pushSendResult, setPushSendResult] = useState<string | null>(null);
+
   // Promo & Support state
   const [newPromoCode, setNewPromoCode] = useState('');
   const [newPromoCoins, setNewPromoCoins] = useState('50');
@@ -2428,6 +2437,144 @@ export default function AdminDashboardPage() {
                     {t.saveSettings}
                   </button>
                 </form>
+
+                {/* Push Notification Templates & Broadcast */}
+                <div className="mt-7 border-t border-[#e9e5f2] pt-6">
+                  <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+                    <div>
+                      <h3 className="text-sm font-extrabold text-[#161224]">
+                        Push Notification Templates &amp; Broadcast (FCM + Live Alert)
+                      </h3>
+                      <p className="text-[11px] text-[#6b657d]">
+                        Pick a ready-made template or write a custom push notification for mobile &amp; web users.
+                      </p>
+                    </div>
+                  </div>
+                  <div className="mb-3 flex flex-wrap gap-2">
+                    {[
+                      {
+                        id: 'night_bonus',
+                        label: 'Night ₹5/min Bonus (Girls)',
+                        audience: 'FEMALE' as const,
+                        title: 'Night Bonus Live: ₹5/min Audio!',
+                        body: '12 AM – 6 AM IST bonus is active. Go Online now to earn ₹5/min on audio & ₹16/min on video.',
+                      },
+                      {
+                        id: 'daily_free_hearts',
+                        label: 'Daily Free Hearts (Boys)',
+                        audience: 'MALE' as const,
+                        title: 'Claim Your Daily Free Hearts!',
+                        body: 'Open CareNlove Wallet and tap Claim Daily Free Hearts before midnight.',
+                      },
+                      {
+                        id: 'hosts_live',
+                        label: 'Hosts Live Now (Boys)',
+                        audience: 'MALE' as const,
+                        title: 'Verified Hosts Are Online Now',
+                        body: 'Malayalam, Tamil & Hindi hosts are live now. First 15s free vibe check awaits!',
+                      },
+                      {
+                        id: 'streak_bonus',
+                        label: '+₹50 Streak Reminder (Girls)',
+                        audience: 'FEMALE' as const,
+                        title: 'Unlock +₹50 Daily Streak Bonus',
+                        body: 'Complete 30 paid talk mins today and claim your extra ₹50 reward in Earnings.',
+                      },
+                    ].map((tpl) => (
+                      <button
+                        key={tpl.id}
+                        type="button"
+                        onClick={() => {
+                          setPushTemplateId(tpl.id);
+                          setPushAudience(tpl.audience);
+                          setPushTitle(tpl.title);
+                          setPushBody(tpl.body);
+                        }}
+                        className={`btn-press rounded-full border px-3 py-1.5 text-[11px] font-bold transition ${
+                          pushTemplateId === tpl.id
+                            ? 'border-[#6d28d9] bg-[#f3eeff] text-[#6d28d9]'
+                            : 'border-[#e9e5f2] bg-[#f8f9fc] text-[#161224] hover:border-[#6d28d9]/40'
+                        }`}
+                      >
+                        {tpl.label}
+                      </button>
+                    ))}
+                  </div>
+                  <div className="grid grid-cols-1 gap-3 text-xs sm:grid-cols-4">
+                    <div>
+                      <label className="font-semibold text-[#6b657d]">Audience</label>
+                      <select
+                        value={pushAudience}
+                        onChange={(e) => setPushAudience(e.target.value as 'ALL' | 'MALE' | 'FEMALE')}
+                        className="mt-1.5 w-full rounded-xl border border-[#dcd6ea] bg-[#f8f9fc] px-3 py-2.5 font-bold text-[#161224] outline-none focus:border-[#6d28d9]"
+                      >
+                        <option value="ALL">All Users</option>
+                        <option value="MALE">Boys (Callers)</option>
+                        <option value="FEMALE">Girls (Hosts)</option>
+                      </select>
+                    </div>
+                    <div className="sm:col-span-3">
+                      <label className="font-semibold text-[#6b657d]">Notification Title</label>
+                      <input
+                        value={pushTitle}
+                        maxLength={120}
+                        onChange={(e) => {
+                          setPushTemplateId('custom');
+                          setPushTitle(e.target.value);
+                        }}
+                        className="mt-1.5 w-full rounded-xl border border-[#dcd6ea] bg-[#f8f9fc] px-3 py-2.5 font-semibold text-[#161224] outline-none focus:border-[#6d28d9] focus:bg-white"
+                      />
+                    </div>
+                    <div className="sm:col-span-4">
+                      <label className="font-semibold text-[#6b657d]">Notification Message</label>
+                      <textarea
+                        rows={2}
+                        maxLength={280}
+                        value={pushBody}
+                        onChange={(e) => {
+                          setPushTemplateId('custom');
+                          setPushBody(e.target.value);
+                        }}
+                        className="mt-1.5 w-full rounded-xl border border-[#dcd6ea] bg-[#f8f9fc] px-3 py-2 font-semibold text-[#161224] outline-none focus:border-[#6d28d9] focus:bg-white"
+                      />
+                    </div>
+                  </div>
+                  <div className="mt-3 flex flex-wrap items-center gap-3">
+                    <button
+                      type="button"
+                      onClick={() =>
+                        runAction(async () => {
+                          const res = await apiFetch<{
+                            targetUsers: number;
+                            tokenUsers: number;
+                            audience: string;
+                          }>(
+                            '/api/admin/notifications/send',
+                            {
+                              method: 'POST',
+                              body: JSON.stringify({
+                                audience: pushAudience,
+                                title: pushTitle.trim(),
+                                body: pushBody.trim(),
+                                templateId: pushTemplateId,
+                              }),
+                            },
+                            adminToken
+                          );
+                          setPushSendResult(
+                            `Sent to ${res.targetUsers} ${res.audience} user(s) (${res.tokenUsers} FCM device tokens)`
+                          );
+                        }, 'Template notification broadcast sent!')
+                      }
+                      className="btn-press rounded-xl bg-[#161224] px-4 py-2.5 text-xs font-extrabold text-white transition hover:brightness-110"
+                    >
+                      Send Template Notification
+                    </button>
+                    {pushSendResult && (
+                      <span className="text-[11px] font-bold text-[#059669]">{pushSendResult}</span>
+                    )}
+                  </div>
+                </div>
               </section>
             )}
           </div>

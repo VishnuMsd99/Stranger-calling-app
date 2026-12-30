@@ -119,7 +119,7 @@ class _UserProfilePageState extends State<UserProfilePage> {
           SnackBar(
             content: Text(
               accept
-                  ? 'Accepted ${profile.profile.nickname}! Sparks unlocked.'
+                  ? 'Accepted ${profile.profile.nickname}! Vibes unlocked.'
                   : 'Declined follow request.',
             ),
           ),
@@ -609,7 +609,7 @@ class _UserProfilePageState extends State<UserProfilePage> {
                                     if (posted == true) await _load();
                                   },
                                   icon: const Icon(Icons.auto_awesome_rounded, size: 18),
-                                  label: const Text('+ Post Spark', style: TextStyle(fontWeight: FontWeight.w800)),
+                                  label: const Text('+ Post Vibe', style: TextStyle(fontWeight: FontWeight.w800)),
                                 ),
                               ),
                           ],
@@ -617,7 +617,7 @@ class _UserProfilePageState extends State<UserProfilePage> {
                       ),
                       const SizedBox(height: 18),
 
-                      // Tab Header: Sparks (Girls) | Reviews | Followers
+                      // Tab Header: Vibes (Girls) | Reviews | Followers
                       Container(
                         decoration: const BoxDecoration(
                           border: Border(
@@ -631,7 +631,7 @@ class _UserProfilePageState extends State<UserProfilePage> {
                               Expanded(
                                 child: _UnderlineTabButton(
                                   icon: Icons.grid_on_rounded,
-                                  label: 'Sparks (${data.sparksCount})',
+                                  label: 'Vibes (${data.sparksCount})',
                                   active: _activeTab == 0,
                                   onTap: () => setState(() => _activeTab = 0),
                                 ),
@@ -674,7 +674,7 @@ class _UserProfilePageState extends State<UserProfilePage> {
                                       const Icon(Icons.lock_rounded, color: AppColors.accentViolet, size: 30),
                                       const SizedBox(height: 8),
                                       const Text(
-                                        'Sparks are for followers',
+                                        'Vibes are for followers',
                                         style: TextStyle(
                                           fontSize: 15,
                                           fontWeight: FontWeight.w800,
@@ -684,8 +684,8 @@ class _UserProfilePageState extends State<UserProfilePage> {
                                       const SizedBox(height: 4),
                                       Text(
                                         data.followStatus == 'PENDING'
-                                            ? 'Request sent. You’ll see ${data.profile.nickname}’s Sparks as soon as they accept.'
-                                            : 'Follow ${data.profile.nickname} to view Sparks once accepted.',
+                                            ? 'Request sent. You’ll see ${data.profile.nickname}’s Vibes as soon as they accept.'
+                                            : 'Follow ${data.profile.nickname} to view Vibes once accepted.',
                                         textAlign: TextAlign.center,
                                         style: const TextStyle(fontSize: 12, color: AppColors.textMuted, height: 1.4),
                                       ),
@@ -697,8 +697,8 @@ class _UserProfilePageState extends State<UserProfilePage> {
                                       padding: const EdgeInsets.symmetric(vertical: 24),
                                       child: Text(
                                         isSelf
-                                            ? 'No active Sparks yet.'
-                                            : '${data.profile.nickname} has no active Sparks right now.',
+                                            ? 'No active Vibes yet.'
+                                            : '${data.profile.nickname} has no active Vibes right now.',
                                         textAlign: TextAlign.center,
                                         style: const TextStyle(fontSize: 12.5, color: AppColors.textMuted),
                                       ),

@@ -110,7 +110,7 @@ class NotificationsPage extends StatelessWidget {
                           iconColor: AppColors.coral,
                           iconBg: AppColors.coralBg,
                           title: '$pendingFollowReqs Pending Follow Request(s)',
-                          subtitle: 'View their profile & decide who can see your private Sparks.',
+                          subtitle: 'View their profile & decide who can see your private Vibes.',
                           badge: 'Follow',
                           onTap: () {
                             Navigator.of(context).push<void>(
@@ -203,7 +203,7 @@ class NotificationsPage extends StatelessWidget {
                           icon: Icons.call_missed_rounded,
                           iconColor: AppColors.danger,
                           iconBg: AppColors.coralBg,
-                          title: 'Recent call · ${call.peer.nickname}',
+                          title: isFemale ? 'Missed call · ${call.peer.nickname}' : 'Recent call · ${call.peer.nickname}',
                           subtitle: '${call.callType} · ${call.status == 'MISSED' ? 'Missed call' : 'Unanswered'}',
                           badge: 'Calls',
                           onTap: () {

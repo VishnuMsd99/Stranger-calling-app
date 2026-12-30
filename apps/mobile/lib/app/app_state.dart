@@ -465,8 +465,11 @@ class AppState extends ChangeNotifier {
           recordPushNotice(
             title: title,
             body: body,
-            targetTab: type == 'INCOMING_CALL' ? 1 : null,
+            targetTab: (type == 'INCOMING_CALL' || type == 'MISSED_CALL') ? 1 : null,
           );
+        }
+        if (type == 'MISSED_CALL') {
+          refreshAll();
         }
         if (type == 'INCOMING_CALL' && incomingCall == null && activeCall == null) {
           try {
@@ -537,7 +540,7 @@ class AppState extends ChangeNotifier {
         showNotice('$fromNick requested to follow you');
         recordPushNotice(
           title: 'New Follow Request',
-          body: '$fromNick wants to view your private Sparks.',
+          body: '$fromNick wants to view your private Vibes.',
           targetTab: 0,
         );
         refreshSparksFeed();
@@ -545,13 +548,26 @@ class AppState extends ChangeNotifier {
       onFollowAccepted: (data) {
         final hostJson = data['host'];
         final hostNick = hostJson is Map<String, dynamic> ? (hostJson['nickname'] as String? ?? 'Host') : 'Host';
-        showNotice('$hostNick accepted your follow request! Private Sparks unlocked.');
+        showNotice('$hostNick accepted your follow request! Private Vibes unlocked.');
         recordPushNotice(
           title: 'Follow Request Accepted',
-          body: '$hostNick accepted your request. Tap Sparks to view.',
+          body: '$hostNick accepted your request. Tap Vibes to view.',
           targetTab: 0,
         );
         refreshSparksFeed();
+      },
+      onPushNotice: (data) {
+        final title = (data['title'] as String?) ?? 'CareNlove Alert';
+        final body = (data['body'] as String?) ?? '';
+        final type = (data['type'] as String?) ?? '';
+        final targetTab = (data['targetTab'] as num?)?.toInt() ?? (type == 'MISSED_CALL' ? 1 : null);
+        recordPushNotice(title: title, body: body, targetTab: targetTab);
+        if (body.isNotEmpty) {
+          showNotice('$title: $body');
+        }
+        if (type == 'MISSED_CALL') {
+          refreshAll();
+        }
       },
       onHostsChanged: () => refreshHostsAndFavorites(),
       onSparksChanged: () => refreshSparksFeed(),

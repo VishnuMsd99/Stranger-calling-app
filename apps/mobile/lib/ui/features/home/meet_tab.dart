@@ -167,7 +167,7 @@ class _MeetTabState extends State<MeetTab> {
                     ),
                     const SizedBox(height: 18),
                     const Text(
-                      'Sparks are for followers',
+                      'Vibes are for followers',
                       textAlign: TextAlign.center,
                       style: TextStyle(
                         fontSize: 19,
@@ -178,8 +178,8 @@ class _MeetTabState extends State<MeetTab> {
                     const SizedBox(height: 8),
                     Text(
                       isPending
-                          ? 'Request sent. You’ll see ${entry.host.nickname}’s Sparks as soon as they accept.'
-                          : 'Send a follow request to see ${entry.host.nickname}’s Sparks as soon as they accept.',
+                          ? 'Request sent. You’ll see ${entry.host.nickname}’s Vibes as soon as they accept.'
+                          : 'Send a follow request to see ${entry.host.nickname}’s Vibes as soon as they accept.',
                       textAlign: TextAlign.center,
                       style: const TextStyle(fontSize: 13.5, color: AppColors.textMuted, height: 1.4),
                     ),
@@ -643,10 +643,10 @@ class _MeetTabState extends State<MeetTab> {
               ),
               const SizedBox(height: 12),
 
-              // Sparks Section (Scrollable above Host Live — medium CareNlove gradient cards)
+              // Vibes Section (Scrollable above Host Live — medium CareNlove gradient cards)
               if (appState.sparksFeed.isNotEmpty) ...[
                 const Text(
-                  'Sparks',
+                  'Vibes',
                   style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800, color: AppColors.primaryPlum),
                 ),
                 const SizedBox(height: 10),

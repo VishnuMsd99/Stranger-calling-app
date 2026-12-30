@@ -4,6 +4,7 @@ import { z } from 'zod';
 import { config } from '../config';
 import { db } from '../db/adapter';
 import { requireAdmin, signAdminToken } from '../middleware/auth';
+import { ADMIN_NOTIFICATION_TEMPLATES, broadcastTemplatePush } from '../services/push';
 import { getPlatformSettings, updatePlatformSettings } from '../services/settings';
 import { broadcastAnnouncement, broadcastHostsChanged, emitToUser } from '../socket';
 
@@ -809,6 +810,42 @@ adminRouter.put('/settings', requireAdmin, async (req, res) => {
     res.json({ settings: updated });
   } catch (err) {
     res.status(400).json({ error: err instanceof Error ? err.message : 'Settings update failed' });
+  }
+});
+
+// Notification Templates & FCM Broadcast
+adminRouter.get('/notifications/templates', requireAdmin, (_req, res) => {
+  res.json({ templates: ADMIN_NOTIFICATION_TEMPLATES });
+});
+
+adminRouter.post('/notifications/send', requireAdmin, async (req, res) => {
+  try {
+    const body = z
+      .object({
+        audience: z.enum(['ALL', 'MALE', 'FEMALE']).default('ALL'),
+        title: z.string().trim().min(2).max(120),
+        body: z.string().trim().min(2).max(280),
+        templateId: z.string().trim().max(40).optional(),
+      })
+      .parse(req.body);
+
+    const result = await broadcastTemplatePush(body);
+    for (const uid of result.userIds) {
+      emitToUser(uid, 'push:notice', {
+        type: 'ADMIN_TEMPLATE',
+        templateId: body.templateId ?? 'custom',
+        title: body.title,
+        body: body.body,
+      });
+    }
+    res.json({
+      sent: true,
+      audience: body.audience,
+      targetUsers: result.targetUsers,
+      tokenUsers: result.tokenUsers,
+    });
+  } catch (err) {
+    res.status(400).json({ error: err instanceof Error ? err.message : 'Failed to send notification' });
   }
 });
 

@@ -1,5 +1,7 @@
 package com.webtooliner.webtooliner_mobile
 
+import android.app.NotificationChannel
+import android.app.NotificationManager
 import android.content.Context
 import android.media.AudioAttributes
 import android.media.AudioManager
@@ -18,6 +20,7 @@ class MainActivity : FlutterActivity() {
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
+        ensureNotificationChannel()
 
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, securityChannel).setMethodCallHandler { call, result ->
             when (call.method) {
@@ -82,6 +85,24 @@ class MainActivity : FlutterActivity() {
             activeRingtone?.stop()
             activeRingtone = null
         } catch (_: Exception) {
+        }
+    }
+
+    private fun ensureNotificationChannel() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            val nm = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+            val existing = nm.getNotificationChannel("carenlove_calls")
+            if (existing == null) {
+                val channel = NotificationChannel(
+                    "carenlove_calls",
+                    "CareNlove Calls & Alerts",
+                    NotificationManager.IMPORTANCE_HIGH
+                ).apply {
+                    description = "Incoming calls, missed call alerts, and account notifications"
+                    enableVibration(true)
+                }
+                nm.createNotificationChannel(channel)
+            }
         }
     }
 

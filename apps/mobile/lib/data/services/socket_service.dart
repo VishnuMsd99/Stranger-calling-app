@@ -28,6 +28,7 @@ class SocketService {
     SocketEventHandler? onFavoriteOnline,
     SocketEventHandler? onFollowRequest,
     SocketEventHandler? onFollowAccepted,
+    SocketEventHandler? onPushNotice,
     void Function()? onHostsChanged,
     void Function()? onSparksChanged,
   }) {
@@ -69,6 +70,7 @@ class SocketService {
     bind('favorite:online', onFavoriteOnline);
     bind('follow:request', onFollowRequest);
     bind('follow:accepted', onFollowAccepted);
+    bind('push:notice', onPushNotice);
     if (onHostsChanged != null) {
       socket.on('hosts:changed', (_) => onHostsChanged());
     }

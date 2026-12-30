@@ -4,6 +4,7 @@ import { config } from './config';
 import { db } from './db/adapter';
 import { verifyToken } from './middleware/auth';
 import { matchmakingQueue } from './services/matchmaking';
+import { sendMissedCallPush } from './services/push';
 import { toPublicProfile, UserRow } from './types';
 
 let ioInstance: SocketIOServer | null = null;
@@ -19,10 +20,11 @@ export async function endCallById(
     id: string;
     caller_id: string;
     callee_id: string;
+    call_type: 'AUDIO' | 'VIDEO';
     status: string;
     started_at: string | null;
     duration_seconds: number;
-  }>('SELECT id, caller_id, callee_id, status, started_at, duration_seconds FROM calls WHERE id = $1', [callId]);
+  }>('SELECT id, caller_id, callee_id, call_type, status, started_at, duration_seconds FROM calls WHERE id = $1', [callId]);
   if (!call) return 'NOT_FOUND';
   if (call.caller_id !== actorUserId && call.callee_id !== actorUserId) return 'FORBIDDEN';
 
@@ -31,6 +33,7 @@ export async function endCallById(
     : 'USER_ENDED';
   const nowMs = Date.now();
   const now = new Date(nowMs).toISOString();
+  const isMissed = call.status === 'RINGING' && safeReason !== 'REJECTED';
 
   let finalDurationSeconds = Number(call.duration_seconds ?? 0);
   if (call.status === 'RINGING') {
@@ -42,28 +45,49 @@ export async function endCallById(
     }
   }
 
+  const nextStatus = isMissed ? 'MISSED' : 'ENDED';
   await db.withTransaction(async (tx) => {
     await tx.execute(
       `UPDATE calls
-       SET status = CASE WHEN status = 'KILLED' THEN 'KILLED' ELSE 'ENDED' END,
+       SET status = CASE WHEN status = 'KILLED' THEN 'KILLED' ELSE $5 END,
            ended_at = COALESCE(ended_at, $1),
            end_reason = COALESCE(end_reason, $2),
            duration_seconds = GREATEST_PLACEHOLDER
        WHERE id = $3`.replace('GREATEST_PLACEHOLDER', 'CASE WHEN duration_seconds > $4 THEN duration_seconds ELSE $4 END'),
-      [now, safeReason, call.id, finalDurationSeconds]
+      [now, isMissed ? 'MISSED' : safeReason, call.id, finalDurationSeconds, nextStatus]
     );
     await tx.execute('UPDATE users SET is_busy = 0 WHERE id IN ($1, $2)', [call.caller_id, call.callee_id]);
   });
 
+  if (isMissed) {
+    const callerRow = await db.queryOne<{ nickname: string }>('SELECT nickname FROM users WHERE id = $1', [
+      call.caller_id,
+    ]);
+    const callerAlias = callerRow?.nickname || 'Someone';
+    const modeLabel = call.call_type === 'VIDEO' ? 'video' : 'voice';
+    sendMissedCallPush(call.callee_id, {
+      callId: call.id,
+      callType: call.call_type,
+      callerAlias,
+    });
+    emitToUser(call.callee_id, 'push:notice', {
+      type: 'MISSED_CALL',
+      title: 'Missed Call',
+      body: `${callerAlias} tried calling you (${modeLabel}). Check Calls tab.`,
+      callId: call.id,
+      targetTab: 1,
+    });
+  }
+
   const otherId = call.caller_id === actorUserId ? call.callee_id : call.caller_id;
   emitToUser(otherId, 'call:ended', {
     callId: call.id,
-    reason: 'PEER_ENDED',
+    reason: isMissed ? 'MISSED' : 'PEER_ENDED',
     durationSeconds: finalDurationSeconds,
   });
   emitToUser(actorUserId, 'call:ended', {
     callId: call.id,
-    reason: safeReason,
+    reason: isMissed ? 'MISSED' : safeReason,
     durationSeconds: finalDurationSeconds,
   });
   broadcastHostsChanged();

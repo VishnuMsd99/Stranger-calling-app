@@ -113,7 +113,7 @@ class _SparksComposerSheetState extends State<_SparksComposerSheet> {
     try {
       final rec = _recorder ??= AudioRecorder();
       if (!await rec.hasPermission()) {
-        if (mounted) setState(() => _error = 'Microphone permission required for Voice Spark.');
+        if (mounted) setState(() => _error = 'Microphone permission required for Voice Vibe.');
         return;
       }
       String pathArg = '';
@@ -164,7 +164,7 @@ class _SparksComposerSheetState extends State<_SparksComposerSheet> {
       }
       final bytes = await XFile(path).readAsBytes();
       if (bytes.length > 240000) {
-        if (mounted) setState(() => _error = 'Voice Spark exceeded 240 KB. Keep it under 15s.');
+        if (mounted) setState(() => _error = 'Voice Vibe exceeded 240 KB. Keep it under 15s.');
         return;
       }
       const mime = kIsWeb ? 'audio/webm' : 'audio/mp4';
@@ -204,7 +204,7 @@ class _SparksComposerSheetState extends State<_SparksComposerSheet> {
   Future<void> _publish() async {
     final caption = _captionCtrl.text.trim();
     if (_mode == 'TEXT' && caption.length < 2) {
-      setState(() => _error = 'Write a short status note for your Spark.');
+      setState(() => _error = 'Write a short status note for your Vibe.');
       return;
     }
     if (_mode == 'AUDIO' && (_audioDataUrl == null || _audioDataUrl!.isEmpty)) {
@@ -212,7 +212,7 @@ class _SparksComposerSheetState extends State<_SparksComposerSheet> {
       return;
     }
     if (_mode == 'IMAGE' && (_imageDataUrl == null || _imageDataUrl!.isEmpty)) {
-      setState(() => _error = 'Pick a photo for your Spark.');
+      setState(() => _error = 'Pick a photo for your Vibe.');
       return;
     }
 
@@ -235,7 +235,7 @@ class _SparksComposerSheetState extends State<_SparksComposerSheet> {
       if (mounted) {
         Navigator.of(context).pop(true);
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Private Spark posted for 24h! Only approved followers can view it.')),
+          const SnackBar(content: Text('Private Vibe posted for 24h! Only approved followers can view it.')),
         );
       }
     } catch (e) {
@@ -285,7 +285,7 @@ class _SparksComposerSheetState extends State<_SparksComposerSheet> {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(
-                        'Post a Private Spark',
+                        'Post a Private Vibe',
                         style: TextStyle(fontSize: 17, fontWeight: FontWeight.w800, color: AppColors.primaryPlum),
                       ),
                       Text(
@@ -384,7 +384,7 @@ class _SparksComposerSheetState extends State<_SparksComposerSheet> {
               maxLength: 220,
               maxLines: _mode == 'TEXT' ? 3 : 2,
               decoration: InputDecoration(
-                labelText: _mode == 'TEXT' ? 'Your Spark mood / update' : 'Caption (optional)',
+                labelText: _mode == 'TEXT' ? 'Your Vibe mood / update' : 'Caption (optional)',
                 hintText: 'E.g. Free for cozy late-night movie talks!',
                 border: OutlineInputBorder(borderRadius: BorderRadius.circular(16)),
               ),
@@ -424,7 +424,7 @@ class _SparksComposerSheetState extends State<_SparksComposerSheet> {
               child: ElevatedButton.icon(
                 onPressed: _submitting ? null : _publish,
                 icon: const Icon(Icons.lock_open_rounded, size: 18),
-                label: Text(_submitting ? 'Posting Spark...' : 'Post Private Spark'),
+                label: Text(_submitting ? 'Posting Vibe...' : 'Post Private Vibe'),
               ),
             ),
           ],

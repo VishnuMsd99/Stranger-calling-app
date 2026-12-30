@@ -81,3 +81,93 @@ export function sendIncomingCallPush(
     },
   }).catch(() => undefined);
 }
+
+export function sendMissedCallPush(
+  calleeId: string,
+  info: { callId: string; callType: 'AUDIO' | 'VIDEO'; callerAlias: string }
+): void {
+  const modeLabel = info.callType === 'VIDEO' ? 'video' : 'voice';
+  sendPushToUser(calleeId, {
+    title: 'Missed CareNlove Call',
+    body: `${info.callerAlias} tried calling you (${modeLabel}). Tap to view Calls.`,
+    data: {
+      type: 'MISSED_CALL',
+      callId: info.callId,
+      callType: info.callType,
+    },
+  }).catch(() => undefined);
+}
+
+export interface NotificationTemplateDef {
+  id: string;
+  label: string;
+  audience: 'ALL' | 'MALE' | 'FEMALE';
+  title: string;
+  body: string;
+}
+
+export const ADMIN_NOTIFICATION_TEMPLATES: NotificationTemplateDef[] = [
+  {
+    id: 'night_bonus',
+    label: 'Night ₹5/min Audio Bonus (Girls)',
+    audience: 'FEMALE',
+    title: 'Night Bonus Live: ₹5/min Audio!',
+    body: '12 AM – 6 AM IST bonus is active. Go Online now to earn ₹5/min on audio & ₹16/min on video.',
+  },
+  {
+    id: 'daily_free_hearts',
+    label: 'Daily Free Hearts Reminder (Boys)',
+    audience: 'MALE',
+    title: 'Claim Your Daily Free Hearts!',
+    body: 'Open CareNlove Wallet and tap Claim Daily Free Hearts before midnight.',
+  },
+  {
+    id: 'hosts_live',
+    label: 'Verified Hosts Live Now (Boys)',
+    audience: 'MALE',
+    title: 'Verified Hosts Are Online Now',
+    body: 'Malayalam, Tamil & Hindi hosts are live now. First 15s free vibe check awaits!',
+  },
+  {
+    id: 'streak_bonus',
+    label: 'Daily +₹50 Streak Reminder (Girls)',
+    audience: 'FEMALE',
+    title: 'Unlock +₹50 Daily Streak Bonus',
+    body: 'Complete 30 paid talk mins today and claim your extra ₹50 reward in Earnings.',
+  },
+];
+
+export async function broadcastTemplatePush(params: {
+  audience: 'ALL' | 'MALE' | 'FEMALE';
+  title: string;
+  body: string;
+  templateId?: string;
+}): Promise<{ targetUsers: number; tokenUsers: number; userIds: string[] }> {
+  const genderFilter = params.audience === 'ALL' ? '' : `AND u.gender = '${params.audience}'`;
+  const users = await db.query<{ id: string }>(
+    `SELECT id FROM users u WHERE u.is_banned = 0 AND u.deleted_at IS NULL ${genderFilter}`
+  );
+  const tokenRows = await db.query<{ user_id: string }>(
+    `SELECT t.user_id
+     FROM user_push_tokens t
+     JOIN users u ON u.id = t.user_id
+     WHERE u.is_banned = 0 AND u.deleted_at IS NULL ${genderFilter}`
+  );
+
+  for (const row of tokenRows) {
+    sendPushToUser(row.user_id, {
+      title: params.title,
+      body: params.body,
+      data: {
+        type: 'ADMIN_TEMPLATE',
+        templateId: params.templateId ?? 'custom',
+      },
+    }).catch(() => undefined);
+  }
+
+  return {
+    targetUsers: users.length,
+    tokenUsers: tokenRows.length,
+    userIds: users.map((u) => u.id),
+  };
+}

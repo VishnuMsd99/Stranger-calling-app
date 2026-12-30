@@ -126,7 +126,7 @@ export function SparksStripSection({
 
   return (
     <section className="space-y-2.5">
-      <h2 className="text-base font-extrabold text-[#161224] sm:text-lg">Sparks</h2>
+      <h2 className="text-base font-extrabold text-[#161224] sm:text-lg">Vibes</h2>
 
       <div className="flex gap-2.5 overflow-x-auto pb-1">
         {feed.map((entry) => {
@@ -222,11 +222,11 @@ export function LockedSparkModal({
         <div className="mx-auto flex h-20 w-20 items-center justify-center rounded-full bg-gradient-to-br from-[#281A52] to-[#6d28d9] text-white shadow-lg">
           <Lock className="h-8 w-8" />
         </div>
-        <h3 className="mt-4 text-lg font-extrabold text-[#161224]">Sparks are for followers</h3>
+        <h3 className="mt-4 text-lg font-extrabold text-[#161224]">Vibes are for followers</h3>
         <p className="mt-1.5 text-xs leading-relaxed text-[#6b657d]">
           {isPending
-            ? `Request sent. You’ll see ${entry.host.nickname}’s Sparks as soon as they accept.`
-            : `Send a follow request to see ${entry.host.nickname}’s Sparks as soon as they accept.`}
+            ? `Request sent. You’ll see ${entry.host.nickname}’s Vibes as soon as they accept.`
+            : `Send a follow request to see ${entry.host.nickname}’s Vibes as soon as they accept.`}
         </p>
         <button
           type="button"
@@ -290,10 +290,10 @@ export function HostSparksManagerCard({
         <div>
           <h2 className="flex items-center gap-1.5 text-sm font-extrabold text-[#161224]">
             <Sparkles className="h-4 w-4 text-[#6d28d9]" />
-            Private Sparks &amp; Requests
+            Private Vibes &amp; Requests
           </h2>
           <p className="mt-0.5 text-xs text-[#6b657d]">
-            Post 24h private Sparks (mood, voice, photo). Only followers you accept can view them.
+            Post 24h private Vibes (mood, voice, photo). Only followers you accept can view them.
           </p>
         </div>
         <span
@@ -312,7 +312,7 @@ export function HostSparksManagerCard({
           className="btn-press inline-flex flex-1 items-center justify-center gap-1.5 rounded-2xl bg-[#6d28d9] px-4 py-2.5 text-xs font-extrabold text-white hover:brightness-110"
         >
           <Sparkles className="h-3.5 w-3.5" />
-          Add Spark
+          Add Vibe
         </button>
         <button
           type="button"
@@ -466,7 +466,7 @@ export function UserProfileModal({
                   {data.profile.nickname} sent you a Follow Request
                 </p>
                 <p className="mt-0.5 text-[11px] text-[#6b657d]">
-                  Accepting unlocks your private 24h Sparks for them.
+                  Accepting unlocks your private 24h Vibes for them.
                 </p>
                 <div className="mt-2.5 flex gap-2">
                   <button
@@ -584,18 +584,18 @@ export function UserProfileModal({
                       onClick={onOpenComposer}
                       className="btn-press inline-flex w-full items-center justify-center gap-1.5 rounded-xl bg-[#6d28d9] py-2.5 text-xs font-extrabold text-white"
                     >
-                      <Sparkles className="h-3.5 w-3.5" /> + Post Spark
+                      <Sparkles className="h-3.5 w-3.5" /> + Post Vibe
                     </button>
                   ) : null}
                 </div>
               </div>
             </div>
 
-            {/* Girls-Only Sparks Section */}
+            {/* Girls-Only Vibes Section */}
             {data.sparks && (
               <div className="rounded-2xl border border-[#e9e5f2] bg-white p-4">
                 <div className="mb-3 flex items-center justify-between">
-                  <span className="text-xs font-extrabold text-[#161224]">Sparks ({data.sparks.count})</span>
+                  <span className="text-xs font-extrabold text-[#161224]">Vibes ({data.sparks.count})</span>
                   <span className="text-[#6b657d]">
                     {data.sparks.isUnlocked ? <LockOpen className="h-4 w-4 text-[#059669]" /> : <Lock className="h-4 w-4" />}
                   </span>
@@ -604,16 +604,16 @@ export function UserProfileModal({
                 {!data.sparks.isUnlocked ? (
                   <div className="rounded-xl border border-[#e9e5f2] bg-[#f8f9fc] p-4 text-center">
                     <Lock className="mx-auto h-6 w-6 text-[#6d28d9]" />
-                    <p className="mt-2 text-xs font-extrabold text-[#161224]">Sparks are for followers</p>
+                    <p className="mt-2 text-xs font-extrabold text-[#161224]">Vibes are for followers</p>
                     <p className="mt-1 text-[11px] text-[#6b657d]">
                       {data.follow.status === 'PENDING'
-                        ? `Request sent. You’ll see ${data.profile.nickname}’s Sparks as soon as they accept.`
-                        : `Follow ${data.profile.nickname} to view Sparks once accepted.`}
+                        ? `Request sent. You’ll see ${data.profile.nickname}’s Vibes as soon as they accept.`
+                        : `Follow ${data.profile.nickname} to view Vibes once accepted.`}
                     </p>
                   </div>
                 ) : data.sparks.items.length === 0 ? (
                   <p className="rounded-xl bg-[#f8f9fc] p-3 text-xs text-[#6b657d]">
-                    {isSelf ? 'You have no active Sparks yet.' : `${data.profile.nickname} has no active Sparks right now.`}
+                    {isSelf ? 'You have no active Vibes yet.' : `${data.profile.nickname} has no active Vibes right now.`}
                   </p>
                 ) : (
                   <div className="flex gap-2.5 overflow-x-auto pb-1">
@@ -629,7 +629,7 @@ export function UserProfileModal({
                           {isSelf && typeof sp.viewCount === 'number' && <span>👁 {sp.viewCount}</span>}
                         </div>
                         <p className="line-clamp-2 text-xs font-bold">
-                          {sp.caption || (sp.mediaType === 'AUDIO' ? 'Voice Spark' : 'Photo Spark')}
+                          {sp.caption || (sp.mediaType === 'AUDIO' ? 'Voice Vibe' : 'Photo Vibe')}
                         </p>
                       </button>
                     ))}
@@ -1003,11 +1003,11 @@ export function SparkComposerModal({
         },
         token
       );
-      notify('Private Spark posted for 24h!');
+      notify('Private Vibe posted for 24h!');
       onPosted();
       onClose();
     } catch (err) {
-      notify(err instanceof Error ? err.message : 'Failed to post Spark');
+      notify(err instanceof Error ? err.message : 'Failed to post Vibe');
     } finally {
       setSubmitting(false);
     }
@@ -1018,7 +1018,7 @@ export function SparkComposerModal({
       <div className="animate-modal-pop w-full max-w-md rounded-[26px] border border-[#e9e5f2] bg-white p-6 shadow-2xl">
         <div className="mb-4 flex items-center justify-between">
           <div>
-            <h3 className="text-base font-extrabold text-[#161224]">Post a Private Spark</h3>
+            <h3 className="text-base font-extrabold text-[#161224]">Post a Private Vibe</h3>
             <p className="text-[11px] text-[#6b657d]">Locked for 24h · Visible only to approved followers</p>
           </div>
           <button
@@ -1072,7 +1072,7 @@ export function SparkComposerModal({
               ) : (
                 <>
                   <ImageIcon className="mb-1 h-6 w-6" />
-                  Choose Photo for Spark
+                  Choose Photo for Vibe
                 </>
               )}
               <input type="file" accept="image/*" onChange={handlePhoto} className="hidden" />
@@ -1084,7 +1084,7 @@ export function SparkComposerModal({
             maxLength={220}
             value={caption}
             onChange={(e) => setCaption(e.target.value)}
-            placeholder={mediaType === 'TEXT' ? 'Write your Spark mood / status...' : 'Caption (optional)'}
+            placeholder={mediaType === 'TEXT' ? 'Write your Vibe mood / status...' : 'Caption (optional)'}
             className="w-full rounded-2xl border border-[#e9e5f2] bg-[#f8f9fc] p-3 text-xs font-semibold text-[#161224] outline-none focus:border-[#6d28d9] focus:bg-white"
           />
 
@@ -1113,7 +1113,7 @@ export function SparkComposerModal({
             disabled={submitting}
             className="btn-press w-full rounded-2xl bg-[#6d28d9] py-3 text-xs font-extrabold text-white"
           >
-            {submitting ? 'Posting…' : 'Post Private Spark'}
+            {submitting ? 'Posting…' : 'Post Private Vibe'}
           </button>
         </form>
       </div>
@@ -1185,7 +1185,7 @@ export function SparksViewerModal({
               <AvatarArt avatarId={host.avatarId} nickname={host.nickname} size={36} />
               <div>
                 <p className="text-sm font-extrabold">{host.nickname}</p>
-                <p className="text-[10px] text-white/80">✨ Private Spark</p>
+                <p className="text-[10px] text-white/80">✨ Private Vibe</p>
               </div>
             </button>
             <div className="flex items-center gap-1.5">
@@ -1246,7 +1246,7 @@ export function SparksViewerModal({
             </span>
           ) : (
             <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-white/80">
-              <Heart className="h-3 w-3" /> Private 24h Spark
+              <Heart className="h-3 w-3" /> Private 24h Vibe
             </span>
           )}
           <button

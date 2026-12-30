@@ -164,6 +164,7 @@ class AgainTab extends StatelessWidget {
     final mm = (item.durationSeconds ~/ 60).toString().padLeft(2, '0');
     final ss = (item.durationSeconds % 60).toString().padLeft(2, '0');
     final isOnline = item.peer.isOnline;
+    final isMissed = item.status == 'MISSED' || item.status == 'NO_ANSWER' || item.durationSeconds == 0;
 
     return Container(
       margin: const EdgeInsets.only(bottom: 12),
@@ -235,21 +236,52 @@ class AgainTab extends StatelessWidget {
                   ],
                 ),
               ),
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-                decoration: BoxDecoration(
-                  color: AppColors.softViolet,
-                  borderRadius: BorderRadius.circular(8),
-                ),
-                child: Text(
-                  '${item.callType} $mm:$ss',
-                  style: const TextStyle(
-                    fontSize: 10.5,
-                    fontWeight: FontWeight.w800,
-                    color: AppColors.accentViolet,
-                    fontFeatures: AppColors.tabularFigures,
+              Column(
+                crossAxisAlignment: CrossAxisAlignment.end,
+                children: [
+                  if (isMissed) ...[
+                    Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2.5),
+                      decoration: BoxDecoration(
+                        color: AppColors.coralBg,
+                        borderRadius: BorderRadius.circular(999),
+                        border: Border.all(color: AppColors.danger.withValues(alpha: 0.3)),
+                      ),
+                      child: const Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(Icons.call_missed_rounded, size: 11, color: AppColors.danger),
+                          SizedBox(width: 3),
+                          Text(
+                            'Missed',
+                            style: TextStyle(
+                              fontSize: 9.5,
+                              fontWeight: FontWeight.w800,
+                              color: AppColors.danger,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(height: 4),
+                  ],
+                  Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                    decoration: BoxDecoration(
+                      color: AppColors.softViolet,
+                      borderRadius: BorderRadius.circular(8),
+                    ),
+                    child: Text(
+                      '${item.callType} $mm:$ss',
+                      style: const TextStyle(
+                        fontSize: 10.5,
+                        fontWeight: FontWeight.w800,
+                        color: AppColors.accentViolet,
+                        fontFeatures: AppColors.tabularFigures,
+                      ),
+                    ),
                   ),
-                ),
+                ],
               ),
             ],
           ),

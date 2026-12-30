@@ -553,7 +553,7 @@ class HostHomeTab extends StatelessWidget {
                               SizedBox(width: 6),
                               Flexible(
                                 child: Text(
-                                  'Sparks & Requests',
+                                  'Vibes & Requests',
                                   maxLines: 1,
                                   overflow: TextOverflow.ellipsis,
                                   style: TextStyle(
@@ -585,7 +585,7 @@ class HostHomeTab extends StatelessWidget {
                     ),
                     const SizedBox(height: 4),
                     const Text(
-                      'Post 24h private Sparks (mood, voice or photo). Boys must send a Follow Request and wait for your approval.',
+                      'Post 24h private Vibes (mood, voice or photo). Boys must send a Follow Request and wait for your approval.',
                       style: TextStyle(fontSize: 11.5, color: AppColors.textMuted, height: 1.35),
                     ),
                     const SizedBox(height: 12),
@@ -600,7 +600,7 @@ class HostHomeTab extends StatelessWidget {
                               shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
                             ),
                             icon: const Icon(Icons.add_circle_outline_rounded, size: 17),
-                            label: const Text('Add Spark', style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w800)),
+                            label: const Text('Add Vibe', style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w800)),
                           ),
                         ),
                         const SizedBox(width: 8),

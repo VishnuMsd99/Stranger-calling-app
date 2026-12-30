@@ -818,12 +818,20 @@ void main() {
     await tester.pump();
     expect(find.text('Pay ₹99'), findsOneWidget);
     await tester.scrollUntilVisible(
-      find.text('Recent Statement'),
+      find.text('Help & Support'),
       200,
       scrollable: find.byType(Scrollable).first,
     );
+    await tester.drag(find.byType(Scrollable).first, const Offset(0, -120));
+    await tester.pumpAndSettle();
     expect(find.text('Have a promo code?'), findsOneWidget);
     expect(find.text('Recent Statement'), findsOneWidget);
+    expect(find.text('Protected Wallet & Billing Support'), findsOneWidget);
+    await tester.tap(find.text('Help & Support'));
+    await tester.pumpAndSettle();
+    expect(find.text('Wallet & Billing Support'), findsOneWidget);
+    await tester.tap(find.byIcon(Icons.close_rounded));
+    await tester.pumpAndSettle();
   });
 
   testWidgets('PreCallMatchingScreen shows Searching then No Hosts Online with Go Back Home button', (tester) async {
@@ -2073,15 +2081,15 @@ void main() {
     );
     await tester.pump();
 
-    // Sparks strip sits above Host Live with centered name & + Follow pill
-    expect(find.text('Sparks'), findsOneWidget);
+    // Vibes strip sits above Host Live with centered name & + Follow pill
+    expect(find.text('Vibes'), findsOneWidget);
     expect(find.text('+ Follow'), findsOneWidget);
 
-    // Tap Lock icon on the Spark card -> opens "Sparks are for followers" bottom sheet
+    // Tap Lock icon on the Vibe card -> opens "Vibes are for followers" bottom sheet
     await tester.tap(find.byIcon(Icons.lock_rounded).first);
     await tester.pumpAndSettle();
 
-    expect(find.text('Sparks are for followers'), findsOneWidget);
+    expect(find.text('Vibes are for followers'), findsOneWidget);
 
     // Tap Follow inside the lock sheet -> flips to Requested
     await tester.tap(find.text('Follow').last);
@@ -2100,9 +2108,9 @@ void main() {
     expect(find.text('Video Call'), findsOneWidget);
 
     final profileList = find.byType(Scrollable).first;
-    await tester.scrollUntilVisible(find.text('Sparks are for followers'), 200, scrollable: profileList);
+    await tester.scrollUntilVisible(find.text('Vibes are for followers'), 200, scrollable: profileList);
     await tester.pumpAndSettle();
-    expect(find.text('Sparks are for followers'), findsOneWidget);
+    expect(find.text('Vibes are for followers'), findsOneWidget);
 
     await tester.tap(find.text('Reviews (1)'));
     await tester.pumpAndSettle();
@@ -2179,6 +2187,34 @@ void main() {
     expect(find.text('Call'), findsNothing);
     expect(find.text('Video'), findsNothing);
     expect(find.text('Arjun_99'), findsOneWidget);
+
+    // 2b) Missed call shows Missed pill on Calls tab (and no outgoing Call button for Girls)
+    girlState.recentCalls = [
+      RecentCallItem(
+        callId: 'missed-call-1',
+        callType: 'AUDIO',
+        matchMode: 'DIRECT',
+        status: 'MISSED',
+        durationSeconds: 0,
+        coinsCharged: 0,
+        hostEarnedPaise: 0,
+        startedAt: '2026-12-30 18:00',
+        isInitiator: false,
+        isFavorite: false,
+        peer: _makePeer(id: 'm-pinned-1', gender: 'MALE', nickname: 'Arjun_99'),
+      ),
+    ];
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: buildWebtoolinerTheme(),
+        home: HomeShell(appState: girlState),
+      ),
+    );
+    await tester.tap(find.text('Calls'));
+    await tester.pumpAndSettle();
+    expect(find.text('Missed'), findsOneWidget);
+    expect(find.text('Audio'), findsNothing);
+    expect(find.text('Video'), findsNothing);
 
     // 3) ActiveCallScreen shows Safety Notice scrolling ticker for both Male & Female and handles backgrounding
     final boySession = _makeSession(diyaHost, callType: 'AUDIO');

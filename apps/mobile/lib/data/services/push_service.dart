@@ -21,6 +21,20 @@ class PushService {
   static bool _initialized = false;
   static StreamSubscription<String>? _tokenSub;
   static StreamSubscription<RemoteMessage>? _fgSub;
+  static StreamSubscription<RemoteMessage>? _openSub;
+
+  static Map<String, dynamic> _extractPayload(RemoteMessage msg) {
+    final merged = Map<String, dynamic>.from(msg.data);
+    final nTitle = msg.notification?.title?.trim();
+    final nBody = msg.notification?.body?.trim();
+    if (nTitle != null && nTitle.isNotEmpty && !merged.containsKey('title')) {
+      merged['title'] = nTitle;
+    }
+    if (nBody != null && nBody.isNotEmpty && !merged.containsKey('body')) {
+      merged['body'] = nBody;
+    }
+    return merged;
+  }
 
   static Future<void> registerForUser({
     required String authToken,
@@ -58,8 +72,17 @@ class PushService {
 
       await _fgSub?.cancel();
       _fgSub = FirebaseMessaging.onMessage.listen((msg) {
-        if (onForegroundData != null && msg.data.isNotEmpty) {
-          onForegroundData(Map<String, dynamic>.from(msg.data));
+        final payload = _extractPayload(msg);
+        if (onForegroundData != null && payload.isNotEmpty) {
+          onForegroundData(payload);
+        }
+      });
+
+      await _openSub?.cancel();
+      _openSub = FirebaseMessaging.onMessageOpenedApp.listen((msg) {
+        final payload = _extractPayload(msg);
+        if (onForegroundData != null && payload.isNotEmpty) {
+          onForegroundData(payload);
         }
       });
     } catch (_) {
