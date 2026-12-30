@@ -104,7 +104,9 @@ class AgainTab extends StatelessWidget {
                     const SizedBox(width: 8),
                     if (!isFemale && inv.status == 'MUTUAL') ...[
                       ElevatedButton(
-                        onPressed: () => appState.startDirectCall(inv.peer.id, 'AUDIO', topic: inv.topic),
+                        onPressed: (inv.peer.isOnline && !inv.peer.isBusy)
+                            ? () => appState.startDirectCall(inv.peer.id, 'AUDIO', topic: inv.topic)
+                            : null,
                         style: ElevatedButton.styleFrom(
                           minimumSize: const Size(64, 38),
                           padding: const EdgeInsets.symmetric(horizontal: 14),
@@ -331,7 +333,9 @@ class AgainTab extends StatelessWidget {
                 if (item.peer.acceptsAudio)
                   Expanded(
                     child: ElevatedButton.icon(
-                      onPressed: () => appState.startDirectCall(item.peer.id, 'AUDIO'),
+                      onPressed: (isOnline && !item.peer.isBusy)
+                          ? () => appState.startDirectCall(item.peer.id, 'AUDIO')
+                          : null,
                       icon: const Icon(Icons.call_rounded, size: 16),
                       label: const Text('Audio'),
                       style: ElevatedButton.styleFrom(minimumSize: const Size(0, 44)),
@@ -341,7 +345,9 @@ class AgainTab extends StatelessWidget {
                 if (item.peer.acceptsVideo)
                   Expanded(
                     child: OutlinedButton.icon(
-                      onPressed: () => appState.startDirectCall(item.peer.id, 'VIDEO'),
+                      onPressed: (isOnline && !item.peer.isBusy)
+                          ? () => appState.startDirectCall(item.peer.id, 'VIDEO')
+                          : null,
                       icon: const Icon(Icons.videocam_outlined, size: 17),
                       label: const Text('Video'),
                       style: OutlinedButton.styleFrom(minimumSize: const Size(0, 44)),

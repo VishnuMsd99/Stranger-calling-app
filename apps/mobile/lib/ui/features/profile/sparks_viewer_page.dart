@@ -386,10 +386,12 @@ class _SparksViewerPageState extends State<SparksViewerPage> {
                             if (widget.host.acceptsAudio)
                               Expanded(
                                 child: ElevatedButton.icon(
-                                  onPressed: () {
-                                    Navigator.of(context).pop();
-                                    widget.appState.startDirectCall(widget.host.id, 'AUDIO');
-                                  },
+                                  onPressed: (!widget.host.isOnline || widget.host.isBusy)
+                                      ? null
+                                      : () {
+                                          Navigator.of(context).pop();
+                                          widget.appState.startDirectCall(widget.host.id, 'AUDIO');
+                                        },
                                   style: ElevatedButton.styleFrom(
                                     backgroundColor: Colors.white,
                                     foregroundColor: AppColors.primaryPlum,
@@ -404,10 +406,12 @@ class _SparksViewerPageState extends State<SparksViewerPage> {
                             if (widget.host.acceptsVideo)
                               Expanded(
                                 child: ElevatedButton.icon(
-                                  onPressed: () {
-                                    Navigator.of(context).pop();
-                                    widget.appState.startDirectCall(widget.host.id, 'VIDEO');
-                                  },
+                                  onPressed: (!widget.host.isOnline || widget.host.isBusy)
+                                      ? null
+                                      : () {
+                                          Navigator.of(context).pop();
+                                          widget.appState.startDirectCall(widget.host.id, 'VIDEO');
+                                        },
                                   style: ElevatedButton.styleFrom(
                                     backgroundColor: AppColors.coral,
                                     foregroundColor: Colors.white,

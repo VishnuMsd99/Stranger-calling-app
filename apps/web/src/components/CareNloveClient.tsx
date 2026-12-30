@@ -4229,12 +4229,10 @@ export default function CareNloveClient({ seoLanding }: { seoLanding?: React.Rea
                         ) : (
                           <button
                             type="button"
-                            onClick={() =>
-                              startDirectCall(host.id, host.acceptsAudio === false ? 'VIDEO' : 'AUDIO', host.moods[0])
-                            }
-                            className="btn-press rounded-xl bg-[#f0edff] px-3 py-2 text-xs font-bold text-[#5833c6]"
+                            disabled
+                            className="cursor-not-allowed rounded-xl bg-[#f4f2f7] px-3 py-2 text-xs font-bold text-[#6e6782] opacity-70"
                           >
-                            {host.acceptsAudio === false ? 'Ring Video' : 'Ring'}
+                            Offline
                           </button>
                         )}
                       </div>
@@ -4431,15 +4429,17 @@ export default function CareNloveClient({ seoLanding }: { seoLanding?: React.Rea
                       {!isFemaleUser && item.status === 'MUTUAL' && (
                         <>
                           <button
+                            disabled={!item.peer.isOnline || item.peer.isBusy}
                             onClick={() => startDirectCall(item.peer.id, 'AUDIO', item.topic)}
-                            className="btn-press inline-flex flex-1 items-center justify-center gap-1.5 rounded-xl bg-[#6845d7] px-3 py-2 text-xs font-bold text-white"
+                            className="btn-press inline-flex flex-1 items-center justify-center gap-1.5 rounded-xl bg-[#6845d7] px-3 py-2 text-xs font-bold text-white disabled:cursor-not-allowed disabled:opacity-45"
                           >
                             <PhoneCall className="h-3.5 w-3.5" />
                             Audio
                           </button>
                           <button
+                            disabled={!item.peer.isOnline || item.peer.isBusy}
                             onClick={() => startDirectCall(item.peer.id, 'VIDEO', item.topic)}
-                            className="btn-press inline-flex flex-1 items-center justify-center gap-1.5 rounded-xl bg-[#f0edff] px-3 py-2 text-xs font-bold text-[#5833c6]"
+                            className="btn-press inline-flex flex-1 items-center justify-center gap-1.5 rounded-xl bg-[#f0edff] px-3 py-2 text-xs font-bold text-[#5833c6] disabled:cursor-not-allowed disabled:opacity-45"
                           >
                             <Video className="h-3.5 w-3.5" />
                             Video
@@ -4558,8 +4558,9 @@ export default function CareNloveClient({ seoLanding }: { seoLanding?: React.Rea
                         </button>
                         {!isFemaleUser && item.peer.acceptsAudio !== false && (
                           <button
+                            disabled={!item.peer.isOnline || item.peer.isBusy}
                             onClick={() => startDirectCall(item.peer.id, 'AUDIO', item.peer.moods?.[0])}
-                            className="btn-press inline-flex flex-1 items-center justify-center gap-1.5 rounded-xl bg-[#6845d7] px-3.5 py-2 text-xs font-bold text-white sm:flex-initial"
+                            className="btn-press inline-flex flex-1 items-center justify-center gap-1.5 rounded-xl bg-[#6845d7] px-3.5 py-2 text-xs font-bold text-white disabled:cursor-not-allowed disabled:opacity-45 sm:flex-initial"
                           >
                             <PhoneCall className="h-3.5 w-3.5" />
                             Audio
@@ -4567,8 +4568,9 @@ export default function CareNloveClient({ seoLanding }: { seoLanding?: React.Rea
                         )}
                         {!isFemaleUser && item.peer.acceptsVideo !== false && (
                           <button
+                            disabled={!item.peer.isOnline || item.peer.isBusy}
                             onClick={() => startDirectCall(item.peer.id, 'VIDEO', item.peer.moods?.[0])}
-                            className="btn-press inline-flex flex-1 items-center justify-center gap-1.5 rounded-xl bg-[#f0edff] px-3.5 py-2 text-xs font-bold text-[#5833c6] sm:flex-initial"
+                            className="btn-press inline-flex flex-1 items-center justify-center gap-1.5 rounded-xl bg-[#f0edff] px-3.5 py-2 text-xs font-bold text-[#5833c6] disabled:cursor-not-allowed disabled:opacity-45 sm:flex-initial"
                           >
                             <Video className="h-3.5 w-3.5" />
                             Video
@@ -4839,16 +4841,11 @@ export default function CareNloveClient({ seoLanding }: { seoLanding?: React.Rea
                               </button>
                               {!isFemaleUser && (
                                 <button
-                                  onClick={() =>
-                                    startDirectCall(
-                                      fav.id,
-                                      fav.acceptsAudio === false ? 'VIDEO' : 'AUDIO',
-                                      fav.moods?.[0]
-                                    )
-                                  }
-                                  className="btn-press rounded-xl bg-[#f0edff] px-3 py-2 text-xs font-bold text-[#5833c6]"
+                                  type="button"
+                                  disabled
+                                  className="cursor-not-allowed rounded-xl bg-[#f4f2f7] px-3 py-2 text-xs font-bold text-[#6e6782] opacity-70"
                                 >
-                                  {fav.acceptsAudio === false ? 'Ring Video' : 'Ring'}
+                                  Offline
                                 </button>
                               )}
                             </div>

@@ -259,7 +259,7 @@ class _UserProfilePageState extends State<UserProfilePage> {
                   acceptsVideo: data.profile.acceptsVideo,
                   audioPerSec: audioPerSec,
                   videoPerSec: videoPerSec,
-                  onAudioTap: data.profile.isBusy
+                  onAudioTap: (!data.profile.isOnline || data.profile.isBusy)
                       ? null
                       : () async {
                           try {
@@ -273,7 +273,7 @@ class _UserProfilePageState extends State<UserProfilePage> {
                             }
                           }
                         },
-                  onVideoTap: data.profile.isBusy
+                  onVideoTap: (!data.profile.isOnline || data.profile.isBusy)
                       ? null
                       : () async {
                           try {

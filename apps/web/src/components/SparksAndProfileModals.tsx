@@ -732,12 +732,12 @@ export function UserProfileModal({
                   {data.profile.acceptsAudio && (
                     <button
                       type="button"
-                      disabled={data.profile.isBusy}
+                      disabled={!data.profile.isOnline || data.profile.isBusy}
                       onClick={() => {
                         onClose();
                         onStartCall(data.profile.id, 'AUDIO');
                       }}
-                      className="btn-press flex min-h-[48px] flex-1 items-center justify-center gap-2 rounded-2xl border border-[#6d28d9] bg-[#6d28d9] py-3 text-xs font-extrabold text-white disabled:opacity-45"
+                      className="btn-press flex min-h-[48px] flex-1 items-center justify-center gap-2 rounded-2xl border border-[#6d28d9] bg-[#6d28d9] py-3 text-xs font-extrabold text-white disabled:cursor-not-allowed disabled:opacity-45"
                     >
                       <PhoneCall className="h-4 w-4 shrink-0" />
                       <span>Audio</span>
@@ -746,12 +746,12 @@ export function UserProfileModal({
                   {data.profile.acceptsVideo && (
                     <button
                       type="button"
-                      disabled={data.profile.isBusy}
+                      disabled={!data.profile.isOnline || data.profile.isBusy}
                       onClick={() => {
                         onClose();
                         onStartCall(data.profile.id, 'VIDEO');
                       }}
-                      className="btn-press flex min-h-[48px] flex-1 items-center justify-center gap-2 rounded-2xl border border-[#6d28d9] bg-[#f3eeff] py-3 text-xs font-extrabold text-[#6d28d9] disabled:opacity-45"
+                      className="btn-press flex min-h-[48px] flex-1 items-center justify-center gap-2 rounded-2xl border border-[#6d28d9] bg-[#f3eeff] py-3 text-xs font-extrabold text-[#6d28d9] disabled:cursor-not-allowed disabled:opacity-45"
                     >
                       <Video className="h-4 w-4 shrink-0" />
                       <span>Video Call</span>

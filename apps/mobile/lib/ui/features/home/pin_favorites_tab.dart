@@ -212,14 +212,14 @@ class _PinFavoritesTabState extends State<PinFavoritesTab> {
                 ),
                 if (!isFemale)
                   ElevatedButton(
-                    onPressed: fav.isBusy
+                    onPressed: (!online || fav.isBusy)
                         ? null
                         : () => widget.appState.startDirectCall(
                               fav.id,
                               fav.acceptsAudio ? 'AUDIO' : 'VIDEO',
                             ),
                     style: ElevatedButton.styleFrom(minimumSize: const Size(68, 44)),
-                    child: Text(fav.acceptsAudio ? 'Call' : 'Video'),
+                    child: Text(!online ? 'Offline' : (fav.acceptsAudio ? 'Call' : 'Video')),
                   ),
               ],
             ),

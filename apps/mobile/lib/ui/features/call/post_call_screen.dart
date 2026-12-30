@@ -704,11 +704,13 @@ class _PostCallScreenState extends State<PostCallScreen> {
                 children: [
                   Expanded(
                     child: ElevatedButton.icon(
-                      onPressed: () {
-                        final peer = widget.summary.peer;
-                        widget.appState.dismissReceipt();
-                        widget.appState.startDirectCall(peer.id, widget.summary.callType);
-                      },
+                      onPressed: (!widget.summary.peer.isOnline || widget.summary.peer.isBusy)
+                          ? null
+                          : () {
+                              final peer = widget.summary.peer;
+                              widget.appState.dismissReceipt();
+                              widget.appState.startDirectCall(peer.id, widget.summary.callType);
+                            },
                       icon: const Icon(Icons.call_rounded, size: 17),
                       label: const Text('Call Again'),
                     ),

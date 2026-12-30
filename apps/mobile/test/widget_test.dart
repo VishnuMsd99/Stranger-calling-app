@@ -2590,4 +2590,61 @@ void main() {
     await tester.pump();
     state.dispose();
   });
+
+  testWidgets('Offline hosts disable Audio/Video buttons and block startDirectCall', (tester) async {
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.reset);
+
+    const offlineHost = PublicProfile(
+      id: 'f-off-1',
+      publicHandle: 'KD-FOFF',
+      nickname: 'Diya_Off',
+      gender: 'FEMALE',
+      role: 'HOST',
+      languages: ['ml'],
+      moods: ['Chill Talk'],
+      avatarId: 'av-2',
+      bio: 'Malayalam friendly talk',
+      isVerifiedHost: true,
+      trustScore: 100,
+      isOnline: false,
+      isBusy: false,
+    );
+    final state = AppState()
+      ..initialized = true
+      ..token = 'preview-demo-token'
+      ..me = _makeSelf(id: 'm-off-test', gender: 'MALE', nickname: 'Arjun_99')
+      ..hosts = [offlineHost];
+
+    // Direct call call-site guard returns false for offline hosts
+    final started = await state.startDirectCall('f-off-1', 'AUDIO');
+    expect(started, isFalse);
+    expect(state.activeCall, isNull);
+
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: buildWebtoolinerTheme(),
+        home: HomeShell(appState: state),
+      ),
+    );
+    await tester.pump();
+
+    expect(find.text('Diya_Off'), findsOneWidget);
+    expect(find.text('Offline'), findsOneWidget);
+
+    final audioBtn = tester.widget<ElevatedButton>(
+      find.ancestor(of: find.text('Audio'), matching: find.byType(ElevatedButton)).first,
+    );
+    final videoBtn = tester.widget<OutlinedButton>(
+      find.ancestor(of: find.text('Video Call'), matching: find.byType(OutlinedButton)).first,
+    );
+    expect(audioBtn.onPressed, isNull);
+    expect(videoBtn.onPressed, isNull);
+
+    await tester.pump(const Duration(seconds: 5));
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pump();
+    state.dispose();
+  });
 }

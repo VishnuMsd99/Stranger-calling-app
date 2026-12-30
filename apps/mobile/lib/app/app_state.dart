@@ -1276,6 +1276,37 @@ class AppState extends ChangeNotifier {
   Future<bool> startDirectCall(String calleeId, String callType, {String? topic}) async {
     if (token == null) return false;
     if (me?.isFemale ?? false) return false;
+    PublicProfile? knownPeer;
+    for (final h in hosts) {
+      if (h.id == calleeId) {
+        knownPeer = h;
+        break;
+      }
+    }
+    if (knownPeer == null) {
+      for (final f in favorites) {
+        if (f.id == calleeId) {
+          knownPeer = f;
+          break;
+        }
+      }
+    }
+    if (knownPeer == null) {
+      for (final r in recentCalls) {
+        if (r.peer.id == calleeId) {
+          knownPeer = r.peer;
+          break;
+        }
+      }
+    }
+    if (knownPeer != null && !knownPeer.isOnline) {
+      showNotice('${knownPeer.nickname} is currently offline.');
+      return false;
+    }
+    if (knownPeer != null && knownPeer.isBusy) {
+      showNotice('${knownPeer.nickname} is currently in another call.');
+      return false;
+    }
     if ((me?.isMale ?? false) && !hasSufficientCoinsForCall(callType)) {
       redirectToWalletForRecharge(callType);
       return false;

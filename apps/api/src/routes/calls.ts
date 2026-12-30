@@ -459,6 +459,10 @@ callsRouter.post('/start', requireUser, async (req: AuthenticatedRequest, res) =
       res.status(404).json({ error: 'Host not available' });
       return;
     }
+    if (!callee.is_online) {
+      res.status(409).json({ error: `${callee.nickname} is currently offline.` });
+      return;
+    }
     if (callee.is_busy) {
       res.status(409).json({ error: 'Host is currently in another call' });
       return;

@@ -800,7 +800,7 @@ class _ProfileTabState extends State<ProfileTab> {
                         return InkWell(
                           borderRadius: BorderRadius.circular(16),
                           onTap: () {
-                            if (isFemale) {
+                            if (isFemale || !f.isOnline || f.isBusy) {
                               Navigator.of(context).push<void>(
                                 MaterialPageRoute<void>(
                                   builder: (_) => UserProfilePage(appState: appState, userId: f.id),
