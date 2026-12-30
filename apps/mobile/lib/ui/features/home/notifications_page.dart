@@ -190,7 +190,7 @@ class NotificationsPage extends StatelessWidget {
                           iconBg: AppColors.coralBg,
                           title: '${host.nickname} is online now',
                           subtitle: host.bio.isNotEmpty ? host.bio : 'Available for a private call',
-                          badge: 'Live',
+                          badge: 'Online',
                           onTap: () {
                             Navigator.of(context).pop();
                             onOpenTab(2);

@@ -2148,6 +2148,7 @@ void main() {
 
     expect(find.text('1 heart/sec'), findsOneWidget);
     expect(find.text('5 hearts/sec'), findsOneWidget);
+    expect(find.text('● Online'), findsOneWidget);
     expect(find.text('Audio'), findsOneWidget);
     expect(find.text('Video Call'), findsOneWidget);
 

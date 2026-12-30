@@ -152,7 +152,7 @@ class _HomeShellState extends State<HomeShell> {
                             !me.isVerifiedHost
                                 ? 'KYC Pending'
                                 : me.isOnline
-                                    ? 'Live'
+                                    ? 'Online'
                                     : 'Offline',
                             style: TextStyle(
                               fontSize: 11.5,

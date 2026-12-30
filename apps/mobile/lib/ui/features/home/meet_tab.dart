@@ -951,7 +951,7 @@ class _MeetTabState extends State<MeetTab> {
                                       ),
                                     ),
                                     child: Text(
-                                      !h.isOnline ? 'Offline' : (h.isBusy ? 'Busy' : '● Live'),
+                                      !h.isOnline ? 'Offline' : (h.isBusy ? 'Busy' : '● Online'),
                                       style: TextStyle(
                                         fontSize: 9.5,
                                         fontWeight: FontWeight.w800,

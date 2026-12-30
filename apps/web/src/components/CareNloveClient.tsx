@@ -2121,7 +2121,7 @@ export default function CareNloveClient({ seoLanding }: { seoLanding?: React.Rea
                                 isLive ? 'bg-[#107758]' : host.isBusy ? 'bg-[#f59e0b]' : 'bg-[#6e6782]'
                               }`}
                             >
-                              {isLive ? 'Live' : host.isBusy ? 'Busy' : 'Offline'}
+                              {isLive ? 'Online' : host.isBusy ? 'Busy' : 'Offline'}
                             </span>
                           </div>
 
