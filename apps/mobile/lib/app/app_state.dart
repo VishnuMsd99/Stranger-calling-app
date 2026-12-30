@@ -950,7 +950,9 @@ class AppState extends ChangeNotifier {
           ),
         )
         .toList();
-    pendingFollowRequestsCount = _previewIncomingReqMap.values.where((v) => v == 'PENDING').length;
+    pendingFollowRequestsCount = (me?.isFemale ?? false)
+        ? _previewIncomingReqMap.values.where((v) => v == 'PENDING').length
+        : 0;
     notifyListeners();
   }
 
@@ -1047,7 +1049,21 @@ class AppState extends ChangeNotifier {
             ),
           )
           .toList();
-      return FollowRequestsSnapshot(requests: reqs, followers: fols);
+      final followingList = sparksFeed
+          .where((e) => _previewFollowMap[e.host.id] == 'PENDING' || _previewFollowMap[e.host.id] == 'ACCEPTED')
+          .map(
+            (e) => FollowRequestEntry(
+              profile: e.host,
+              status: _previewFollowMap[e.host.id] ?? 'PENDING',
+              requestedAt: DateTime.now().toIso8601String(),
+            ),
+          )
+          .toList();
+      return FollowRequestsSnapshot(
+        requests: reqs,
+        followers: fols,
+        following: followingList,
+      );
     }
     return profileRepo.fetchFollowRequests(t);
   }

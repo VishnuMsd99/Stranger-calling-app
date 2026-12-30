@@ -392,15 +392,16 @@ class _SparksComposerSheetState extends State<_SparksComposerSheet> {
             const SizedBox(height: 8),
 
             // Tone Picker
-            Row(
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              crossAxisAlignment: WrapCrossAlignment.center,
               children: [
                 const Text('Card Vibe:', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: AppColors.textMuted)),
-                const SizedBox(width: 10),
                 for (final t in tones)
                   GestureDetector(
                     onTap: () => setState(() => _tone = t.id),
                     child: Container(
-                      margin: const EdgeInsets.only(right: 8),
                       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
                       decoration: BoxDecoration(
                         color: t.color,

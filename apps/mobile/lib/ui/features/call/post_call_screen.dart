@@ -82,6 +82,9 @@ class _PostCallScreenState extends State<PostCallScreen> {
     final token = widget.appState.token;
     if (token == null || _selectedIssue.isEmpty) return;
     if (token == 'preview-demo-token') {
+      widget.appState.showNotice(
+        block ? 'Reported & blocked ${widget.summary.peer.nickname}' : 'Safety report submitted',
+      );
       if (block) {
         widget.appState.dismissReceipt();
       } else if (mounted) {
@@ -99,10 +102,19 @@ class _PostCallScreenState extends State<PostCallScreen> {
         details: _issueDetailsCtrl.text.trim(),
         blockUser: block,
       );
+      widget.appState.showNotice(
+        block ? 'Reported & blocked ${widget.summary.peer.nickname}' : 'Safety report submitted',
+      );
       if (block) {
         widget.appState.dismissReceipt();
       } else if (mounted) {
         setState(() => _reviewSubmitted = true);
+      }
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(e.toString().replaceFirst('Exception: ', ''))),
+        );
       }
     } finally {
       if (mounted) setState(() => _busy = false);

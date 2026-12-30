@@ -465,7 +465,7 @@ class _UserProfilePageState extends State<UserProfilePage> {
                       ),
 
                       // Incoming Follow Request Banner (Girl viewing Boy who requested to follow)
-                      if (data.incomingFollowStatus == 'PENDING')
+                      if ((me?.isFemale ?? false) && data.incomingFollowStatus == 'PENDING')
                         Padding(
                           padding: const EdgeInsets.fromLTRB(16, 14, 16, 0),
                           child: Container(
@@ -582,7 +582,7 @@ class _UserProfilePageState extends State<UserProfilePage> {
                             ],
                             const SizedBox(height: 16),
 
-                            if (!isSelf)
+                            if (!isSelf && !(me?.isFemale ?? false) && data.profile.gender == 'FEMALE')
                               SizedBox(
                                 width: double.infinity,
                                 height: 46,

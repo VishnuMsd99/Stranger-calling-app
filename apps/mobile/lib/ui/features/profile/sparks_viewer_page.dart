@@ -9,6 +9,7 @@ import '../../../app/theme.dart';
 import '../../../data/models/profile_social_models.dart';
 import '../../../data/models/user_profile.dart';
 import '../../core/avatar_art.dart';
+import 'user_profile_page.dart';
 
 class SparksViewerPage extends StatefulWidget {
   const SparksViewerPage({
@@ -276,62 +277,87 @@ class _SparksViewerPageState extends State<SparksViewerPage> {
                   padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 4),
                   child: Row(
                     children: [
-                      InkWell(
-                        onTap: () {
-                          if (widget.onOpenProfile != null) {
-                            Navigator.of(context).pop();
-                            widget.onOpenProfile!();
-                          }
-                        },
-                        borderRadius: BorderRadius.circular(999),
-                        child: Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            AvatarArt(avatarId: widget.host.avatarId, nickname: widget.host.nickname, size: 38),
-                            const SizedBox(width: 10),
-                            Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Row(
-                                  mainAxisSize: MainAxisSize.min,
+                      Expanded(
+                        child: InkWell(
+                          onTap: () {
+                            if (widget.onOpenProfile != null) {
+                              Navigator.of(context).pop();
+                              widget.onOpenProfile!();
+                            }
+                          },
+                          borderRadius: BorderRadius.circular(999),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              AvatarArt(avatarId: widget.host.avatarId, nickname: widget.host.nickname, size: 36),
+                              const SizedBox(width: 8),
+                              Expanded(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
                                   children: [
-                                    Text(
-                                      widget.host.nickname,
-                                      style: const TextStyle(
-                                        color: Colors.white,
-                                        fontSize: 14.5,
-                                        fontWeight: FontWeight.w800,
-                                      ),
+                                    Row(
+                                      mainAxisSize: MainAxisSize.min,
+                                      children: [
+                                        Flexible(
+                                          child: Text(
+                                            widget.host.nickname,
+                                            maxLines: 1,
+                                            overflow: TextOverflow.ellipsis,
+                                            style: const TextStyle(
+                                              color: Colors.white,
+                                              fontSize: 14,
+                                              fontWeight: FontWeight.w800,
+                                            ),
+                                          ),
+                                        ),
+                                        if (widget.host.isVerifiedHost) ...[
+                                          const SizedBox(width: 4),
+                                          const Icon(Icons.verified_rounded, size: 14, color: Color(0xFF6EE7B7)),
+                                        ],
+                                      ],
                                     ),
-                                    if (widget.host.isVerifiedHost) ...[
-                                      const SizedBox(width: 4),
-                                      const Icon(Icons.verified_rounded, size: 14, color: Color(0xFF6EE7B7)),
-                                    ],
+                                    Text(
+                                      '✨ Vibe · ${_timeAgoLabel(spark.createdAt)}',
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: TextStyle(color: Colors.white.withValues(alpha: 0.78), fontSize: 11),
+                                    ),
                                   ],
                                 ),
-                                Text(
-                                  '✨ Vibe · ${_timeAgoLabel(spark.createdAt)}',
-                                  style: TextStyle(color: Colors.white.withValues(alpha: 0.78), fontSize: 11),
-                                ),
-                              ],
-                            ),
-                          ],
+                              ),
+                            ],
+                          ),
                         ),
                       ),
-                      const Spacer(),
-                      if (widget.onOpenProfile != null)
-                        TextButton(
+                      const SizedBox(width: 6),
+                      if (!isMine || widget.onOpenProfile != null)
+                        TextButton.icon(
                           onPressed: () {
-                            Navigator.of(context).pop();
-                            widget.onOpenProfile!();
+                            if (widget.onOpenProfile != null) {
+                              Navigator.of(context).pop();
+                              widget.onOpenProfile!();
+                            } else {
+                              Navigator.of(context).push<void>(
+                                MaterialPageRoute<void>(
+                                  builder: (_) => UserProfilePage(
+                                    appState: widget.appState,
+                                    userId: widget.host.id,
+                                  ),
+                                ),
+                              );
+                            }
                           },
                           style: TextButton.styleFrom(
                             foregroundColor: Colors.white,
-                            backgroundColor: Colors.white.withValues(alpha: 0.14),
-                            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                            backgroundColor: Colors.white.withValues(alpha: 0.16),
+                            padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 5),
                             minimumSize: Size.zero,
                           ),
-                          child: const Text('Profile', style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w800)),
+                          icon: const Icon(Icons.person_rounded, size: 14, color: Colors.white),
+                          label: const Text(
+                            'View Profile',
+                            style: TextStyle(fontSize: 11, fontWeight: FontWeight.w800),
+                          ),
                         ),
                       if (isMine) ...[
                         const SizedBox(width: 6),

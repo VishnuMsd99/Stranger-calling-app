@@ -128,7 +128,7 @@ profilesRouter.get('/sparks/feed', requireUser, async (req: AuthenticatedRequest
 
   res.json({
     feed,
-    pendingFollowRequestsCount: Number(pendingReqRow?.cnt ?? 0),
+    pendingFollowRequestsCount: me.gender === 'FEMALE' ? Number(pendingReqRow?.cnt ?? 0) : 0,
   });
 });
 
@@ -483,6 +483,10 @@ profilesRouter.post('/:userId/follow', requireUser, async (req: AuthenticatedReq
   );
   if (!target) {
     res.status(404).json({ error: 'Profile not found' });
+    return;
+  }
+  if (me.gender !== 'MALE' || target.gender !== 'FEMALE') {
+    res.status(403).json({ error: 'Only callers can send follow requests to hosts' });
     return;
   }
   if (await isBlockedBetween(me.id, targetUserId)) {

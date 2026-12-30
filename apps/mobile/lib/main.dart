@@ -13,6 +13,7 @@ import 'app/theme.dart';
 import 'l10n/app_localizations.dart';
 import 'ui/core/carenlove_splash.dart';
 import 'ui/features/call/active_call_screen.dart';
+import 'ui/features/call/incoming_call_screen.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -75,6 +76,7 @@ class _WebtoolinerAppState extends State<WebtoolinerApp> with WidgetsBindingObse
       listenable: widget.appState,
       builder: (context, _) {
         final liveCall = widget.appState.activeCall;
+        final incomingCall = widget.appState.incomingCall;
         return MaterialApp.router(
           title: 'CareNlove',
           debugShowCheckedModeBanner: false,
@@ -94,29 +96,47 @@ class _WebtoolinerAppState extends State<WebtoolinerApp> with WidgetsBindingObse
           builder: (context, child) => CareNloveSplashGate(
             appState: widget.appState,
             isFirstLaunch: widget.isFirstLaunch,
-            child: Stack(
-              children: [
-                child ?? const SizedBox.shrink(),
-                if (liveCall != null && widget.appState.me != null)
-                  Positioned.fill(
-                    child: Offstage(
-                      offstage: widget.appState.callMinimized,
+            child: CareNloveIncomingOverlayScope(
+              child: Stack(
+                children: [
+                  child ?? const SizedBox.shrink(),
+                  if (liveCall == null && incomingCall != null && widget.appState.me != null)
+                    Positioned.fill(
                       child: HeroControllerScope.none(
-                        key: ValueKey('call-overlay-${liveCall.callId}'),
+                        key: ValueKey('incoming-overlay-${incomingCall.callId}'),
                         child: Navigator(
-                          key: _callOverlayNavKey,
                           onGenerateRoute: (_) => MaterialPageRoute<void>(
-                            builder: (_) => ActiveCallScreen(
-                              key: ValueKey('active-call-${liveCall.callId}'),
+                            builder: (_) => IncomingCallScreen(
+                              key: ValueKey('incoming-call-${incomingCall.callId}'),
                               appState: widget.appState,
-                              session: liveCall,
+                              call: incomingCall,
+                              isFemale: widget.appState.me!.isFemale,
                             ),
                           ),
                         ),
                       ),
                     ),
-                  ),
-              ],
+                  if (liveCall != null && widget.appState.me != null)
+                    Positioned.fill(
+                      child: Offstage(
+                        offstage: widget.appState.callMinimized,
+                        child: HeroControllerScope.none(
+                          key: ValueKey('call-overlay-${liveCall.callId}'),
+                          child: Navigator(
+                            key: _callOverlayNavKey,
+                            onGenerateRoute: (_) => MaterialPageRoute<void>(
+                              builder: (_) => ActiveCallScreen(
+                                key: ValueKey('active-call-${liveCall.callId}'),
+                                appState: widget.appState,
+                                session: liveCall,
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                ],
+              ),
             ),
           ),
         );

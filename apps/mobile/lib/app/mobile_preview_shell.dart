@@ -256,7 +256,7 @@ class _MobilePhoneFrameShellState extends State<MobilePhoneFrameShell> {
     s.walletSummary = const WalletSummary(
       coinBalance: 0,
       hostEarningsPaise: 43200,
-      minPayoutPaise: 50000,
+      minPayoutPaise: 100000,
       isFirstRechargeAvailable: false,
       dailyStreak: HostStreakState(
         todayMinutes: 22,
@@ -469,7 +469,7 @@ class _MobilePhoneFrameShellState extends State<MobilePhoneFrameShell> {
     s.walletSummary = const WalletSummary(
       coinBalance: 640,
       hostEarningsPaise: 0,
-      minPayoutPaise: 50000,
+      minPayoutPaise: 100000,
       isFirstRechargeAvailable: true,
       dailyCheckin: DailyCheckinState(claimedToday: false, streakCount: 3),
       transactions: [

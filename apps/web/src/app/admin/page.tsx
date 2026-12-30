@@ -31,6 +31,8 @@ interface AdminUserRow {
   gender: 'MALE' | 'FEMALE';
   role: string;
   languages: string;
+  bio?: string;
+  availability_hours?: string;
   is_verified_host: number;
   kyc_status: string;
   coin_balance: number;
@@ -40,6 +42,31 @@ interface AdminUserRow {
   is_busy: number;
   is_banned: number;
   created_at: string;
+}
+
+interface AdminPeriodSummary {
+  revenuePaise: number;
+  gstPaise: number;
+  rechargeCount: number;
+  callsCount: number;
+  completedCallsCount: number;
+  missedCallsCount: number;
+  talkSeconds: number;
+  billableSeconds: number;
+  coinsCharged: number;
+  hostEarnedPaise: number;
+  platformNetPaise: number;
+}
+
+interface AdminLeaderEntry {
+  userId: string;
+  nickname: string;
+  publicHandle: string;
+  callsCount: number;
+  totalSeconds: number;
+  totalMinutes: number;
+  earnedPaise?: number;
+  coinsSpent?: number;
 }
 
 interface CoinPackAdminRow {
@@ -152,8 +179,10 @@ interface AdminOverview {
   }>;
   recentOrders: Array<{
     id: string;
+    user_id?: string;
     nickname: string;
     public_handle: string;
+    phone?: string;
     pack_title: string | null;
     provider: string;
     amount_inr_paise: number;
@@ -162,6 +191,17 @@ interface AdminOverview {
     status: string;
     created_at: string;
   }>;
+  periodStats?: {
+    today: AdminPeriodSummary;
+    weekly: AdminPeriodSummary;
+  };
+  leaderboards?: {
+    topHostsToday: AdminLeaderEntry[];
+    topHostsWeekly: AdminLeaderEntry[];
+    topCallersToday: AdminLeaderEntry[];
+    topCallersWeekly: AdminLeaderEntry[];
+  };
+  hosts?: AdminUserRow[];
   coinPacks: CoinPackAdminRow[];
   promoCodes: Array<{
     id: string;
@@ -243,6 +283,7 @@ export default function AdminDashboardPage() {
   const [adminLang, setAdminLang] = useState<AdminLang>('en');
   const [autoRefresh, setAutoRefresh] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
+  const [analyticsPeriod, setAnalyticsPeriod] = useState<'today' | 'weekly'>('today');
 
   // User Directory & Support state
   const [userQuery, setUserQuery] = useState('');
@@ -251,6 +292,19 @@ export default function AdminDashboardPage() {
   const [directoryUsers, setDirectoryUsers] = useState<AdminUserRow[]>([]);
   const [coinInputs, setCoinInputs] = useState<Record<string, string>>({});
   const [modalCoinInput, setModalCoinInput] = useState('');
+  const [editUserForm, setEditUserForm] = useState<{
+    nickname: string;
+    gender: 'MALE' | 'FEMALE';
+    bio: string;
+    languagesCsv: string;
+    availabilityHours: string;
+    coinBalance: string;
+    hostEarningsRupees: string;
+    trustScore: string;
+    isVerifiedHost: boolean;
+    isOnline: boolean;
+    isBanned: boolean;
+  } | null>(null);
 
   // Review / Notes inputs per item
   const [kycNotes, setKycNotes] = useState<Record<string, string>>({});
@@ -275,7 +329,7 @@ export default function AdminDashboardPage() {
   const [trialBonusCoins, setTrialBonusCoins] = useState('30');
   const [hostShare, setHostShare] = useState('45');
   const [coinToPaiseRate, setCoinToPaiseRate] = useState('11');
-  const [minPayoutInr, setMinPayoutInr] = useState('500');
+  const [minPayoutInr, setMinPayoutInr] = useState('1000');
   const [gstPercent, setGstPercent] = useState('18');
   const [announcementText, setAnnouncementText] = useState('');
   const [announcementActive, setAnnouncementActive] = useState(false);
@@ -459,6 +513,26 @@ export default function AdminDashboardPage() {
       const res = await apiFetch<NonNullable<typeof userDetail>>(`/api/admin/users/${userId}/details`, {}, adminToken);
       setUserDetail(res);
       setModalCoinInput('');
+      let parsedLangs = 'ml,en';
+      try {
+        const arr = JSON.parse(res.user.languages || '["ml","en"]');
+        if (Array.isArray(arr) && arr.length > 0) parsedLangs = arr.join(',');
+      } catch {
+        parsedLangs = 'ml,en';
+      }
+      setEditUserForm({
+        nickname: res.user.nickname || '',
+        gender: res.user.gender || 'MALE',
+        bio: res.user.bio || '',
+        languagesCsv: parsedLangs,
+        availabilityHours: res.user.availability_hours || '',
+        coinBalance: String(res.user.coin_balance ?? 0),
+        hostEarningsRupees: (Number(res.user.host_earnings_paise || 0) / 100).toFixed(0),
+        trustScore: String(res.user.trust_score ?? 100),
+        isVerifiedHost: Number(res.user.is_verified_host) === 1,
+        isOnline: Number(res.user.is_online) === 1,
+        isBanned: Number(res.user.is_banned) === 1,
+      });
     } catch (err) {
       setStatusMsg({ text: err instanceof Error ? err.message : 'Failed to load user details', tone: 'err' });
     } finally {
@@ -600,9 +674,10 @@ export default function AdminDashboardPage() {
   );
 
   const navItems: Array<{ key: AdminTab; label: string; icon: React.ReactNode; badge?: number; urgent?: boolean }> = [
+    { key: 'kyc', label: t.navKyc, icon: <BadgeCheck className="h-4 w-4" />, badge: pendingKycCount, urgent: pendingKycCount > 0 },
     { key: 'live', label: t.navLive, icon: <Activity className="h-4 w-4" />, badge: data.activeCalls.length },
     { key: 'users', label: t.navUsers, icon: <Users className="h-4 w-4" />, badge: data.kpis.totalUsers },
-    { key: 'kyc', label: t.navKyc, icon: <BadgeCheck className="h-4 w-4" />, badge: pendingKycCount, urgent: pendingKycCount > 0 },
+    { key: 'payouts', label: t.navPayouts, icon: <Wallet className="h-4 w-4" />, badge: pendingPayoutsCount, urgent: pendingPayoutsCount > 0 },
     {
       key: 'support',
       label: t.navSupport,
@@ -617,7 +692,6 @@ export default function AdminDashboardPage() {
       badge: openReportsCount + openAppealsCount + openDeletionCount,
       urgent: openReportsCount + openAppealsCount > 0,
     },
-    { key: 'payouts', label: t.navPayouts, icon: <Wallet className="h-4 w-4" />, badge: pendingPayoutsCount, urgent: pendingPayoutsCount > 0 },
     { key: 'packs', label: t.navPacks, icon: <Package className="h-4 w-4" />, badge: data.coinPacks.length },
     { key: 'settings', label: t.navSettings, icon: <Settings className="h-4 w-4" /> },
   ];
@@ -818,6 +892,103 @@ export default function AdminDashboardPage() {
           ))}
         </section>
 
+        {/* Host Command Desk right at Top (Mobile-First Quick Host Visibility & Control) */}
+        <section className="rounded-2xl border border-[#e9e5f2] bg-white p-4 shadow-sm">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="inline-flex items-center gap-1.5 rounded-full bg-[#f3eeff] px-3 py-1 text-xs font-extrabold text-[#5b21b6]">
+                <BadgeCheck className="h-3.5 w-3.5" />
+                Hosts Desk · {data.kpis.onlineHosts} Online / {data.kpis.verifiedHosts} Verified
+              </span>
+              {pendingKycCount > 0 && (
+                <button
+                  type="button"
+                  onClick={() => setTab('kyc')}
+                  className="btn-press rounded-full bg-[#fff1f2] px-3 py-1 text-xs font-extrabold text-[#e11d48] ring-1 ring-[#fecdd3]"
+                >
+                  {pendingKycCount} KYC Waiting Review →
+                </button>
+              )}
+            </div>
+            <button
+              type="button"
+              onClick={() => {
+                setTab('users');
+                setUserFilter('hosts');
+                searchUsers(adminToken, userQuery, 'hosts').catch(() => undefined);
+              }}
+              className="btn-press text-xs font-extrabold text-[#6d28d9] hover:underline"
+            >
+              Manage All Hosts →
+            </button>
+          </div>
+          {(data.hosts || []).length > 0 && (
+            <div className="mt-3 flex gap-2.5 overflow-x-auto pb-1">
+              {(data.hosts || []).slice(0, 12).map((h) => (
+                <div
+                  key={h.id}
+                  className="flex min-w-[205px] shrink-0 flex-col justify-between gap-2 rounded-xl border border-[#e9e5f2] bg-[#f8f9fc] p-3 text-xs"
+                >
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="min-w-0">
+                      <p className="truncate font-extrabold text-[#161224]">{h.nickname}</p>
+                      <p className="truncate text-[10px] text-[#6b657d]">
+                        {h.public_handle} · {formatInr(h.host_earnings_paise)}
+                      </p>
+                    </div>
+                    <span
+                      className={`shrink-0 rounded-full px-2 py-0.5 text-[10px] font-bold ${
+                        h.is_online === 1
+                          ? 'bg-[#ecfdf5] text-[#059669]'
+                          : h.is_verified_host === 1
+                            ? 'bg-white text-[#6b657d] ring-1 ring-[#e9e5f2]'
+                            : 'bg-[#fffbeb] text-[#b45309]'
+                      }`}
+                    >
+                      {h.is_online === 1 ? (h.is_busy === 1 ? 'In Call' : 'Online') : h.is_verified_host === 1 ? 'Offline' : 'Pending'}
+                    </span>
+                  </div>
+                  <div className="flex items-center gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() => openUserDetails(h.id)}
+                      className="btn-press flex-1 rounded-lg bg-[#161224] py-1.5 text-[11px] font-bold text-white"
+                    >
+                      Edit / Inspect
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        runAction(
+                          () =>
+                            apiFetch(
+                              `/api/admin/users/${h.id}/action`,
+                              {
+                                method: 'POST',
+                                body: JSON.stringify({
+                                  action: h.is_verified_host === 1 ? 'REVOKE_HOST' : 'VERIFY_HOST',
+                                }),
+                              },
+                              adminToken
+                            ),
+                          h.is_verified_host === 1 ? `Revoked ${h.nickname}` : `Verified ${h.nickname}`
+                        )
+                      }
+                      className={`btn-press rounded-lg px-2.5 py-1.5 text-[11px] font-bold ${
+                        h.is_verified_host === 1
+                          ? 'bg-white text-[#b45309] ring-1 ring-[#e9e5f2]'
+                          : 'bg-[#10b981] text-white'
+                      }`}
+                    >
+                      {h.is_verified_host === 1 ? 'Revoke' : 'Verify'}
+                    </button>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+        </section>
+
         {/* Main Workspace: Sidebar + Content */}
         <div className="grid grid-cols-1 gap-5 lg:grid-cols-[240px_1fr]">
           <aside className="flex gap-2 overflow-x-auto pb-1 lg:sticky lg:top-20 lg:flex-col lg:self-start lg:overflow-visible">
@@ -913,6 +1084,176 @@ export default function AdminDashboardPage() {
                   )}
                 </section>
 
+                {/* Daily / Weekly Analytics & Leaderboard Control Panel */}
+                {data.periodStats && (
+                  <section className="rounded-2xl border border-[#e9e5f2] bg-white p-4 shadow-sm sm:p-5">
+                    <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
+                      <div>
+                        <h2 className="text-sm font-extrabold text-[#161224]">
+                          Earnings, Calls & Top Talkers ({analyticsPeriod === 'today' ? 'Today IST' : 'Last 7 Days'})
+                        </h2>
+                        <p className="text-[11px] text-[#6b657d]">
+                          Switch between Today and Weekly to monitor calls, revenue, host pay, and busiest talkers
+                        </p>
+                      </div>
+                      <div className="inline-flex rounded-xl border border-[#e9e5f2] bg-[#f8f9fc] p-1 text-xs font-extrabold">
+                        <button
+                          type="button"
+                          onClick={() => setAnalyticsPeriod('today')}
+                          className={`rounded-lg px-3 py-1.5 transition ${
+                            analyticsPeriod === 'today' ? 'bg-[#6d28d9] text-white' : 'text-[#6b657d]'
+                          }`}
+                        >
+                          Today (Daily)
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setAnalyticsPeriod('weekly')}
+                          className={`rounded-lg px-3 py-1.5 transition ${
+                            analyticsPeriod === 'weekly' ? 'bg-[#6d28d9] text-white' : 'text-[#6b657d]'
+                          }`}
+                        >
+                          Weekly (7d)
+                        </button>
+                      </div>
+                    </div>
+
+                    {(() => {
+                      const ps = analyticsPeriod === 'today' ? data.periodStats.today : data.periodStats.weekly;
+                      const topHosts =
+                        analyticsPeriod === 'today'
+                          ? data.leaderboards?.topHostsToday || []
+                          : data.leaderboards?.topHostsWeekly || [];
+                      const topCallers =
+                        analyticsPeriod === 'today'
+                          ? data.leaderboards?.topCallersToday || []
+                          : data.leaderboards?.topCallersWeekly || [];
+
+                      return (
+                        <div className="space-y-4">
+                          <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 lg:grid-cols-6">
+                            <div className="rounded-xl border border-[#e9e5f2] bg-[#f8f9fc] p-3">
+                              <p className="text-[11px] font-semibold text-[#6b657d]">Recharges Gross</p>
+                              <p className="mt-1 text-base font-extrabold tabular-nums text-[#161224]">
+                                {formatInr(ps.revenuePaise)}
+                              </p>
+                              <p className="text-[10px] text-[#6b657d]">{ps.rechargeCount} paid orders</p>
+                            </div>
+                            <div className="rounded-xl border border-[#e9e5f2] bg-[#f8f9fc] p-3">
+                              <p className="text-[11px] font-semibold text-[#6b657d]">Platform Net</p>
+                              <p className="mt-1 text-base font-extrabold tabular-nums text-[#059669]">
+                                {formatInr(ps.platformNetPaise)}
+                              </p>
+                              <p className="text-[10px] text-[#6b657d]">After host share</p>
+                            </div>
+                            <div className="rounded-xl border border-[#e9e5f2] bg-[#f8f9fc] p-3">
+                              <p className="text-[11px] font-semibold text-[#6b657d]">Host Earnings</p>
+                              <p className="mt-1 text-base font-extrabold tabular-nums text-[#6d28d9]">
+                                {formatInr(ps.hostEarnedPaise)}
+                              </p>
+                              <p className="text-[10px] text-[#6b657d]">GST {formatInr(ps.gstPaise)}</p>
+                            </div>
+                            <div className="rounded-xl border border-[#e9e5f2] bg-[#f8f9fc] p-3">
+                              <p className="text-[11px] font-semibold text-[#6b657d]">Calls Count</p>
+                              <p className="mt-1 text-base font-extrabold tabular-nums text-[#161224]">
+                                {ps.callsCount}
+                              </p>
+                              <p className="text-[10px] text-[#6b657d]">
+                                {ps.completedCallsCount} done · {ps.missedCallsCount} missed
+                              </p>
+                            </div>
+                            <div className="rounded-xl border border-[#e9e5f2] bg-[#f8f9fc] p-3">
+                              <p className="text-[11px] font-semibold text-[#6b657d]">Talk Duration</p>
+                              <p className="mt-1 text-base font-extrabold tabular-nums text-[#161224]">
+                                {formatDuration(ps.talkSeconds)}
+                              </p>
+                              <p className="text-[10px] text-[#6b657d]">
+                                {Math.floor(ps.billableSeconds / 60)}m billed
+                              </p>
+                            </div>
+                            <div className="rounded-xl border border-[#e9e5f2] bg-[#f8f9fc] p-3">
+                              <p className="text-[11px] font-semibold text-[#6b657d]">Hearts Used</p>
+                              <p className="mt-1 text-base font-extrabold tabular-nums text-[#b45309]">
+                                {ps.coinsCharged}c
+                              </p>
+                              <p className="text-[10px] text-[#6b657d]">In {analyticsPeriod}</p>
+                            </div>
+                          </div>
+
+                          {/* Top Hosts & Top Callers */}
+                          <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+                            <div className="rounded-2xl border border-[#e9e5f2] bg-[#f8f9fc] p-3.5">
+                              <h3 className="mb-2.5 text-xs font-extrabold text-[#161224]">
+                                Most Active Hosts ({analyticsPeriod === 'today' ? 'Today' : '7 Days'})
+                              </h3>
+                              {topHosts.length === 0 ? (
+                                <p className="text-xs text-[#6b657d]">No host calls in this period yet.</p>
+                              ) : (
+                                <div className="space-y-1.5">
+                                  {topHosts.map((h, i) => (
+                                    <button
+                                      key={h.userId}
+                                      type="button"
+                                      onClick={() => openUserDetails(h.userId)}
+                                      className="flex w-full items-center justify-between rounded-xl bg-white px-3 py-2 text-left text-xs ring-1 ring-[#e9e5f2] hover:bg-[#f3eeff]"
+                                    >
+                                      <div className="min-w-0 pr-2">
+                                        <span className="mr-1.5 font-extrabold text-[#6d28d9]">#{i + 1}</span>
+                                        <span className="font-bold text-[#161224]">{h.nickname}</span>
+                                        <span className="ml-1.5 text-[10px] text-[#6b657d]">{h.callsCount} calls</span>
+                                      </div>
+                                      <div className="shrink-0 text-right tabular-nums">
+                                        <span className="font-extrabold text-[#161224]">
+                                          {formatDuration(h.totalSeconds)}
+                                        </span>
+                                        <span className="ml-2 font-bold text-[#059669]">
+                                          +{formatInr(h.earnedPaise || 0)}
+                                        </span>
+                                      </div>
+                                    </button>
+                                  ))}
+                                </div>
+                              )}
+                            </div>
+
+                            <div className="rounded-2xl border border-[#e9e5f2] bg-[#f8f9fc] p-3.5">
+                              <h3 className="mb-2.5 text-xs font-extrabold text-[#161224]">
+                                Top Callers / Talkers ({analyticsPeriod === 'today' ? 'Today' : '7 Days'})
+                              </h3>
+                              {topCallers.length === 0 ? (
+                                <p className="text-xs text-[#6b657d]">No caller sessions in this period yet.</p>
+                              ) : (
+                                <div className="space-y-1.5">
+                                  {topCallers.map((c, i) => (
+                                    <button
+                                      key={c.userId}
+                                      type="button"
+                                      onClick={() => openUserDetails(c.userId)}
+                                      className="flex w-full items-center justify-between rounded-xl bg-white px-3 py-2 text-left text-xs ring-1 ring-[#e9e5f2] hover:bg-[#f3eeff]"
+                                    >
+                                      <div className="min-w-0 pr-2">
+                                        <span className="mr-1.5 font-extrabold text-[#6d28d9]">#{i + 1}</span>
+                                        <span className="font-bold text-[#161224]">{c.nickname}</span>
+                                        <span className="ml-1.5 text-[10px] text-[#6b657d]">{c.callsCount} calls</span>
+                                      </div>
+                                      <div className="shrink-0 text-right tabular-nums">
+                                        <span className="font-extrabold text-[#161224]">
+                                          {formatDuration(c.totalSeconds)}
+                                        </span>
+                                        <span className="ml-2 font-bold text-[#b45309]">{c.coinsSpent || 0}c</span>
+                                      </div>
+                                    </button>
+                                  ))}
+                                </div>
+                              )}
+                            </div>
+                          </div>
+                        </div>
+                      );
+                    })()}
+                  </section>
+                )}
+
                 {/* 7-Day Revenue & Call Minutes Chart */}
                 {(data.dailyMetrics || []).length > 0 && (
                   <section className="rounded-2xl border border-[#e9e5f2] bg-white p-5 shadow-sm">
@@ -965,11 +1306,11 @@ export default function AdminDashboardPage() {
                   </section>
                 )}
 
-                <section className="rounded-2xl border border-[#e9e5f2] bg-white p-5 shadow-sm">
+                <section className="rounded-2xl border border-[#e9e5f2] bg-white p-4 shadow-sm sm:p-5">
                   <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
                     <h2 className="text-sm font-extrabold text-[#161224]">{t.recentCallHistory}</h2>
                     <span className="text-xs font-semibold text-[#6b657d]">
-                      {t.latestCompleted} ({data.recentCalls.length})
+                      All Recent Calls & Outcomes ({data.recentCalls.length})
                     </span>
                   </div>
                   {data.recentCalls.length === 0 ? (
@@ -977,60 +1318,156 @@ export default function AdminDashboardPage() {
                       {t.noCompletedCalls}
                     </p>
                   ) : (
-                    <div className="overflow-x-auto">
-                      <table className="w-full text-left text-xs">
-                        <thead>
-                          <tr className="border-b border-[#e9e5f2] text-[#6b657d]">
-                            <th className="pb-2.5 pr-3 font-bold">{t.colParticipants}</th>
-                            <th className="pb-2.5 pr-3 font-bold">{t.colType}</th>
-                            <th className="pb-2.5 pr-3 font-bold">{t.colDuration}</th>
-                            <th className="pb-2.5 pr-3 font-bold">{t.colCoins}</th>
-                            <th className="pb-2.5 pr-3 font-bold">{t.colHostEarned}</th>
-                            <th className="pb-2.5 font-bold">{t.colOutcome}</th>
-                          </tr>
-                        </thead>
-                        <tbody className="divide-y divide-[#f1eef7]">
-                          {data.recentCalls.map((c) => (
-                            <tr key={c.id} className="transition hover:bg-[#f8f9fc]">
-                              <td className="py-2.5 pr-3">
-                                <span className="font-bold text-[#161224]">{c.caller_nickname}</span>
-                                <span className="text-[#6b657d]"> → </span>
-                                <span className="font-bold text-[#059669]">{c.callee_nickname}</span>
-                                <div className="text-[11px] text-[#6b657d]">
-                                  {c.caller_handle} / {c.callee_handle}
-                                </div>
-                              </td>
-                              <td className="py-2.5 pr-3 font-medium text-[#161224]">
-                                {c.call_type} · {c.language.toUpperCase()}
-                                <div className="text-[11px] text-[#6b657d]">{c.match_mode}</div>
-                              </td>
-                              <td className="py-2.5 pr-3 font-bold tabular-nums text-[#161224]">
-                                {formatDuration(c.duration_seconds)}
-                                <div className="text-[11px] font-medium text-[#6b657d]">
-                                  {c.billable_seconds}s billed
-                                </div>
-                              </td>
-                              <td className="py-2.5 pr-3 tabular-nums font-bold text-[#b45309]">
-                                {c.coins_charged}c
-                              </td>
-                              <td className="py-2.5 pr-3 tabular-nums font-bold text-[#059669]">
-                                ₹{(Number(c.host_earned_paise || 0) / 100).toFixed(2)}
-                              </td>
-                              <td className="py-2.5">
-                                <span
-                                  className={`rounded-full px-2.5 py-0.5 text-[10px] font-bold ${
-                                    c.status === 'KILLED'
-                                      ? 'bg-[#fff1f2] text-[#e11d48]'
-                                      : 'bg-[#f3eeff] text-[#5b21b6]'
-                                  }`}
-                                >
-                                  {c.end_reason || c.status}
-                                </span>
-                              </td>
+                    <>
+                      {/* Mobile Cards */}
+                      <div className="space-y-2.5 md:hidden">
+                        {data.recentCalls.map((c) => (
+                          <div key={c.id} className="rounded-xl border border-[#e9e5f2] bg-[#f8f9fc] p-3 text-xs">
+                            <div className="flex items-start justify-between gap-2">
+                              <div>
+                                <p className="font-extrabold text-[#161224]">
+                                  {c.caller_nickname} <span className="text-[#6b657d]">→</span>{' '}
+                                  <span className="text-[#059669]">{c.callee_nickname}</span>
+                                </p>
+                                <p className="text-[11px] text-[#6b657d]">
+                                  {c.call_type} · {c.match_mode} · {c.language.toUpperCase()}
+                                </p>
+                              </div>
+                              <span
+                                className={`rounded-full px-2 py-0.5 text-[10px] font-bold ${
+                                  c.status === 'KILLED' || c.status === 'MISSED'
+                                    ? 'bg-[#fff1f2] text-[#e11d48]'
+                                    : 'bg-[#f3eeff] text-[#5b21b6]'
+                                }`}
+                              >
+                                {c.end_reason || c.status}
+                              </span>
+                            </div>
+                            <div className="mt-2 flex items-center justify-between border-t border-[#e9e5f2] pt-2 tabular-nums">
+                              <span className="font-bold text-[#161224]">
+                                {formatDuration(c.duration_seconds)} ({c.billable_seconds}s)
+                              </span>
+                              <span>
+                                <strong className="text-[#b45309]">{c.coins_charged}c</strong> ·{' '}
+                                <strong className="text-[#059669]">
+                                  ₹{(Number(c.host_earned_paise || 0) / 100).toFixed(2)}
+                                </strong>
+                              </span>
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+
+                      {/* Desktop Table */}
+                      <div className="hidden overflow-x-auto md:block">
+                        <table className="w-full text-left text-xs">
+                          <thead>
+                            <tr className="border-b border-[#e9e5f2] text-[#6b657d]">
+                              <th className="pb-2.5 pr-3 font-bold">{t.colParticipants}</th>
+                              <th className="pb-2.5 pr-3 font-bold">{t.colType}</th>
+                              <th className="pb-2.5 pr-3 font-bold">{t.colDuration}</th>
+                              <th className="pb-2.5 pr-3 font-bold">{t.colCoins}</th>
+                              <th className="pb-2.5 pr-3 font-bold">{t.colHostEarned}</th>
+                              <th className="pb-2.5 font-bold">{t.colOutcome}</th>
                             </tr>
-                          ))}
-                        </tbody>
-                      </table>
+                          </thead>
+                          <tbody className="divide-y divide-[#f1eef7]">
+                            {data.recentCalls.map((c) => (
+                              <tr key={c.id} className="transition hover:bg-[#f8f9fc]">
+                                <td className="py-2.5 pr-3">
+                                  <span className="font-bold text-[#161224]">{c.caller_nickname}</span>
+                                  <span className="text-[#6b657d]"> → </span>
+                                  <span className="font-bold text-[#059669]">{c.callee_nickname}</span>
+                                  <div className="text-[11px] text-[#6b657d]">
+                                    {c.caller_handle} / {c.callee_handle}
+                                  </div>
+                                </td>
+                                <td className="py-2.5 pr-3 font-medium text-[#161224]">
+                                  {c.call_type} · {c.language.toUpperCase()}
+                                  <div className="text-[11px] text-[#6b657d]">{c.match_mode}</div>
+                                </td>
+                                <td className="py-2.5 pr-3 font-bold tabular-nums text-[#161224]">
+                                  {formatDuration(c.duration_seconds)}
+                                  <div className="text-[11px] font-medium text-[#6b657d]">
+                                    {c.billable_seconds}s billed
+                                  </div>
+                                </td>
+                                <td className="py-2.5 pr-3 tabular-nums font-bold text-[#b45309]">
+                                  {c.coins_charged}c
+                                </td>
+                                <td className="py-2.5 pr-3 tabular-nums font-bold text-[#059669]">
+                                  ₹{(Number(c.host_earned_paise || 0) / 100).toFixed(2)}
+                                </td>
+                                <td className="py-2.5">
+                                  <span
+                                    className={`rounded-full px-2.5 py-0.5 text-[10px] font-bold ${
+                                      c.status === 'KILLED' || c.status === 'MISSED'
+                                        ? 'bg-[#fff1f2] text-[#e11d48]'
+                                        : 'bg-[#f3eeff] text-[#5b21b6]'
+                                    }`}
+                                  >
+                                    {c.end_reason || c.status}
+                                  </span>
+                                </td>
+                              </tr>
+                            ))}
+                          </tbody>
+                        </table>
+                      </div>
+                    </>
+                  )}
+                </section>
+
+                {/* Who Recharged Feed directly inside Overview */}
+                <section className="rounded-2xl border border-[#e9e5f2] bg-white p-4 shadow-sm sm:p-5">
+                  <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+                    <h2 className="text-sm font-extrabold text-[#161224]">Recent Coin Recharges (Who Recharged)</h2>
+                    <button
+                      type="button"
+                      onClick={() => setTab('payouts')}
+                      className="text-xs font-extrabold text-[#6d28d9] hover:underline"
+                    >
+                      Open Orders & Payouts →
+                    </button>
+                  </div>
+                  {data.recentOrders.length === 0 ? (
+                    <p className="rounded-xl bg-[#f8f9fc] px-4 py-3 text-xs font-medium text-[#6b657d]">{t.noOrders}</p>
+                  ) : (
+                    <div className="grid grid-cols-1 gap-2.5 md:grid-cols-2">
+                      {data.recentOrders.slice(0, 12).map((o) => (
+                        <button
+                          key={o.id}
+                          type="button"
+                          onClick={() => o.user_id && openUserDetails(o.user_id)}
+                          className="flex w-full items-center justify-between gap-2 rounded-xl border border-[#e9e5f2] bg-[#f8f9fc] px-3.5 py-2.5 text-left text-xs transition hover:bg-[#f3eeff]"
+                        >
+                          <div className="min-w-0">
+                            <p className="truncate font-extrabold text-[#161224]">
+                              {o.nickname} <span className="font-normal text-[#6b657d]">({o.public_handle})</span>
+                            </p>
+                            <p className="truncate text-[11px] text-[#6b657d]">
+                              {o.phone ? `${o.phone} · ` : ''}
+                              {o.pack_title || o.provider} · {new Date(o.created_at).toLocaleString()}
+                            </p>
+                          </div>
+                          <div className="shrink-0 text-right tabular-nums">
+                            <p className="font-extrabold text-[#161224]">
+                              {formatInr(o.amount_inr_paise)} · +{o.coins_credited}c
+                            </p>
+                            <span
+                              className={`inline-block rounded-full px-2 py-0.5 text-[10px] font-bold ${
+                                o.status === 'PAID'
+                                  ? 'bg-[#ecfdf5] text-[#047857]'
+                                  : o.status === 'FAILED'
+                                    ? 'bg-[#fff1f2] text-[#e11d48]'
+                                    : 'bg-white text-[#6b657d] ring-1 ring-[#e9e5f2]'
+                              }`}
+                            >
+                              {o.status}
+                            </span>
+                          </div>
+                        </button>
+                      ))}
                     </div>
                   )}
                 </section>
@@ -2765,6 +3202,165 @@ export default function AdminDashboardPage() {
                     </button>
                   </div>
                 </div>
+
+                {/* Full Profile & Balance Editor */}
+                {editUserForm && (
+                  <div className="space-y-3 rounded-2xl border border-[#dcd6ea] bg-white p-4">
+                    <h4 className="text-xs font-extrabold text-[#161224]">Edit Full User / Host Details</h4>
+                    <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+                      <div>
+                        <label className="text-[11px] font-semibold text-[#6b657d]">Nickname</label>
+                        <input
+                          value={editUserForm.nickname}
+                          onChange={(e) => setEditUserForm({ ...editUserForm, nickname: e.target.value })}
+                          className="mt-1 w-full rounded-xl border border-[#dcd6ea] bg-[#f8f9fc] px-3 py-2 text-xs font-semibold outline-none focus:border-[#6d28d9] focus:bg-white"
+                        />
+                      </div>
+                      <div>
+                        <label className="text-[11px] font-semibold text-[#6b657d]">Gender</label>
+                        <select
+                          value={editUserForm.gender}
+                          onChange={(e) =>
+                            setEditUserForm({ ...editUserForm, gender: e.target.value as 'MALE' | 'FEMALE' })
+                          }
+                          className="mt-1 w-full rounded-xl border border-[#dcd6ea] bg-[#f8f9fc] px-3 py-2 text-xs font-bold outline-none focus:border-[#6d28d9]"
+                        >
+                          <option value="MALE">MALE (Caller)</option>
+                          <option value="FEMALE">FEMALE (Host)</option>
+                        </select>
+                      </div>
+                      <div>
+                        <label className="text-[11px] font-semibold text-[#6b657d]">Coin Balance (Hearts)</label>
+                        <input
+                          type="number"
+                          min={0}
+                          value={editUserForm.coinBalance}
+                          onChange={(e) => setEditUserForm({ ...editUserForm, coinBalance: e.target.value })}
+                          className="mt-1 w-full rounded-xl border border-[#dcd6ea] bg-[#f8f9fc] px-3 py-2 text-xs font-semibold outline-none focus:border-[#6d28d9] focus:bg-white"
+                        />
+                      </div>
+                      <div>
+                        <label className="text-[11px] font-semibold text-[#6b657d]">Host Earnings (₹ Rupees)</label>
+                        <input
+                          type="number"
+                          min={0}
+                          value={editUserForm.hostEarningsRupees}
+                          onChange={(e) => setEditUserForm({ ...editUserForm, hostEarningsRupees: e.target.value })}
+                          className="mt-1 w-full rounded-xl border border-[#dcd6ea] bg-[#f8f9fc] px-3 py-2 text-xs font-semibold outline-none focus:border-[#6d28d9] focus:bg-white"
+                        />
+                      </div>
+                      <div>
+                        <label className="text-[11px] font-semibold text-[#6b657d]">Languages (comma codes)</label>
+                        <input
+                          value={editUserForm.languagesCsv}
+                          onChange={(e) => setEditUserForm({ ...editUserForm, languagesCsv: e.target.value })}
+                          placeholder="ml,en,hi"
+                          className="mt-1 w-full rounded-xl border border-[#dcd6ea] bg-[#f8f9fc] px-3 py-2 text-xs font-semibold outline-none focus:border-[#6d28d9] focus:bg-white"
+                        />
+                      </div>
+                      <div>
+                        <label className="text-[11px] font-semibold text-[#6b657d]">Trust Score (0–100)</label>
+                        <input
+                          type="number"
+                          min={0}
+                          max={100}
+                          value={editUserForm.trustScore}
+                          onChange={(e) => setEditUserForm({ ...editUserForm, trustScore: e.target.value })}
+                          className="mt-1 w-full rounded-xl border border-[#dcd6ea] bg-[#f8f9fc] px-3 py-2 text-xs font-semibold outline-none focus:border-[#6d28d9] focus:bg-white"
+                        />
+                      </div>
+                      <div className="sm:col-span-2">
+                        <label className="text-[11px] font-semibold text-[#6b657d]">Bio / Intro</label>
+                        <input
+                          value={editUserForm.bio}
+                          onChange={(e) => setEditUserForm({ ...editUserForm, bio: e.target.value })}
+                          className="mt-1 w-full rounded-xl border border-[#dcd6ea] bg-[#f8f9fc] px-3 py-2 text-xs font-semibold outline-none focus:border-[#6d28d9] focus:bg-white"
+                        />
+                      </div>
+                      <div className="sm:col-span-2">
+                        <label className="text-[11px] font-semibold text-[#6b657d]">Availability Hours</label>
+                        <input
+                          value={editUserForm.availabilityHours}
+                          onChange={(e) => setEditUserForm({ ...editUserForm, availabilityHours: e.target.value })}
+                          placeholder="8 PM – 1 AM IST"
+                          className="mt-1 w-full rounded-xl border border-[#dcd6ea] bg-[#f8f9fc] px-3 py-2 text-xs font-semibold outline-none focus:border-[#6d28d9] focus:bg-white"
+                        />
+                      </div>
+                    </div>
+                    <div className="flex flex-wrap items-center gap-4 pt-1">
+                      {editUserForm.gender === 'FEMALE' && (
+                        <label className="inline-flex items-center gap-1.5 text-xs font-bold text-[#161224]">
+                          <input
+                            type="checkbox"
+                            checked={editUserForm.isVerifiedHost}
+                            onChange={(e) => setEditUserForm({ ...editUserForm, isVerifiedHost: e.target.checked })}
+                          />
+                          Verified Host
+                        </label>
+                      )}
+                      <label className="inline-flex items-center gap-1.5 text-xs font-bold text-[#161224]">
+                        <input
+                          type="checkbox"
+                          checked={editUserForm.isOnline}
+                          onChange={(e) => setEditUserForm({ ...editUserForm, isOnline: e.target.checked })}
+                        />
+                        Online
+                      </label>
+                      <label className="inline-flex items-center gap-1.5 text-xs font-bold text-[#e11d48]">
+                        <input
+                          type="checkbox"
+                          checked={editUserForm.isBanned}
+                          onChange={(e) => setEditUserForm({ ...editUserForm, isBanned: e.target.checked })}
+                        />
+                        Suspended
+                      </label>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const langs = editUserForm.languagesCsv
+                            .split(',')
+                            .map((s) => s.trim())
+                            .filter(Boolean);
+                          runAction(
+                            () =>
+                              apiFetch(
+                                `/api/admin/users/${userDetail.user.id}/edit`,
+                                {
+                                  method: 'POST',
+                                  body: JSON.stringify({
+                                    nickname: editUserForm.nickname.trim(),
+                                    gender: editUserForm.gender,
+                                    bio: editUserForm.bio.trim(),
+                                    languages: langs.length > 0 ? langs : ['ml', 'en'],
+                                    availabilityHours: editUserForm.availabilityHours.trim(),
+                                    coinBalance: Math.max(0, Math.round(Number(editUserForm.coinBalance) || 0)),
+                                    hostEarningsPaise: Math.max(
+                                      0,
+                                      Math.round((Number(editUserForm.hostEarningsRupees) || 0) * 100)
+                                    ),
+                                    trustScore: Math.max(
+                                      0,
+                                      Math.min(100, Math.round(Number(editUserForm.trustScore) || 100))
+                                    ),
+                                    isVerifiedHost: editUserForm.isVerifiedHost,
+                                    isOnline: editUserForm.isOnline,
+                                    isBanned: editUserForm.isBanned,
+                                  }),
+                                },
+                                adminToken
+                              ),
+                            `Saved changes for ${editUserForm.nickname}`,
+                            false,
+                            userDetail.user.id
+                          );
+                        }}
+                        className="btn-press ml-auto rounded-xl bg-[#6d28d9] px-4 py-2 text-xs font-extrabold text-white hover:brightness-110"
+                      >
+                        Save User Changes
+                      </button>
+                    </div>
+                  </div>
+                )}
 
                 <div>
                   <h4 className="mb-2 font-extrabold text-[#161224]">

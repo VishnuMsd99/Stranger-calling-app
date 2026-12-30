@@ -25,6 +25,7 @@ class _FollowRequestsPageState extends State<FollowRequestsPage> {
   @override
   void initState() {
     super.initState();
+    _tab = (widget.appState.me?.isFemale ?? false) ? 0 : 1;
     _load();
   }
 
@@ -86,6 +87,7 @@ class _FollowRequestsPageState extends State<FollowRequestsPage> {
     final isFemale = widget.appState.me?.isFemale ?? false;
     final requests = _snapshot?.requests ?? const <FollowRequestEntry>[];
     final followers = _snapshot?.followers ?? const <FollowRequestEntry>[];
+    final following = _snapshot?.following ?? const <FollowRequestEntry>[];
     final mySparks = _myProfile?.sparks ?? const <SparkItem>[];
 
     return Scaffold(
@@ -94,7 +96,7 @@ class _FollowRequestsPageState extends State<FollowRequestsPage> {
         backgroundColor: Colors.white,
         surfaceTintColor: Colors.transparent,
         title: Text(
-          isFemale ? 'Vibes & Follow Requests' : 'Followers & Requests',
+          isFemale ? 'Vibes & Follow Requests' : 'Following Hosts',
           style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w800, color: AppColors.primaryPlum),
         ),
         actions: [
@@ -228,6 +230,7 @@ class _FollowRequestsPageState extends State<FollowRequestsPage> {
                       const SizedBox(height: 14),
                     ],
 
+                    if (isFemale) ...[
                     // Switcher Tabs: Pending Requests / Accepted Followers
                     Row(
                       children: [
@@ -281,8 +284,102 @@ class _FollowRequestsPageState extends State<FollowRequestsPage> {
                       ],
                     ),
                     const SizedBox(height: 12),
+                    ],
 
-                    if (_tab == 0) ...[
+                    if (!isFemale) ...[
+                      if (following.isEmpty)
+                        Container(
+                          padding: const EdgeInsets.all(24),
+                          decoration: BoxDecoration(
+                            color: Colors.white,
+                            borderRadius: BorderRadius.circular(20),
+                            border: Border.all(color: AppColors.border),
+                          ),
+                          child: const Text(
+                            'No followed hosts yet. Tap + Follow on any Host Vibe or profile to send a request.',
+                            textAlign: TextAlign.center,
+                            style: TextStyle(fontSize: 13, color: Color(0xFF4C4563)),
+                          ),
+                        )
+                      else
+                        for (final fol in following)
+                          Container(
+                            margin: const EdgeInsets.only(bottom: 10),
+                            padding: const EdgeInsets.all(12),
+                            decoration: BoxDecoration(
+                              color: Colors.white,
+                              borderRadius: BorderRadius.circular(18),
+                              border: Border.all(color: AppColors.border),
+                            ),
+                            child: Row(
+                              children: [
+                                Expanded(
+                                  child: InkWell(
+                                    onTap: () async {
+                                      await Navigator.of(context).push<void>(
+                                        MaterialPageRoute<void>(
+                                          builder: (_) => UserProfilePage(
+                                            appState: widget.appState,
+                                            userId: fol.profile.id,
+                                          ),
+                                        ),
+                                      );
+                                      await _load();
+                                    },
+                                    child: Row(
+                                      children: [
+                                        AvatarArt(
+                                          avatarId: fol.profile.avatarId,
+                                          nickname: fol.profile.nickname,
+                                          size: 44,
+                                        ),
+                                        const SizedBox(width: 10),
+                                        Expanded(
+                                          child: Column(
+                                            crossAxisAlignment: CrossAxisAlignment.start,
+                                            children: [
+                                              Text(
+                                                fol.profile.nickname,
+                                                style: const TextStyle(
+                                                  fontSize: 14,
+                                                  fontWeight: FontWeight.w800,
+                                                  color: AppColors.primaryPlum,
+                                                ),
+                                              ),
+                                              Text(
+                                                fol.status == 'ACCEPTED'
+                                                    ? 'Following · Private Vibes unlocked'
+                                                    : 'Requested · Waiting host approval',
+                                                style: TextStyle(
+                                                  fontSize: 11.5,
+                                                  fontWeight: FontWeight.w600,
+                                                  color: fol.status == 'ACCEPTED'
+                                                      ? AppColors.mintDark
+                                                      : AppColors.textMuted,
+                                                ),
+                                              ),
+                                            ],
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                ),
+                                TextButton(
+                                  onPressed: () async {
+                                    await widget.appState.unfollowOrCancel(fol.profile.id);
+                                    await _load();
+                                  },
+                                  style: TextButton.styleFrom(foregroundColor: AppColors.danger),
+                                  child: Text(
+                                    fol.status == 'ACCEPTED' ? 'Unfollow' : 'Cancel',
+                                    style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 12),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                    ] else if (_tab == 0) ...[
                       if (requests.isEmpty)
                         Container(
                           padding: const EdgeInsets.all(24),

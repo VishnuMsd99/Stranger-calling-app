@@ -187,7 +187,7 @@ class WalletSummary {
     return WalletSummary(
       coinBalance: (json['coinBalance'] as num?)?.toInt() ?? 0,
       hostEarningsPaise: (json['hostEarningsPaise'] as num?)?.toInt() ?? 0,
-      minPayoutPaise: (json['minPayoutPaise'] as num?)?.toInt() ?? 10000,
+      minPayoutPaise: (json['minPayoutPaise'] as num?)?.toInt() ?? 100000,
       isFirstRechargeAvailable: json['isFirstRechargeAvailable'] as bool? ?? false,
       dailyCheckin: json['dailyCheckin'] is Map<String, dynamic>
           ? DailyCheckinState.fromJson(json['dailyCheckin'] as Map<String, dynamic>)

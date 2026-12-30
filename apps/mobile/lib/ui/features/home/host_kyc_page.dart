@@ -293,17 +293,45 @@ class _HostKycPageState extends State<HostKycPage> {
           padding: const EdgeInsets.all(16),
           children: [
             Container(
-              padding: const EdgeInsets.all(16),
+              padding: const EdgeInsets.all(18),
               decoration: BoxDecoration(
-                color: AppColors.softViolet,
-                borderRadius: BorderRadius.circular(18),
-                border: Border.all(color: AppColors.accentViolet.withValues(alpha: 0.25)),
+                gradient: const LinearGradient(
+                  begin: Alignment.topLeft,
+                  end: Alignment.bottomRight,
+                  colors: [Color(0xFF161224), Color(0xFF4C1D95)],
+                ),
+                borderRadius: BorderRadius.circular(22),
               ),
-              child: Text(
-                isMl
-                    ? 'ഹോസ്റ്റ് ലൈവിൽ വരുന്നതിനായി 5–15 സെക്കന്റ് വോയിസ് സാമ്പിൾ മാത്രം നിർബന്ധമാണ്. സെൽഫി ഫോട്ടോയും UPI / PAN വിവരങ്ങളും ഓപ്ഷണലാണ്.'
-                    : 'Only your 5–15s voice verification sample is required to activate Host Live. Selfie photo and UPI / PAN details are optional.',
-                style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600, color: AppColors.primaryPlum, height: 1.45),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      const Icon(Icons.auto_awesome_rounded, color: Color(0xFFFBBF24), size: 18),
+                      const SizedBox(width: 6),
+                      Expanded(
+                        child: Text(
+                          isMl ? 'സുരക്ഷിതമായി വീട്ടിലിരുന്ന് വരുമാനം നേടൂ' : 'Earn Safely from Home · Voice-First Host',
+                          style: const TextStyle(color: Color(0xFFFBBF24), fontSize: 12, fontWeight: FontWeight.w800),
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 8),
+                  Text(
+                    isMl
+                        ? '₹4–₹5/മിനിറ്റ് ഓഡിയോ · ₹16/മിനിറ്റ് വീഡിയോ · +₹50 ഡെയ്‌ലി ബോണസ്'
+                        : '₹4–₹5/min Audio · ₹16/min Video · +₹50 Daily Streak',
+                    style: const TextStyle(color: Colors.white, fontSize: 16, fontWeight: FontWeight.w800, height: 1.3),
+                  ),
+                  const SizedBox(height: 6),
+                  Text(
+                    isMl
+                        ? 'ഹോസ്റ്റ് ലൈവിൽ വരുന്നതിനായി 5–15 സെക്കന്റ് വോയിസ് സാമ്പിൾ മാത്രം നിർബന്ധമാണ്. സെൽഫിയും UPI/PAN ഉം ഓപ്ഷണലാണ്.'
+                        : 'Just record a quick 5–15s voice sample to unlock Host Live. Min ₹1,000 weekly UPI payout. Selfie & UPI/PAN are optional.',
+                    style: const TextStyle(color: Color(0xFFE9E2FF), fontSize: 12.5, height: 1.45),
+                  ),
+                ],
               ),
             ),
             const SizedBox(height: 14),

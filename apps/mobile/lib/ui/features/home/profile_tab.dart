@@ -893,12 +893,12 @@ class _ProfileTabState extends State<ProfileTab> {
                   icon: isFemale ? Icons.auto_awesome_rounded : Icons.people_outline_rounded,
                   iconBg: isFemale ? AppColors.coralBg : AppColors.mintBg,
                   iconColor: isFemale ? AppColors.coral : AppColors.mintDark,
-                  title: isFemale ? 'Private Vibes & Follow Requests' : 'Followers & Follow Requests',
-                  subtitle: appState.pendingFollowRequestsCount > 0
-                      ? '${appState.pendingFollowRequestsCount} pending request(s) waiting'
-                      : (isFemale
-                          ? 'Post 24h private Vibes & manage approved followers'
-                          : 'Manage approved followers & requests'),
+                  title: isFemale ? 'Private Vibes & Follow Requests' : 'Following Hosts',
+                  subtitle: isFemale
+                      ? (appState.pendingFollowRequestsCount > 0
+                          ? '${appState.pendingFollowRequestsCount} pending request(s) waiting'
+                          : 'Post 24h private Vibes & manage approved followers')
+                      : 'Hosts you follow & private Vibes',
                   onTap: () {
                     Navigator.of(context).push<void>(
                       MaterialPageRoute<void>(

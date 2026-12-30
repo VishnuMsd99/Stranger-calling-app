@@ -50,7 +50,15 @@ class ProfileRepository {
         .whereType<Map<String, dynamic>>()
         .map(FollowRequestEntry.fromJson)
         .toList();
-    return FollowRequestsSnapshot(requests: requests, followers: followers);
+    final following = (res['following'] as List<dynamic>? ?? [])
+        .whereType<Map<String, dynamic>>()
+        .map(FollowRequestEntry.fromJson)
+        .toList();
+    return FollowRequestsSnapshot(
+      requests: requests,
+      followers: followers,
+      following: following,
+    );
   }
 
   Future<bool> respondFollowRequest(String token, String followerId, {required bool accept}) async {

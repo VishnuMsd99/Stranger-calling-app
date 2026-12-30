@@ -1089,59 +1089,21 @@ class _ActiveCallScreenState extends State<ActiveCallScreen>
   }
 
   Future<void> _showReportDialog() async {
-    String selectedReason = 'Nudity';
-    final detailsCtrl = TextEditingController();
-    await showDialog<void>(
+    final reported = await showDialog<bool>(
       context: context,
-      builder: (ctx) => StatefulBuilder(
-        builder: (ctx, setDlgState) => AlertDialog(
-          title: Text('Report & Block ${widget.session.peer.nickname}'),
-          content: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              DropdownButtonFormField<String>(
-                initialValue: selectedReason,
-                items: const [
-                  DropdownMenuItem(value: 'Nudity', child: Text('Nudity')),
-                  DropdownMenuItem(value: 'Sexual Conduct', child: Text('Sexual Conduct')),
-                  DropdownMenuItem(value: 'Not Responding', child: Text('Not Responding')),
-                  DropdownMenuItem(value: 'Abusive / Harassment', child: Text('Abusive / Harassment')),
-                  DropdownMenuItem(value: 'Asking Personal Info', child: Text('Asking Personal Info / Scam')),
-                ],
-                onChanged: (v) {
-                  if (v != null) setDlgState(() => selectedReason = v);
-                },
-              ),
-              const SizedBox(height: 10),
-              TextField(controller: detailsCtrl, maxLines: 2, decoration: const InputDecoration(hintText: 'Optional details...')),
-            ],
-          ),
-          actions: [
-            TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancel')),
-            ElevatedButton(
-              onPressed: () async {
-                final token = widget.appState.token;
-                if (token != null) {
-                  await widget.appState.callRepo.submitReport(
-                    token,
-                    reportedUserId: widget.session.peer.id,
-                    callId: widget.session.callId,
-                    reason: selectedReason,
-                    details: detailsCtrl.text.trim(),
-                    blockUser: true,
-                  );
-                }
-                if (ctx.mounted) Navigator.pop(ctx);
-                _finishLocally('SAFETY_REPORT');
-              },
-              style: ElevatedButton.styleFrom(backgroundColor: AppColors.danger),
-              child: const Text('End & Report'),
-            ),
-          ],
-        ),
+      builder: (_) => _ReportBlockDialog(
+        appState: widget.appState,
+        peerId: widget.session.peer.id,
+        peerNickname: widget.session.peer.nickname,
+        callId: widget.session.callId,
       ),
     );
-    detailsCtrl.dispose();
+    if (reported == true && mounted) {
+      widget.appState.showNotice(
+        'Reported & blocked ${widget.session.peer.nickname}',
+      );
+      _finishLocally('SAFETY_REPORT');
+    }
   }
 
   Future<void> _openIcebreakerSheet() async {
@@ -2382,6 +2344,139 @@ class _DockButton extends StatelessWidget {
           ),
         ),
       ),
+    );
+  }
+}
+
+class _ReportBlockDialog extends StatefulWidget {
+  const _ReportBlockDialog({
+    required this.appState,
+    required this.peerId,
+    required this.peerNickname,
+    required this.callId,
+  });
+
+  final AppState appState;
+  final String peerId;
+  final String peerNickname;
+  final String callId;
+
+  @override
+  State<_ReportBlockDialog> createState() => _ReportBlockDialogState();
+}
+
+class _ReportBlockDialogState extends State<_ReportBlockDialog> {
+  String _selectedReason = 'Nudity';
+  final TextEditingController _detailsCtrl = TextEditingController();
+  bool _submitting = false;
+  String? _submitError;
+
+  @override
+  void dispose() {
+    _detailsCtrl.dispose();
+    super.dispose();
+  }
+
+  Future<void> _submit() async {
+    final token = widget.appState.token;
+    setState(() {
+      _submitting = true;
+      _submitError = null;
+    });
+    try {
+      if (token != null && token != 'preview-demo-token') {
+        await widget.appState.callRepo.submitReport(
+          token,
+          reportedUserId: widget.peerId,
+          callId: widget.callId,
+          reason: _selectedReason,
+          details: _detailsCtrl.text.trim(),
+          blockUser: true,
+        );
+      }
+      if (mounted) Navigator.of(context).pop(true);
+    } catch (e) {
+      if (mounted) {
+        setState(() {
+          _submitting = false;
+          _submitError = e.toString().replaceFirst('Exception: ', '');
+        });
+      }
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      title: Text(
+        'Report & Block ${widget.peerNickname}',
+        style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w800),
+      ),
+      content: SingleChildScrollView(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            DropdownButtonFormField<String>(
+              initialValue: _selectedReason,
+              isExpanded: true,
+              decoration: const InputDecoration(
+                isDense: true,
+                contentPadding: EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+              ),
+              items: const [
+                DropdownMenuItem(value: 'Nudity', child: Text('Nudity', overflow: TextOverflow.ellipsis)),
+                DropdownMenuItem(
+                  value: 'Sexual Conduct',
+                  child: Text('Sexual Conduct', overflow: TextOverflow.ellipsis),
+                ),
+                DropdownMenuItem(
+                  value: 'Not Responding',
+                  child: Text('Not Responding', overflow: TextOverflow.ellipsis),
+                ),
+                DropdownMenuItem(
+                  value: 'Abusive / Harassment',
+                  child: Text('Abusive / Harassment', overflow: TextOverflow.ellipsis),
+                ),
+                DropdownMenuItem(
+                  value: 'Asking Personal Info',
+                  child: Text('Asking Personal Info / Scam', overflow: TextOverflow.ellipsis),
+                ),
+              ],
+              onChanged: _submitting
+                  ? null
+                  : (v) {
+                      if (v != null) setState(() => _selectedReason = v);
+                    },
+            ),
+            const SizedBox(height: 10),
+            TextField(
+              controller: _detailsCtrl,
+              enabled: !_submitting,
+              maxLines: 2,
+              decoration: const InputDecoration(hintText: 'Optional details...'),
+            ),
+            if (_submitError != null) ...[
+              const SizedBox(height: 8),
+              Text(
+                _submitError!,
+                style: const TextStyle(fontSize: 12, color: AppColors.danger, fontWeight: FontWeight.w600),
+              ),
+            ],
+          ],
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: _submitting ? null : () => Navigator.of(context).pop(false),
+          child: const Text('Cancel'),
+        ),
+        ElevatedButton(
+          onPressed: _submitting ? null : _submit,
+          style: ElevatedButton.styleFrom(backgroundColor: AppColors.danger),
+          child: Text(_submitting ? 'Reporting...' : 'End & Report'),
+        ),
+      ],
     );
   }
 }

@@ -237,7 +237,7 @@ class _HomeShellState extends State<HomeShell> {
         if (me == null) return const SizedBox.shrink();
 
     final isFemale = me.isFemale;
-    if (appState.incomingCall != null) {
+    if (appState.incomingCall != null && !CareNloveIncomingOverlayScope.isProvidedAbove(context)) {
       return IncomingCallScreen(
         appState: appState,
         call: appState.incomingCall!,
@@ -289,6 +289,20 @@ class _HomeShellState extends State<HomeShell> {
 
         return Scaffold(
           backgroundColor: AppColors.background,
+          floatingActionButton: isFemale && _tabIndex == 0
+              ? FloatingActionButton.extended(
+                  onPressed: () => showSparksComposerSheet(context, appState),
+                  backgroundColor: AppColors.accentViolet,
+                  foregroundColor: Colors.white,
+                  elevation: 4,
+                  icon: const Icon(Icons.auto_awesome_rounded, size: 19),
+                  label: const Text(
+                    'Post Vibe',
+                    style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w800),
+                  ),
+                )
+              : null,
+          floatingActionButtonLocation: FloatingActionButtonLocation.endFloat,
           appBar: AppBar(
             backgroundColor: Colors.white,
             surfaceTintColor: Colors.transparent,

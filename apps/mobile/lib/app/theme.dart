@@ -9,7 +9,7 @@ class AppColors {
   static const Color accentVioletDark = Color(0xFF5B21B6);
   static const Color softViolet = Color(0xFFF3EEFF);
   static const Color border = Color(0xFFE9E5F2);
-  static const Color textMuted = Color(0xFF6B657D);
+  static const Color textMuted = Color(0xFF4E4763);
   static const Color mint = Color(0xFF10B981); // Reserved strictly for Online dot / Verified / Answer CTA
   static const Color mintDark = Color(0xFF059669);
   static const Color mintBg = Color(0xFFECFDF5);

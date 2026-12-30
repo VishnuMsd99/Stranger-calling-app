@@ -271,3 +271,14 @@ class _IncomingCallScreenState extends State<IncomingCallScreen> with SingleTick
     );
   }
 }
+
+class CareNloveIncomingOverlayScope extends InheritedWidget {
+  const CareNloveIncomingOverlayScope({super.key, required super.child});
+
+  static bool isProvidedAbove(BuildContext context) {
+    return context.dependOnInheritedWidgetOfExactType<CareNloveIncomingOverlayScope>() != null;
+  }
+
+  @override
+  bool updateShouldNotify(CareNloveIncomingOverlayScope oldWidget) => false;
+}

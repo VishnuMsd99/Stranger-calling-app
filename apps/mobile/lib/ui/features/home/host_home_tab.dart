@@ -104,13 +104,13 @@ class HostHomeTab extends StatelessWidget {
                 gradient: const LinearGradient(
                   begin: Alignment.topLeft,
                   end: Alignment.bottomRight,
-                  colors: [AppColors.darkCallBg, Color(0xFF2B1C54)],
+                  colors: [AppColors.darkCallBg, Color(0xFF331B66), Color(0xFF5B21B6)],
                 ),
-                borderRadius: BorderRadius.circular(22),
+                borderRadius: BorderRadius.circular(24),
                 boxShadow: [
                   BoxShadow(
-                    color: AppColors.primaryPlum.withValues(alpha: 0.18),
-                    blurRadius: 18,
+                    color: AppColors.accentViolet.withValues(alpha: 0.25),
+                    blurRadius: 20,
                     offset: const Offset(0, 8),
                   ),
                 ],
@@ -118,46 +118,108 @@ class HostHomeTab extends StatelessWidget {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-                    decoration: BoxDecoration(
-                      color: Colors.white.withValues(alpha: 0.16),
-                      borderRadius: BorderRadius.circular(999),
-                    ),
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Container(
-                          width: 8,
-                          height: 8,
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      Flexible(
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
                           decoration: BoxDecoration(
-                            color: me.kycStatus == 'PENDING' ? const Color(0xFFFBBF24) : AppColors.coral,
-                            shape: BoxShape.circle,
+                            color: Colors.white.withValues(alpha: 0.16),
+                            borderRadius: BorderRadius.circular(999),
+                          ),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Container(
+                                width: 8,
+                                height: 8,
+                                decoration: BoxDecoration(
+                                  color: me.kycStatus == 'PENDING' ? const Color(0xFFFBBF24) : const Color(0xFF34D399),
+                                  shape: BoxShape.circle,
+                                ),
+                              ),
+                              const SizedBox(width: 6),
+                              Flexible(
+                                child: Text(
+                                  l10n?.verificationPending ?? 'Welcome Host · Quick Setup',
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: const TextStyle(color: Colors.white, fontSize: 11.5, fontWeight: FontWeight.w800),
+                                ),
+                              ),
+                            ],
                           ),
                         ),
-                        const SizedBox(width: 6),
-                        Text(
-                          l10n?.verificationPending ?? 'Verification Pending',
-                          style: const TextStyle(color: Colors.white, fontSize: 11, fontWeight: FontWeight.w800),
-                        ),
-                      ],
-                    ),
+                      ),
+                      const SizedBox(width: 8),
+                      const Text(
+                        '100% Private',
+                        style: TextStyle(color: Color(0xFF6EE7B7), fontSize: 11.5, fontWeight: FontWeight.w800),
+                      ),
+                    ],
                   ),
                   const SizedBox(height: 14),
                   Text(
                     me.kycStatus == 'PENDING'
                         ? (l10n?.pendingApprovalTitle ?? 'Verification Pending · Admin Approval')
-                        : (l10n?.completeKycTitle ?? 'Complete KYC Verification'),
-                    style: const TextStyle(color: Colors.white, fontSize: 20, fontWeight: FontWeight.w800),
+                        : (l10n?.completeKycTitle ?? 'Start Earning from Home in 1 Minute'),
+                    style: const TextStyle(color: Colors.white, fontSize: 21, fontWeight: FontWeight.w800, height: 1.2),
                   ),
-                  const SizedBox(height: 6),
+                  const SizedBox(height: 8),
                   Text(
                     me.kycStatus == 'PENDING'
                         ? (l10n?.pendingApprovalSubtitle ??
-                            'Your KYC and voice sample are under review. Once Admin approves your account, you will appear on Host Live.')
+                            'Your voice sample is under quick Admin review. Once approved, Go Online to start earning immediately.')
                         : (l10n?.completeKycSubtitle ??
-                            'Record a short voice sample for Admin approval before appearing on Host Live (UPI & PAN optional).'),
-                    style: const TextStyle(color: Color(0xFFE2E8F0), fontSize: 12.5, height: 1.45),
+                            'Record just a 5–15s voice sample to unlock Host Live. Your phone number & real identity stay 100% private.'),
+                    style: const TextStyle(color: Color(0xFFE9E2FF), fontSize: 13, height: 1.45),
+                  ),
+                  const SizedBox(height: 14),
+                  Container(
+                    padding: const EdgeInsets.all(12),
+                    decoration: BoxDecoration(
+                      color: Colors.white.withValues(alpha: 0.12),
+                      borderRadius: BorderRadius.circular(16),
+                      border: Border.all(color: Colors.white.withValues(alpha: 0.16)),
+                    ),
+                    child: const Row(
+                      children: [
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text('Audio Rate', style: TextStyle(color: Color(0xFFD6CEEB), fontSize: 11, fontWeight: FontWeight.w600)),
+                              SizedBox(height: 2),
+                              Text('₹4 – ₹5/min', style: TextStyle(color: Colors.white, fontSize: 14, fontWeight: FontWeight.w800)),
+                              Text('12–6 AM Night ₹5', style: TextStyle(color: Color(0xFF6EE7B7), fontSize: 10.5, fontWeight: FontWeight.w700)),
+                            ],
+                          ),
+                        ),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text('Video Rate', style: TextStyle(color: Color(0xFFD6CEEB), fontSize: 11, fontWeight: FontWeight.w600)),
+                              SizedBox(height: 2),
+                              Text('₹16 / min', style: TextStyle(color: Colors.white, fontSize: 14, fontWeight: FontWeight.w800)),
+                              Text('Opt-in anytime', style: TextStyle(color: Color(0xFFD6CEEB), fontSize: 10.5, fontWeight: FontWeight.w600)),
+                            ],
+                          ),
+                        ),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text('Daily + UPI', style: TextStyle(color: Color(0xFFD6CEEB), fontSize: 11, fontWeight: FontWeight.w600)),
+                              SizedBox(height: 2),
+                              Text('+₹50 Bonus', style: TextStyle(color: Color(0xFFFBBF24), fontSize: 14, fontWeight: FontWeight.w800)),
+                              Text('Min ₹1,000 payout', style: TextStyle(color: Color(0xFFD6CEEB), fontSize: 10.5, fontWeight: FontWeight.w600)),
+                            ],
+                          ),
+                        ),
+                      ],
+                    ),
                   ),
                   const SizedBox(height: 16),
                   Row(
@@ -183,13 +245,13 @@ class HostHomeTab extends StatelessWidget {
                               shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
                             ),
                             icon: Icon(
-                              me.kycStatus == 'PENDING' ? Icons.refresh_rounded : Icons.verified_user_rounded,
+                              me.kycStatus == 'PENDING' ? Icons.refresh_rounded : Icons.mic_rounded,
                               size: 19,
                             ),
                             label: Text(
                               me.kycStatus == 'PENDING'
-                                  ? (l10n?.refreshStatus ?? 'Refresh Status')
-                                  : (l10n?.completeKycBtn ?? 'Complete KYC Verification'),
+                                  ? (l10n?.refreshStatus ?? 'Refresh Approval Status')
+                                  : (l10n?.completeKycBtn ?? 'Record Voice & Unlock Earnings'),
                               style: const TextStyle(fontSize: 13.5, fontWeight: FontWeight.w800),
                             ),
                           ),
@@ -209,8 +271,8 @@ class HostHomeTab extends StatelessWidget {
                             ),
                           );
                         },
-                        style: TextButton.styleFrom(foregroundColor: const Color(0xFFD6CEEB)),
-                        child: const Text('Update voice or KYC details', style: TextStyle(fontSize: 12)),
+                        style: TextButton.styleFrom(foregroundColor: const Color(0xFFE9E2FF)),
+                        child: const Text('Update voice or KYC details', style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700)),
                       ),
                     ),
                   ],

@@ -31,13 +31,13 @@ class AgainTab extends StatelessWidget {
                       'Calls',
                       style: TextStyle(fontSize: 22, fontWeight: FontWeight.w800, color: AppColors.primaryPlum),
                     ),
-                    const SizedBox(height: 3),
-                    Text(
-                      isFemale
-                          ? 'Recent calls, 24h mutual invites, and pinned callers.'
-                          : 'Recent calls & 24-hour mutual alias reconnects.',
-                      style: const TextStyle(fontSize: 12.5, color: AppColors.textMuted),
-                    ),
+                    if (isFemale) ...[
+                      const SizedBox(height: 3),
+                      const Text(
+                        'Recent sessions & pinned callers',
+                        style: TextStyle(fontSize: 12.5, color: AppColors.textMuted),
+                      ),
+                    ],
                   ],
                 ),
               ),

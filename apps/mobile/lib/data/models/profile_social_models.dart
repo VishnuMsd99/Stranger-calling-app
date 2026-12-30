@@ -305,9 +305,11 @@ class FollowRequestEntry {
 class FollowRequestsSnapshot {
   final List<FollowRequestEntry> requests;
   final List<FollowRequestEntry> followers;
+  final List<FollowRequestEntry> following;
 
   const FollowRequestsSnapshot({
     this.requests = const [],
     this.followers = const [],
+    this.following = const [],
   });
 }

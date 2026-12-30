@@ -36,6 +36,7 @@ adminRouter.post('/login', async (req, res) => {
 adminRouter.get('/overview', requireAdmin, async (_req, res) => {
   const todayStartIso = getIstDayStartIso(0);
   const weekStartIso = getIstDayStartIso(-6);
+  const todayKey = getIstDateKeyFromMs();
 
   const [
     usersStats,
@@ -55,6 +56,7 @@ adminRouter.get('/overview', requireAdmin, async (_req, res) => {
     supportTickets,
     deletionRequests,
     usersList,
+    hostsList,
     weeklyOrders,
     weeklyCalls,
     settings,
@@ -82,16 +84,17 @@ adminRouter.get('/overview', requireAdmin, async (_req, res) => {
        ORDER BY c.started_at DESC`
     ),
     db.query(
-      `SELECT c.id, c.call_type, c.match_mode, c.language, c.status, c.duration_seconds, c.billable_seconds,
-              c.coins_charged, c.host_earned_paise, c.end_reason, c.started_at, c.ended_at,
+      `SELECT c.id, c.caller_id, c.callee_id, c.call_type, c.match_mode, c.language, c.status,
+              c.duration_seconds, c.billable_seconds, c.coins_charged, c.host_earned_paise,
+              c.end_reason, c.started_at, c.ended_at,
               u1.nickname as caller_nickname, u1.public_handle as caller_handle,
               u2.nickname as callee_nickname, u2.public_handle as callee_handle
        FROM calls c
        JOIN users u1 ON u1.id = c.caller_id
        JOIN users u2 ON u2.id = c.callee_id
-       WHERE c.status IN ('ENDED', 'KILLED')
+       WHERE c.status IN ('ENDED', 'KILLED', 'MISSED')
        ORDER BY COALESCE(c.ended_at, c.started_at) DESC
-       LIMIT 40`
+       LIMIT 60`
     ),
     db.queryOne<{ total_revenue_paise: number | string | null; total_gst_paise: number | string | null }>(
       "SELECT COALESCE(SUM(amount_inr_paise), 0) as total_revenue_paise, COALESCE(SUM(gst_inr_paise), 0) as total_gst_paise FROM payment_orders WHERE status = 'PAID'"
@@ -145,12 +148,12 @@ adminRouter.get('/overview', requireAdmin, async (_req, res) => {
        LIMIT 50`
     ),
     db.query(
-      `SELECT po.*, u.nickname, u.public_handle, cp.title as pack_title
+      `SELECT po.*, u.nickname, u.public_handle, u.phone, cp.title as pack_title
        FROM payment_orders po
        JOIN users u ON u.id = po.user_id
        LEFT JOIN coin_packs cp ON cp.id = po.pack_id
        ORDER BY po.created_at DESC
-       LIMIT 40`
+       LIMIT 50`
     ),
     db.query('SELECT * FROM coin_packs ORDER BY price_inr_paise ASC'),
     db.query('SELECT * FROM promo_codes ORDER BY created_at DESC LIMIT 50'),
@@ -163,19 +166,55 @@ adminRouter.get('/overview', requireAdmin, async (_req, res) => {
     ),
     db.query('SELECT * FROM deletion_requests ORDER BY created_at DESC LIMIT 30'),
     db.query(
-      `SELECT id, phone, public_handle, nickname, gender, role, languages, is_verified_host,
-              kyc_status, coin_balance, host_earnings_paise, trust_score, is_online, is_busy, is_banned, created_at
+      `SELECT id, phone, public_handle, nickname, gender, role, languages, bio, availability_hours,
+              is_verified_host, kyc_status, coin_balance, host_earnings_paise, trust_score,
+              is_online, is_busy, is_banned, created_at
        FROM users
        WHERE deleted_at IS NULL
        ORDER BY is_online DESC, created_at DESC
        LIMIT 100`
     ),
-    db.query<{ amount_inr_paise: number; created_at: string }>(
-      "SELECT amount_inr_paise, created_at FROM payment_orders WHERE status = 'PAID' AND created_at >= $1",
+    db.query(
+      `SELECT id, phone, public_handle, nickname, gender, role, languages, bio, availability_hours,
+              is_verified_host, kyc_status, coin_balance, host_earnings_paise, trust_score,
+              is_online, is_busy, is_banned, created_at
+       FROM users
+       WHERE gender = 'FEMALE' AND deleted_at IS NULL
+       ORDER BY is_online DESC, CASE WHEN kyc_status = 'PENDING' THEN 0 ELSE 1 END, is_verified_host DESC, created_at DESC
+       LIMIT 60`
+    ),
+    db.query<{
+      amount_inr_paise: number | string;
+      gst_inr_paise: number | string;
+      coins_credited: number | string;
+      status: string;
+      created_at: string;
+    }>(
+      'SELECT amount_inr_paise, gst_inr_paise, coins_credited, status, created_at FROM payment_orders WHERE created_at >= $1',
       [weekStartIso]
     ),
-    db.query<{ billable_seconds: number; started_at: string }>(
-      'SELECT billable_seconds, started_at FROM calls WHERE started_at >= $1',
+    db.query<{
+      caller_id: string;
+      callee_id: string;
+      duration_seconds: number | string;
+      billable_seconds: number | string;
+      coins_charged: number | string;
+      host_earned_paise: number | string;
+      status: string;
+      started_at: string;
+      caller_nickname: string;
+      caller_handle: string;
+      callee_nickname: string;
+      callee_handle: string;
+    }>(
+      `SELECT c.caller_id, c.callee_id, c.duration_seconds, c.billable_seconds, c.coins_charged,
+              c.host_earned_paise, c.status, c.started_at,
+              u1.nickname as caller_nickname, u1.public_handle as caller_handle,
+              u2.nickname as callee_nickname, u2.public_handle as callee_handle
+       FROM calls c
+       JOIN users u1 ON u1.id = c.caller_id
+       JOIN users u2 ON u2.id = c.callee_id
+       WHERE c.started_at >= $1`,
       [weekStartIso]
     ),
     getPlatformSettings(),
@@ -188,19 +227,136 @@ adminRouter.get('/overview', requireAdmin, async (_req, res) => {
     dailyMap.set(key, { revenuePaise: 0, callSeconds: 0, callsCount: 0 });
     orderedDays.push({ date: key, label: key.slice(5) });
   }
+
+  const createEmptyPeriod = () => ({
+    revenuePaise: 0,
+    gstPaise: 0,
+    rechargeCount: 0,
+    callsCount: 0,
+    completedCallsCount: 0,
+    missedCallsCount: 0,
+    talkSeconds: 0,
+    billableSeconds: 0,
+    coinsCharged: 0,
+    hostEarnedPaise: 0,
+    platformNetPaise: 0,
+  });
+  const todayStats = createEmptyPeriod();
+  const weeklyStats = createEmptyPeriod();
+
   for (const ord of weeklyOrders) {
+    if (ord.status !== 'PAID') continue;
+    const rev = Number(ord.amount_inr_paise || 0);
+    const gst = Number(ord.gst_inr_paise || 0);
     const key = getIstDateKeyFromMs(new Date(ord.created_at).getTime());
     const bucket = dailyMap.get(key);
-    if (bucket) bucket.revenuePaise += Number(ord.amount_inr_paise || 0);
-  }
-  for (const call of weeklyCalls) {
-    const key = getIstDateKeyFromMs(new Date(call.started_at).getTime());
-    const bucket = dailyMap.get(key);
-    if (bucket) {
-      bucket.callSeconds += Number(call.billable_seconds || 0);
-      bucket.callsCount += 1;
+    if (bucket) bucket.revenuePaise += rev;
+
+    weeklyStats.revenuePaise += rev;
+    weeklyStats.gstPaise += gst;
+    weeklyStats.rechargeCount += 1;
+    if (key === todayKey) {
+      todayStats.revenuePaise += rev;
+      todayStats.gstPaise += gst;
+      todayStats.rechargeCount += 1;
     }
   }
+
+  type TalkLeader = {
+    userId: string;
+    nickname: string;
+    publicHandle: string;
+    callsCount: number;
+    totalSeconds: number;
+    amountValue: number;
+  };
+  const hostWeekMap = new Map<string, TalkLeader>();
+  const hostTodayMap = new Map<string, TalkLeader>();
+  const callerWeekMap = new Map<string, TalkLeader>();
+  const callerTodayMap = new Map<string, TalkLeader>();
+
+  const bumpLeader = (
+    map: Map<string, TalkLeader>,
+    userId: string,
+    nickname: string,
+    publicHandle: string,
+    sec: number,
+    amountDelta: number
+  ) => {
+    const prev = map.get(userId) ?? {
+      userId,
+      nickname,
+      publicHandle,
+      callsCount: 0,
+      totalSeconds: 0,
+      amountValue: 0,
+    };
+    prev.callsCount += 1;
+    prev.totalSeconds += sec;
+    prev.amountValue += amountDelta;
+    map.set(userId, prev);
+  };
+
+  for (const call of weeklyCalls) {
+    const key = getIstDateKeyFromMs(new Date(call.started_at).getTime());
+    const dur = Number(call.duration_seconds || 0);
+    const billSec = Number(call.billable_seconds || 0);
+    const coins = Number(call.coins_charged || 0);
+    const earned = Number(call.host_earned_paise || 0);
+    const isCompleted = call.status === 'ENDED' || call.status === 'KILLED';
+    const isMissed = call.status === 'MISSED';
+
+    const bucket = dailyMap.get(key);
+    if (bucket) {
+      bucket.callSeconds += billSec;
+      bucket.callsCount += 1;
+    }
+
+    weeklyStats.callsCount += 1;
+    if (isCompleted) weeklyStats.completedCallsCount += 1;
+    if (isMissed) weeklyStats.missedCallsCount += 1;
+    weeklyStats.talkSeconds += dur;
+    weeklyStats.billableSeconds += billSec;
+    weeklyStats.coinsCharged += coins;
+    weeklyStats.hostEarnedPaise += earned;
+
+    if (key === todayKey) {
+      todayStats.callsCount += 1;
+      if (isCompleted) todayStats.completedCallsCount += 1;
+      if (isMissed) todayStats.missedCallsCount += 1;
+      todayStats.talkSeconds += dur;
+      todayStats.billableSeconds += billSec;
+      todayStats.coinsCharged += coins;
+      todayStats.hostEarnedPaise += earned;
+    }
+
+    if (dur > 0) {
+      bumpLeader(hostWeekMap, call.callee_id, call.callee_nickname, call.callee_handle, dur, earned);
+      bumpLeader(callerWeekMap, call.caller_id, call.caller_nickname, call.caller_handle, dur, coins);
+      if (key === todayKey) {
+        bumpLeader(hostTodayMap, call.callee_id, call.callee_nickname, call.callee_handle, dur, earned);
+        bumpLeader(callerTodayMap, call.caller_id, call.caller_nickname, call.caller_handle, dur, coins);
+      }
+    }
+  }
+
+  todayStats.platformNetPaise = todayStats.revenuePaise - todayStats.hostEarnedPaise;
+  weeklyStats.platformNetPaise = weeklyStats.revenuePaise - weeklyStats.hostEarnedPaise;
+
+  const sortLeaders = (map: Map<string, TalkLeader>, kind: 'host' | 'caller') =>
+    [...map.values()]
+      .sort((a, b) => b.totalSeconds - a.totalSeconds || b.amountValue - a.amountValue)
+      .slice(0, 8)
+      .map((item) => ({
+        userId: item.userId,
+        nickname: item.nickname,
+        publicHandle: item.publicHandle,
+        callsCount: item.callsCount,
+        totalSeconds: item.totalSeconds,
+        totalMinutes: Math.floor(item.totalSeconds / 60),
+        ...(kind === 'host' ? { earnedPaise: item.amountValue } : { coinsSpent: item.amountValue }),
+      }));
+
   const dailyMetrics = orderedDays.map((d) => {
     const bucket = dailyMap.get(d.date)!;
     return {
@@ -228,6 +384,16 @@ adminRouter.get('/overview', requireAdmin, async (_req, res) => {
       totalHostEarnedPaise: Number(callsStatsRow?.total_host_earned_paise ?? 0),
       totalPayoutsPaidPaise: Number(payoutsPaidRow?.total_paid_paise ?? 0),
     },
+    periodStats: {
+      today: todayStats,
+      weekly: weeklyStats,
+    },
+    leaderboards: {
+      topHostsToday: sortLeaders(hostTodayMap, 'host'),
+      topHostsWeekly: sortLeaders(hostWeekMap, 'host'),
+      topCallersToday: sortLeaders(callerTodayMap, 'caller'),
+      topCallersWeekly: sortLeaders(callerWeekMap, 'caller'),
+    },
     activeCalls,
     recentCalls,
     kycQueue: pendingKyc,
@@ -240,6 +406,7 @@ adminRouter.get('/overview', requireAdmin, async (_req, res) => {
     supportTickets,
     deletionRequests,
     users: usersList,
+    hosts: hostsList,
     dailyMetrics,
     settings,
   });
@@ -249,7 +416,7 @@ adminRouter.get('/overview', requireAdmin, async (_req, res) => {
 adminRouter.get('/users/:userId/details', requireAdmin, async (req, res) => {
   const userId = String(req.params.userId);
   const user = await db.queryOne(
-    `SELECT id, phone, public_handle, nickname, gender, role, languages, availability_hours,
+    `SELECT id, phone, public_handle, nickname, gender, role, languages, bio, availability_hours,
             is_verified_host, kyc_status, coin_balance, host_earnings_paise, trust_score,
             is_online, is_busy, is_banned, created_at
      FROM users
@@ -330,8 +497,9 @@ adminRouter.get('/users', requireAdmin, async (req, res) => {
   }
 
   const users = await db.query(
-    `SELECT id, phone, public_handle, nickname, gender, role, languages, is_verified_host,
-            kyc_status, coin_balance, host_earnings_paise, trust_score, is_online, is_busy, is_banned, created_at
+    `SELECT id, phone, public_handle, nickname, gender, role, languages, bio, availability_hours,
+            is_verified_host, kyc_status, coin_balance, host_earnings_paise, trust_score,
+            is_online, is_busy, is_banned, created_at
      FROM users
      WHERE ${whereClauses.join(' AND ')}
      ORDER BY is_online DESC, created_at DESC
@@ -472,6 +640,159 @@ adminRouter.post('/users/:userId/action', requireAdmin, async (req, res) => {
     res.json({ updated: true, action: body.action });
   } catch (err) {
     res.status(400).json({ error: err instanceof Error ? err.message : 'User action failed' });
+  }
+});
+
+// Full User / Host Profile & Balance Editor
+adminRouter.post('/users/:userId/edit', requireAdmin, async (req, res) => {
+  try {
+    const body = z
+      .object({
+        nickname: z.string().trim().min(2).max(30).optional(),
+        gender: z.enum(['MALE', 'FEMALE']).optional(),
+        bio: z.string().max(300).optional(),
+        languages: z.array(z.string().trim().min(1).max(16)).min(1).max(8).optional(),
+        availabilityHours: z.string().max(80).optional(),
+        coinBalance: z.number().int().min(0).max(5000000).optional(),
+        hostEarningsPaise: z.number().int().min(0).max(500000000).optional(),
+        trustScore: z.number().int().min(0).max(100).optional(),
+        isVerifiedHost: z.boolean().optional(),
+        isOnline: z.boolean().optional(),
+        isBanned: z.boolean().optional(),
+      })
+      .parse(req.body);
+
+    const userId = String(req.params.userId);
+    const existing = await db.queryOne<{
+      id: string;
+      nickname: string;
+      gender: 'MALE' | 'FEMALE';
+      role: 'CALLER' | 'HOST' | 'ADMIN';
+      bio: string;
+      languages: string;
+      availability_hours: string;
+      coin_balance: number | string;
+      host_earnings_paise: number | string;
+      trust_score: number | string;
+      is_verified_host: number | string;
+      kyc_status: string;
+      is_online: number | string;
+      is_banned: number | string;
+      deleted_at: string | null;
+    }>('SELECT * FROM users WHERE id = $1', [userId]);
+
+    if (!existing || existing.deleted_at) {
+      res.status(404).json({ error: 'User not found' });
+      return;
+    }
+
+    const nextGender = body.gender ?? existing.gender;
+    const nextRole =
+      existing.role === 'ADMIN' ? 'ADMIN' : nextGender === 'FEMALE' ? 'HOST' : 'CALLER';
+    const nextNickname = body.nickname ?? existing.nickname;
+    const nextBio = body.bio ?? existing.bio;
+    const nextLanguages = body.languages ? JSON.stringify(body.languages) : existing.languages;
+    const nextAvail = body.availabilityHours ?? existing.availability_hours;
+    const prevCoins = Number(existing.coin_balance || 0);
+    const nextCoins = body.coinBalance ?? prevCoins;
+    const prevEarn = Number(existing.host_earnings_paise || 0);
+    const nextEarn = body.hostEarningsPaise ?? prevEarn;
+    const nextTrust = body.trustScore ?? Number(existing.trust_score || 100);
+    const nextBanned = body.isBanned !== undefined ? (body.isBanned ? 1 : 0) : Number(existing.is_banned || 0);
+    const nextVerified =
+      nextGender === 'FEMALE'
+        ? body.isVerifiedHost !== undefined
+          ? body.isVerifiedHost
+            ? 1
+            : 0
+          : Number(existing.is_verified_host || 0)
+        : 0;
+    const nextKycStatus =
+      nextVerified === 1
+        ? 'APPROVED'
+        : nextGender === 'FEMALE' && body.isVerifiedHost === false
+          ? 'NONE'
+          : existing.kyc_status;
+    const nextOnline =
+      nextBanned === 1
+        ? 0
+        : body.isOnline !== undefined
+          ? body.isOnline
+            ? 1
+            : 0
+          : Number(existing.is_online || 0);
+
+    const now = new Date().toISOString();
+    await db.withTransaction(async (tx) => {
+      await tx.execute(
+        `UPDATE users
+         SET nickname = $1,
+             gender = $2,
+             role = $3,
+             bio = $4,
+             languages = $5,
+             availability_hours = $6,
+             coin_balance = $7,
+             host_earnings_paise = $8,
+             trust_score = $9,
+             is_verified_host = $10,
+             kyc_status = $11,
+             is_online = $12,
+             is_banned = $13,
+             is_busy = CASE WHEN $13 = 1 THEN 0 ELSE is_busy END
+         WHERE id = $14`,
+        [
+          nextNickname,
+          nextGender,
+          nextRole,
+          nextBio,
+          nextLanguages,
+          nextAvail,
+          nextCoins,
+          nextEarn,
+          nextTrust,
+          nextVerified,
+          nextKycStatus,
+          nextOnline,
+          nextBanned,
+          userId,
+        ]
+      );
+
+      if (nextCoins !== prevCoins) {
+        await tx.execute(
+          `INSERT INTO wallet_transactions (id, user_id, ledger_type, tx_type, amount, reference_id, description, created_at)
+           VALUES ($1, $2, 'COIN', 'ADMIN_ADJUST', $3, 'admin-edit', $4, $5)`,
+          [crypto.randomUUID(), userId, nextCoins - prevCoins, `Admin set coin balance to ${nextCoins}c`, now]
+        );
+      }
+
+      if (nextEarn !== prevEarn) {
+        await tx.execute(
+          `INSERT INTO wallet_transactions (id, user_id, ledger_type, tx_type, amount, reference_id, description, created_at)
+           VALUES ($1, $2, 'HOST_EARNING', 'ADMIN_ADJUST', $3, 'admin-edit', $4, $5)`,
+          [
+            crypto.randomUUID(),
+            userId,
+            nextEarn - prevEarn,
+            `Admin adjusted host earnings to ₹${(nextEarn / 100).toFixed(2)}`,
+            now,
+          ]
+        );
+      }
+    });
+
+    if (nextCoins !== prevCoins || nextEarn !== prevEarn) {
+      emitToUser(userId, 'wallet:updated', { coinBalance: nextCoins, hostEarningsPaise: nextEarn });
+    }
+    if (nextBanned === 1 && Number(existing.is_banned || 0) === 0) {
+      emitToUser(userId, 'call:force-ended', { callId: '', reason: 'ACCOUNT_SUSPENDED' });
+    }
+    broadcastHostsChanged();
+
+    res.json({ updated: true, coinBalance: nextCoins, hostEarningsPaise: nextEarn });
+  } catch (err) {
+    res.status(400).json({ error: err instanceof Error ? err.message : 'Failed to update user details' });
   }
 });
 

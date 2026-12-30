@@ -463,7 +463,7 @@ export function UserProfileModal({
           <div className="py-12 text-center text-xs font-semibold text-[#6b657d]">Profile unavailable.</div>
         ) : (
           <div className="space-y-4">
-            {data.follow.incomingStatus === 'PENDING' && (
+            {viewerGender === 'FEMALE' && data.follow.incomingStatus === 'PENDING' && (
               <div className="rounded-2xl border border-[#6d28d9]/25 bg-[#f3eeff] p-4">
                 <p className="text-xs font-extrabold text-[#161224]">
                   {data.profile.nickname} sent you a Follow Request
@@ -554,7 +554,7 @@ export function UserProfileModal({
                 )}
 
                 <div className="mt-4">
-                  {!isSelf ? (
+                  {!isSelf && viewerGender !== 'FEMALE' && data.profile.gender === 'FEMALE' ? (
                     <button
                       type="button"
                       disabled={busyFollow}
@@ -1220,7 +1220,7 @@ export function SparksViewerModal({
                 onClick={onOpenProfile}
                 className="rounded-full bg-white/15 px-3 py-1 text-[11px] font-bold hover:bg-white/25"
               >
-                Profile
+                View Profile
               </button>
               {isMine && (
                 <button

@@ -23,8 +23,10 @@ import 'package:webtooliner_mobile/ui/core/widgets.dart';
 import 'package:webtooliner_mobile/ui/features/auth/auth_screen.dart';
 import 'package:webtooliner_mobile/ui/features/auth/language_onboarding_screen.dart';
 import 'package:webtooliner_mobile/ui/features/call/active_call_screen.dart';
+import 'package:webtooliner_mobile/ui/features/call/incoming_call_screen.dart';
 import 'package:webtooliner_mobile/ui/features/call/post_call_screen.dart';
 import 'package:webtooliner_mobile/ui/features/call/pre_call_screen.dart';
+import 'package:webtooliner_mobile/ui/features/home/again_tab.dart';
 import 'package:webtooliner_mobile/ui/features/home/home_shell.dart';
 import 'package:webtooliner_mobile/ui/features/home/host_kyc_page.dart';
 import 'package:webtooliner_mobile/ui/features/home/legal_safety_page.dart';
@@ -34,6 +36,7 @@ import 'package:webtooliner_mobile/ui/features/home/pin_favorites_tab.dart';
 import 'package:webtooliner_mobile/ui/features/home/profile_tab.dart';
 import 'package:webtooliner_mobile/ui/features/home/wallet_studio_tab.dart';
 import 'package:webtooliner_mobile/ui/features/profile/sparks_viewer_page.dart';
+import 'package:webtooliner_mobile/ui/features/profile/user_profile_page.dart';
 
 SelfProfile _makeSelf({required String id, required String gender, required String nickname}) {
   return SelfProfile(
@@ -2817,9 +2820,217 @@ void main() {
 
     expect(capturedEmoji, '🔥');
     expect(find.text('1'), findsOneWidget);
+    expect(find.text('View Profile'), findsOneWidget);
 
     await tester.pumpWidget(const SizedBox.shrink());
     await tester.pump();
+    state.dispose();
+  });
+
+  testWidgets('ActiveCallScreen Report & Block dialog opens without overflow and submits cleanly', (tester) async {
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.reset);
+
+    bool reportedCalled = false;
+    final mockClient = MockClient((req) async {
+      if (req.url.path == '/api/calls/safety/report' && req.method == 'POST') {
+        reportedCalled = true;
+        return http.Response(jsonEncode({'reported': true}), 201);
+      }
+      return http.Response('{}', 200);
+    });
+
+    final state = AppState(apiClient: ApiClient(baseUrl: 'http://127.0.0.1:0', client: mockClient))
+      ..initialized = true
+      ..token = 'jwt-report-1'
+      ..me = _makeSelf(id: 'm-rep-1', gender: 'MALE', nickname: 'Arjun_99');
+
+    final peer = _makePeer(id: 'f-rep-1', gender: 'FEMALE', nickname: 'Nila_M');
+    final session = _makeSession(peer);
+    state.activeCall = session;
+
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: buildWebtoolinerTheme(),
+        home: ActiveCallScreen(appState: state, session: session),
+      ),
+    );
+    await tester.pump();
+
+    await tester.tap(find.text('Report'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 250));
+
+    expect(find.text('Report & Block Nila_M'), findsOneWidget);
+    expect(find.text('End & Report'), findsOneWidget);
+
+    await tester.tap(find.text('End & Report'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 350));
+
+    expect(reportedCalled, isTrue);
+    expect(state.activeCall, isNull);
+    expect(state.callReceipt, isNotNull);
+
+    await tester.pump(const Duration(seconds: 4));
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pump(const Duration(milliseconds: 100));
+    state.dispose();
+  });
+
+  testWidgets('Girls viewing Boy profile do not see Follow button, minPayout defaults to 100000, Boy Calls clean copy, Girl FAB Post Vibe',
+      (tester) async {
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.reset);
+
+    expect(WalletSummary.fromJson(const {}).minPayoutPaise, 100000);
+
+    final mockClient = MockClient((req) async {
+      if (req.url.path == '/api/profiles/m-boy-target') {
+        return http.Response(
+          jsonEncode({
+            'profile': {
+              'id': 'm-boy-target',
+              'publicHandle': 'KD-7777',
+              'nickname': 'Kiran_V',
+              'gender': 'MALE',
+              'role': 'CALLER',
+              'languages': ['ml'],
+              'moods': ['Films'],
+              'avatarId': 'av-1',
+              'bio': 'Film buff',
+              'isVerifiedHost': false,
+              'trustScore': 100,
+              'isOnline': true,
+              'isBusy': false,
+            },
+            'follow': {'status': 'NONE', 'incomingStatus': 'NONE'},
+            'stats': {
+              'followersCount': 0,
+              'followingCount': 2,
+              'audioSeconds': 120,
+              'videoSeconds': 0,
+              'totalCalls': 2,
+              'ratingAvg': 4.7,
+              'ratingCount': 2,
+            },
+            'followers': <dynamic>[],
+            'reviews': <dynamic>[],
+            'sparks': null,
+          }),
+          200,
+        );
+      }
+      return http.Response('{}', 200);
+    });
+
+    final girlState = AppState(apiClient: ApiClient(baseUrl: 'http://127.0.0.1:0', client: mockClient))
+      ..initialized = true
+      ..token = 'jwt-girl-prof'
+      ..me = _makeSelf(id: 'f-viewer-1', gender: 'FEMALE', nickname: 'Nila_M');
+
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: buildWebtoolinerTheme(),
+        home: UserProfilePage(appState: girlState, userId: 'm-boy-target'),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('Kiran_V'), findsOneWidget);
+    expect(find.text('Follow'), findsNothing);
+
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pump();
+
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: buildWebtoolinerTheme(),
+        home: HomeShell(appState: girlState),
+      ),
+    );
+    await tester.pump();
+    expect(find.text('Post Vibe'), findsOneWidget);
+
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pump();
+
+    final boyState = AppState()
+      ..initialized = true
+      ..token = 'preview-demo-token'
+      ..me = _makeSelf(id: 'm-boy-2', gender: 'MALE', nickname: 'Arjun_99');
+
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: buildWebtoolinerTheme(),
+        home: Scaffold(body: AgainTab(appState: boyState)),
+      ),
+    );
+    await tester.pump();
+    expect(find.text('Recent calls & 24-hour mutual alias reconnects.'), findsNothing);
+
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pump();
+    girlState.dispose();
+    boyState.dispose();
+  });
+
+  testWidgets('WebtoolinerApp shows IncomingCallScreen overlay even while PostCallScreen (End Screen) is open',
+      (tester) async {
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.reset);
+
+    SharedPreferences.setMockInitialValues(<String, Object>{'cn_seen_intro_splash': true});
+
+    final hostPeer = _makePeer(id: 'f-host-inc', gender: 'FEMALE', nickname: 'Diya_K');
+
+    final state = AppState()
+      ..initialized = true
+      ..token = 'preview-demo-token'
+      ..me = _makeSelf(id: 'm-boy-inc', gender: 'MALE', nickname: 'Arjun_99')
+      ..callReceipt = CallEndSummary(
+        callId: 'call-prev-end',
+        callType: 'AUDIO',
+        topic: 'Chill Talk',
+        language: 'ml',
+        peer: hostPeer,
+        durationSeconds: 75,
+        coinsSpent: 60,
+        hostEarnedPaise: 400,
+        freeVibeCheckSeconds: 15,
+      )
+      ..incomingCall = ActiveCallSession(
+        callId: 'call-new-ring',
+        roomName: 'room-new-ring',
+        callType: 'AUDIO',
+        peer: hostPeer,
+        media: const MediaSessionInfo(mode: 'preview', roomName: 'room-new-ring'),
+        freeVibeCheckSeconds: 15,
+        ratePerMin: 60,
+        callStatus: 'RINGING',
+        durationSeconds: 0,
+        isInitiator: false,
+      );
+
+    await tester.pumpWidget(WebtoolinerApp(appState: state, isFirstLaunch: false));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 900));
+
+    expect(find.byType(PostCallScreen), findsOneWidget);
+    expect(find.byType(IncomingCallScreen), findsOneWidget);
+    expect(find.text('Answer'), findsOneWidget);
+
+    state.rejectIncomingCall();
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 200));
+    expect(find.byType(IncomingCallScreen), findsNothing);
+    expect(find.byType(PostCallScreen), findsOneWidget);
+
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pump(const Duration(milliseconds: 100));
     state.dispose();
   });
 }

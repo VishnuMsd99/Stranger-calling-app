@@ -132,26 +132,26 @@ class _LanguageOnboardingScreenState extends State<LanguageOnboardingScreen> {
                     const Text(
                       'Choose your languages',
                       style: TextStyle(
-                        fontSize: 23,
+                        fontSize: 23.5,
                         fontWeight: FontWeight.w800,
                         color: AppColors.primaryPlum,
                       ),
                     ),
-                    const SizedBox(height: 4),
+                    const SizedBox(height: 5),
                     const Text(
                       'Pick the Indian languages or English you prefer speaking in calls. You can update this anytime.',
-                      style: TextStyle(fontSize: 12.5, color: AppColors.textMuted, height: 1.4),
+                      style: TextStyle(fontSize: 13.5, color: Color(0xFF4C4563), height: 1.4),
                     ),
                     const SizedBox(height: 12),
                     // Search Field
                     TextField(
                       controller: _searchController,
                       onChanged: (val) => setState(() => _query = val),
-                      style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
+                      style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600, color: AppColors.primaryPlum),
                       decoration: InputDecoration(
                         hintText: 'Search language (e.g. Malayalam, Tamil, Hindi)',
-                        hintStyle: const TextStyle(fontSize: 12.5, color: AppColors.textMuted),
-                        prefixIcon: const Icon(Icons.search_rounded, size: 19, color: AppColors.textMuted),
+                        hintStyle: const TextStyle(fontSize: 13, color: Color(0xFF5D5675)),
+                        prefixIcon: const Icon(Icons.search_rounded, size: 19, color: Color(0xFF5D5675)),
                         suffixIcon: _query.isNotEmpty
                             ? IconButton(
                                 onPressed: () {
@@ -189,7 +189,7 @@ class _LanguageOnboardingScreenState extends State<LanguageOnboardingScreen> {
                     ? Center(
                         child: Text(
                           'No language matching "$_query"',
-                          style: const TextStyle(fontSize: 13, color: AppColors.textMuted),
+                          style: const TextStyle(fontSize: 13.5, color: Color(0xFF4C4563)),
                         ),
                       )
                     : GridView.builder(
@@ -198,7 +198,7 @@ class _LanguageOnboardingScreenState extends State<LanguageOnboardingScreen> {
                           crossAxisCount: 2,
                           mainAxisSpacing: 10,
                           crossAxisSpacing: 10,
-                          childAspectRatio: 2.1,
+                          childAspectRatio: 1.8,
                         ),
                         itemCount: languages.length,
                         itemBuilder: (ctx, idx) {
@@ -246,23 +246,25 @@ class _LanguageOnboardingScreenState extends State<LanguageOnboardingScreen> {
                                       crossAxisAlignment: CrossAxisAlignment.start,
                                       children: [
                                         Text(
-                                          lang.label,
+                                          lang.nativeName,
                                           maxLines: 1,
                                           overflow: TextOverflow.ellipsis,
                                           style: TextStyle(
                                             fontWeight: FontWeight.w800,
-                                            fontSize: 13.5,
+                                            fontSize: 15.5,
+                                            height: 1.25,
                                             color: active ? AppColors.accentVioletDark : AppColors.primaryPlum,
                                           ),
                                         ),
                                         const SizedBox(height: 2),
                                         Text(
-                                          lang.nativeName,
+                                          lang.label,
                                           maxLines: 1,
                                           overflow: TextOverflow.ellipsis,
                                           style: TextStyle(
-                                            fontSize: 11.5,
-                                            color: active ? AppColors.accentViolet : AppColors.textMuted,
+                                            fontSize: 12.5,
+                                            fontWeight: FontWeight.w600,
+                                            color: active ? AppColors.accentViolet : const Color(0xFF4C4563),
                                           ),
                                         ),
                                       ],
@@ -271,8 +273,8 @@ class _LanguageOnboardingScreenState extends State<LanguageOnboardingScreen> {
                                   const SizedBox(width: 6),
                                   Icon(
                                     active ? Icons.check_circle_rounded : Icons.circle_outlined,
-                                    size: 18,
-                                    color: active ? AppColors.accentViolet : AppColors.border,
+                                    size: 19,
+                                    color: active ? AppColors.accentViolet : const Color(0xFFB5AEC9),
                                   ),
                                 ],
                               ),
