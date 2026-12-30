@@ -410,10 +410,24 @@ export default function ActiveCallStage({
   }, []);
 
   const finishCall = useCallback(
-    (reason?: string, serverDurationSeconds?: number) => {
+    (
+      reason?: string,
+      serverDurationSeconds?: number,
+      serverCoinsSpent?: number,
+      serverHostEarnedPaise?: number,
+      serverCallerCoinBalance?: number
+    ) => {
       if (endedRef.current) return;
       endedRef.current = true;
-      const finalDuration = Math.max(elapsedRef.current, serverDurationSeconds ?? 0);
+      const finalDuration =
+        typeof serverDurationSeconds === 'number' && serverDurationSeconds > 0
+          ? serverDurationSeconds
+          : elapsedRef.current;
+      const finalCoinsSpent = typeof serverCoinsSpent === 'number' ? serverCoinsSpent : coinsSpentRef.current;
+      const finalHostEarned = typeof serverHostEarnedPaise === 'number' ? serverHostEarnedPaise : hostEarnedRef.current;
+      if (me.gender === 'MALE' && typeof serverCallerCoinBalance === 'number') {
+        onBalanceChangeRef.current(serverCallerCoinBalance);
+      }
       try {
         lkRoomRef.current?.disconnect();
       } catch {
@@ -435,19 +449,27 @@ export default function ActiveCallStage({
         language: session.language || 'ml',
         peer: session.peer,
         durationSeconds: finalDuration,
-        coinsSpent: coinsSpentRef.current,
-        hostEarnedPaise: hostEarnedRef.current,
+        coinsSpent: finalCoinsSpent,
+        hostEarnedPaise: finalHostEarned,
         freeVibeCheckSeconds: session.freeVibeCheckSeconds,
         reason,
       });
     },
-    [session.callId, session.topic, session.language, session.peer, session.freeVibeCheckSeconds, topicDeck.topic]
+    [session.callId, session.topic, session.language, session.peer, session.freeVibeCheckSeconds, topicDeck.topic, me.gender]
   );
 
   const endCallOnServer = useCallback(
-    async (reason: 'USER_ENDED' | 'PEER_DISCONNECTED' | 'REJECTED', keepalive = false) => {
+    async (
+      reason: 'USER_ENDED' | 'PEER_DISCONNECTED' | 'REJECTED',
+      keepalive = false
+    ): Promise<{
+      durationSeconds?: number;
+      coinsCharged?: number;
+      hostEarnedPaiseTotal?: number;
+      callerCoinBalance?: number;
+    } | null> => {
       try {
-        await fetch(`${getApiUrl()}/api/calls/${session.callId}/end`, {
+        const res = await fetch(`${getApiUrl()}/api/calls/${session.callId}/end`, {
           method: 'POST',
           headers: {
             'Content-Type': 'application/json',
@@ -457,8 +479,15 @@ export default function ActiveCallStage({
           keepalive,
           cache: 'no-store',
         });
+        if (!res.ok) return null;
+        return (await res.json()) as {
+          durationSeconds?: number;
+          coinsCharged?: number;
+          hostEarnedPaiseTotal?: number;
+          callerCoinBalance?: number;
+        };
       } catch {
-        // Ignore cleanup fetch failure
+        return null;
       }
     },
     [session.callId, token]
@@ -1120,9 +1149,22 @@ export default function ActiveCallStage({
       }
     };
 
-    const onEnded = (data: { callId: string; reason?: string; durationSeconds?: number }) => {
+    const onEnded = (data: {
+      callId: string;
+      reason?: string;
+      durationSeconds?: number;
+      coinsCharged?: number;
+      hostEarnedPaiseTotal?: number;
+      callerCoinBalance?: number;
+    }) => {
       if (data.callId === session.callId) {
-        finishCall(data.reason, data.durationSeconds);
+        finishCall(
+          data.reason,
+          data.durationSeconds,
+          data.coinsCharged,
+          data.hostEarnedPaiseTotal,
+          data.callerCoinBalance
+        );
       }
     };
 
@@ -1681,14 +1723,26 @@ export default function ActiveCallStage({
 
   async function hangup() {
     if (endedRef.current) return;
-    socket?.emit('call:end', { callId: session.callId });
-    const req = endCallOnServer('USER_ENDED', true);
     if (!callAccepted) {
-      finishCall('USER_ENDED');
+      socket?.emit('call:end', { callId: session.callId });
+      void endCallOnServer('USER_ENDED', true);
+      finishCall('USER_ENDED', 0, 0, 0);
       return;
     }
-    await Promise.race([req, new Promise((resolve) => setTimeout(resolve, 1200))]);
-    finishCall('USER_ENDED');
+    const settled = await Promise.race([
+      endCallOnServer('USER_ENDED', true),
+      new Promise<null>((resolve) => setTimeout(() => resolve(null), 1600)),
+    ]);
+    if (!settled) {
+      socket?.emit('call:end', { callId: session.callId });
+    }
+    finishCall(
+      'USER_ENDED',
+      settled?.durationSeconds,
+      settled?.coinsCharged,
+      settled?.hostEarnedPaiseTotal,
+      settled?.callerCoinBalance
+    );
   }
 
   async function quickBlockPeer() {

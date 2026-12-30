@@ -1522,6 +1522,19 @@ class AppState extends ChangeNotifier {
     notifyListeners();
   }
 
+  void applySettledCallBalances({int? callerCoinBalance, int? hostEarningsPaise}) {
+    if (me == null) return;
+    var changed = false;
+    if (me!.isMale && callerCoinBalance != null) {
+      me = me!.copyWith(coinBalance: callerCoinBalance.clamp(0, 99999999));
+      changed = true;
+    } else if (me!.isFemale && hostEarningsPaise != null) {
+      me = me!.copyWith(hostEarningsPaise: hostEarningsPaise.clamp(0, 999999999));
+      changed = true;
+    }
+    if (changed) notifyListeners();
+  }
+
   void addCoinsLocally(int deltaCoins) {
     if (me == null) return;
     me = me!.copyWith(coinBalance: (me!.coinBalance + deltaCoins).clamp(0, 99999999));

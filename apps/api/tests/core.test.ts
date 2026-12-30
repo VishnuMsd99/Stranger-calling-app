@@ -486,3 +486,33 @@ test('endCallById & expireStaleRingingCalls mark unanswered RINGING calls as MIS
 
   await database.close();
 });
+
+test('endCallById settles remaining unbilled seconds up to wall-clock duration cleanly', async () => {
+  const database = await setupMemoryDb();
+  const callId = crypto.randomUUID();
+  const startedAtIso = new Date(Date.now() - 75_000).toISOString(); // 1:15 active call (15s free + 60s paid)
+
+  await database.execute('UPDATE users SET coin_balance = 300, host_earnings_paise = 0 WHERE id IN ($1, $2)', [
+    'user-caller-1',
+    'user-host-ml-1',
+  ]);
+  await database.execute(
+    `INSERT INTO calls (id, caller_id, callee_id, call_type, match_mode, language, room_name, status, started_at, duration_seconds, billable_seconds, coins_charged, host_earned_paise)
+     VALUES ($1, 'user-caller-1', 'user-host-ml-1', 'AUDIO', 'DIRECT', 'ml', 'room_settle_end', 'ACTIVE', $2, 64, 49, 49, 326)`,
+    [callId, startedAtIso]
+  );
+  // Pre-deduct the 49 coins / 326 paise already billed up to 64s
+  await database.execute('UPDATE users SET coin_balance = 251 WHERE id = $1', ['user-caller-1']);
+  await database.execute('UPDATE users SET host_earnings_paise = 326 WHERE id = $1', ['user-host-ml-1']);
+
+  const settled = await endCallById(callId, 'user-caller-1', 'USER_ENDED', database);
+  assert.equal(settled.status, 'OK');
+  assert.ok(settled.durationSeconds >= 75);
+  assert.equal(settled.coinsCharged, settled.durationSeconds - 15);
+  assert.equal(settled.callerCoinBalance, 300 - settled.coinsCharged);
+  // Must be at least ₹4.00 (400 paise) for >= 60s paid audio, never stuck at ₹3.26!
+  assert.ok(settled.hostEarnedPaiseTotal >= 400);
+  assert.equal(settled.hostEarningsPaise, settled.hostEarnedPaiseTotal);
+
+  await database.close();
+});

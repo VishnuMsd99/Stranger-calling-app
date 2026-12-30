@@ -706,12 +706,13 @@ callsRouter.get('/:callId/status', requireUser, async (req: AuthenticatedRequest
     return;
   }
   const settings = await getPlatformSettings();
-  const participants = await db.query<{ id: string; gender: string; coin_balance: number }>(
-    'SELECT id, gender, coin_balance FROM users WHERE id IN ($1, $2)',
+  const participants = await db.query<{ id: string; gender: string; coin_balance: number; host_earnings_paise: number }>(
+    'SELECT id, gender, coin_balance, host_earnings_paise FROM users WHERE id IN ($1, $2)',
     [call.caller_id, call.callee_id]
   );
   const callerRow = participants.find((p) => p.id === call.caller_id);
   const payerRow = participants.find((p) => p.gender === 'MALE') ?? callerRow;
+  const earnerRow = participants.find((p) => p.gender === 'FEMALE');
   const syncedDuration = computeSyncedDurationSeconds(call);
   const effectiveActive = Math.max(0, syncedDuration - call.dark_screen_paused_seconds);
   res.json({
@@ -726,6 +727,7 @@ callsRouter.get('/:callId/status', requireUser, async (req: AuthenticatedRequest
     totalCoinsCharged: call.coins_charged,
     callerCoinBalance: Number(payerRow?.coin_balance ?? 0),
     hostEarnedPaiseTotal: call.host_earned_paise,
+    hostEarningsPaise: earnerRow ? Number(earnerRow.host_earnings_paise) : undefined,
     pendingVideoSwitch: call.call_type === 'AUDIO' ? getPendingVideoSwitchForUser(call.id, me.id) : null,
     endReason: call.end_reason,
   });
@@ -768,16 +770,16 @@ callsRouter.post('/:callId/heartbeat', requireUser, async (req: AuthenticatedReq
 
       if (result.shouldTerminate) {
         pendingVideoSwitchRequests.delete(call.id);
-        emitToUser(call.caller_id, 'call:force-ended', {
+        const forcePayload = {
           callId: call.id,
           reason: result.terminateReason,
           durationSeconds: syncedDuration,
-        });
-        emitToUser(call.callee_id, 'call:force-ended', {
-          callId: call.id,
-          reason: result.terminateReason,
-          durationSeconds: syncedDuration,
-        });
+          coinsCharged: result.totalCoinsCharged,
+          hostEarnedPaiseTotal: result.hostEarnedPaiseTotal,
+          callerCoinBalance: result.callerCoinBalance,
+        };
+        emitToUser(call.caller_id, 'call:force-ended', forcePayload);
+        emitToUser(call.callee_id, 'call:force-ended', forcePayload);
       }
     }
 
@@ -1072,22 +1074,22 @@ callsRouter.post('/:callId/end', requireUser, async (req: AuthenticatedRequest, 
   const reason = typeof req.body?.reason === 'string' ? req.body.reason : 'USER_ENDED';
   pendingVideoSwitchRequests.delete(String(req.params.callId));
   const result = await endCallById(String(req.params.callId), req.user!.id, reason);
-  if (result === 'NOT_FOUND') {
+  if (result.status === 'NOT_FOUND') {
     res.status(404).json({ error: 'Call not found' });
     return;
   }
-  if (result === 'FORBIDDEN') {
+  if (result.status === 'FORBIDDEN') {
     res.status(403).json({ error: 'Not authorized' });
     return;
   }
-  const updated = await db.queryOne<CallRow>('SELECT * FROM calls WHERE id = $1', [String(req.params.callId)]);
-  const durationSeconds = updated ? computeSyncedDurationSeconds(updated) : 0;
   res.json({
     ended: true,
     callId: String(req.params.callId),
-    durationSeconds,
-    coinsCharged: Number(updated?.coins_charged ?? 0),
-    hostEarnedPaiseTotal: Number(updated?.host_earned_paise ?? 0),
+    durationSeconds: result.durationSeconds,
+    coinsCharged: result.coinsCharged,
+    hostEarnedPaiseTotal: result.hostEarnedPaiseTotal,
+    callerCoinBalance: result.callerCoinBalance,
+    hostEarningsPaise: result.hostEarningsPaise,
   });
 });
 

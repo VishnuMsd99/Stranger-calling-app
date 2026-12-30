@@ -2647,4 +2647,106 @@ void main() {
     await tester.pump();
     state.dispose();
   });
+
+  testWidgets('ActiveCallScreen End uses server-settled duration, coins, and balance on PostCallScreen',
+      (tester) async {
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.reset);
+
+    final mockClient = MockClient((req) async {
+      if (req.url.path.endsWith('/end')) {
+        return http.Response(
+          jsonEncode({
+            'ended': true,
+            'callId': 'settle-call-1',
+            'durationSeconds': 75,
+            'coinsCharged': 60,
+            'hostEarnedPaiseTotal': 400,
+            'callerCoinBalance': 440,
+            'hostEarningsPaise': 2800,
+          }),
+          200,
+          headers: {'content-type': 'application/json'},
+        );
+      }
+      if (req.url.path.endsWith('/auth/me')) {
+        return http.Response(
+          jsonEncode({
+            'user': {
+              'id': 'm-settle-1',
+              'publicHandle': 'KD-MSET',
+              'nickname': 'Arjun_99',
+              'gender': 'MALE',
+              'role': 'CALLER',
+              'languages': ['ml'],
+              'moods': ['Chill Talk'],
+              'avatarId': 'av-1',
+              'bio': '',
+              'isVerifiedHost': false,
+              'trustScore': 100,
+              'isOnline': true,
+              'isBusy': false,
+              'kycStatus': 'NONE',
+              'coinBalance': 440,
+              'hostEarningsPaise': 2400,
+              'is18PlusConfirmed': true,
+            },
+          }),
+          200,
+          headers: {'content-type': 'application/json'},
+        );
+      }
+      if (req.url.path.endsWith('/icebreakers')) {
+        return http.Response(jsonEncode({'cards': <dynamic>[]}), 200);
+      }
+      return http.Response(jsonEncode(<String, dynamic>{}), 200);
+    });
+
+    final state = AppState(apiClient: ApiClient(baseUrl: 'http://127.0.0.1:0', client: mockClient))
+      ..initialized = true
+      ..token = 'jwt-settle-test'
+      ..me = _makeSelf(id: 'm-settle-1', gender: 'MALE', nickname: 'Arjun_99')
+      ..activeCall = ActiveCallSession(
+        callId: 'settle-call-1',
+        roomName: 'room-settle-1',
+        callType: 'AUDIO',
+        language: 'ml',
+        peer: _makePeer(id: 'f-host-s', gender: 'FEMALE', nickname: 'Nila_M'),
+        media: const MediaSessionInfo(mode: 'preview', roomName: 'room-settle-1'),
+        freeVibeCheckSeconds: 15,
+        ratePerMin: 60,
+        callStatus: 'ACTIVE',
+        durationSeconds: 76, // Simulated 1s local drift ahead of server's 75s
+        isInitiator: true,
+      );
+
+    await tester.pumpWidget(
+      ListenableBuilder(
+        listenable: state,
+        builder: (context, _) => MaterialApp(
+          theme: buildWebtoolinerTheme(),
+          home: state.activeCall != null
+              ? ActiveCallScreen(appState: state, session: state.activeCall!)
+              : PostCallScreen(appState: state, summary: state.callReceipt!),
+        ),
+      ),
+    );
+    await tester.pump();
+
+    await tester.tap(find.text('End'));
+    await tester.pumpAndSettle();
+
+    expect(state.callReceipt?.durationSeconds, 75);
+    expect(state.callReceipt?.coinsSpent, 60);
+    expect(state.callReceipt?.hostEarnedPaise, 400);
+    expect(state.me?.coinBalance, 440);
+    expect(find.text('01:15'), findsOneWidget);
+    expect(find.text('60 ♥'), findsOneWidget);
+    expect(find.text('440 ♥'), findsOneWidget);
+
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pump();
+    state.dispose();
+  });
 }

@@ -108,7 +108,7 @@ class _ActiveCallScreenState extends State<ActiveCallScreen>
   void _syncElapsedFromServer(int? serverSec, {bool allowReset = false}) {
     final now = DateTime.now();
     if (allowReset) {
-      _lastHeartbeatAt ??= now;
+      _lastHeartbeatAt = now;
       // Only reset when transitioning from RINGING -> ACTIVE and local clock hasn't advanced
       if (_callStartAnchor != null && _elapsedSeconds > 2) return;
       final startSec = serverSec ?? 0;
@@ -487,6 +487,10 @@ class _ActiveCallScreenState extends State<ActiveCallScreen>
           _finishLocally(
             data['reason'] as String?,
             serverDurationSeconds: (data['durationSeconds'] as num?)?.toInt(),
+            serverCoinsSpent: (data['coinsCharged'] as num?)?.toInt(),
+            serverHostEarnedPaise: (data['hostEarnedPaiseTotal'] as num?)?.toInt(),
+            serverCallerCoinBalance: (data['callerCoinBalance'] as num?)?.toInt(),
+            serverHostEarningsPaise: (data['hostEarningsPaise'] as num?)?.toInt(),
           );
         }
       }),
@@ -495,6 +499,10 @@ class _ActiveCallScreenState extends State<ActiveCallScreen>
           _finishLocally(
             data['reason'] as String?,
             serverDurationSeconds: (data['durationSeconds'] as num?)?.toInt(),
+            serverCoinsSpent: (data['coinsCharged'] as num?)?.toInt(),
+            serverHostEarnedPaise: (data['hostEarnedPaiseTotal'] as num?)?.toInt(),
+            serverCallerCoinBalance: (data['callerCoinBalance'] as num?)?.toInt(),
+            serverHostEarningsPaise: (data['hostEarningsPaise'] as num?)?.toInt(),
           );
         }
       }),
@@ -600,7 +608,8 @@ class _ActiveCallScreenState extends State<ActiveCallScreen>
       try {
         if (widget.session.isInitiator) {
           final now = DateTime.now();
-          final delta = _lastHeartbeatAt == null ? 5 : now.difference(_lastHeartbeatAt!).inSeconds.clamp(1, 60);
+          final deltaMs = _lastHeartbeatAt == null ? 5000 : now.difference(_lastHeartbeatAt!).inMilliseconds;
+          final delta = (deltaMs / 1000).round().clamp(1, 60);
           _lastHeartbeatAt = now;
           final res = await widget.appState.callRepo.sendHeartbeat(token, widget.session.callId, deltaSeconds: delta);
           if (_ended || !mounted) return;
@@ -619,6 +628,9 @@ class _ActiveCallScreenState extends State<ActiveCallScreen>
             _finishLocally(
               (res['terminateReason'] as String?) ?? 'ENDED',
               serverDurationSeconds: (res['durationSeconds'] as num?)?.toInt(),
+              serverCoinsSpent: (res['totalCoinsCharged'] as num?)?.toInt(),
+              serverHostEarnedPaise: (res['hostEarnedPaiseTotal'] as num?)?.toInt(),
+              serverCallerCoinBalance: (res['callerCoinBalance'] as num?)?.toInt(),
             );
           }
         } else {
@@ -636,6 +648,10 @@ class _ActiveCallScreenState extends State<ActiveCallScreen>
             _finishLocally(
               (st['endReason'] as String?) ?? 'ENDED',
               serverDurationSeconds: (st['durationSeconds'] as num?)?.toInt(),
+              serverCoinsSpent: (st['totalCoinsCharged'] as num?)?.toInt(),
+              serverHostEarnedPaise: (st['hostEarnedPaiseTotal'] as num?)?.toInt(),
+              serverCallerCoinBalance: (st['callerCoinBalance'] as num?)?.toInt(),
+              serverHostEarningsPaise: (st['hostEarningsPaise'] as num?)?.toInt(),
             );
           }
         }
@@ -643,11 +659,26 @@ class _ActiveCallScreenState extends State<ActiveCallScreen>
     });
   }
 
-  void _finishLocally(String? reason, {int? serverDurationSeconds}) {
+  void _finishLocally(
+    String? reason, {
+    int? serverDurationSeconds,
+    int? serverCoinsSpent,
+    int? serverHostEarnedPaise,
+    int? serverCallerCoinBalance,
+    int? serverHostEarningsPaise,
+  }) {
     if (_ended) return;
     _ended = true;
     _room?.disconnect().catchError((_) {});
-    final finalDuration = max(_elapsedSeconds, serverDurationSeconds ?? 0);
+    final finalDuration = (serverDurationSeconds != null && serverDurationSeconds > 0)
+        ? serverDurationSeconds
+        : _elapsedSeconds;
+    final finalCoinsSpent = serverCoinsSpent ?? _coinsSpent;
+    final finalHostEarnedPaise = serverHostEarnedPaise ?? _hostEarnedPaise;
+    widget.appState.applySettledCallBalances(
+      callerCoinBalance: serverCallerCoinBalance,
+      hostEarningsPaise: serverHostEarningsPaise,
+    );
     widget.appState.finishActiveCall(
       CallEndSummary(
         callId: widget.session.callId,
@@ -656,8 +687,8 @@ class _ActiveCallScreenState extends State<ActiveCallScreen>
         language: widget.session.language ?? 'ml',
         peer: widget.session.peer,
         durationSeconds: finalDuration,
-        coinsSpent: _coinsSpent,
-        hostEarnedPaise: _hostEarnedPaise,
+        coinsSpent: finalCoinsSpent,
+        hostEarnedPaise: finalHostEarnedPaise,
         freeVibeCheckSeconds: widget.session.freeVibeCheckSeconds,
         reason: reason,
       ),
@@ -670,11 +701,15 @@ class _ActiveCallScreenState extends State<ActiveCallScreen>
     final token = widget.appState.token;
     final wasAccepted = _callAccepted;
     int? serverDur;
+    int? serverCoins;
+    int? serverHostPaise;
+    int? serverCallerCoins;
+    int? serverHostWalletPaise;
 
     if (token != null && token != 'preview-demo-token') {
-      widget.appState.socketService.emit('call:end', {'callId': widget.session.callId});
       if (!wasAccepted) {
         // Ringing cancel: cut immediately without blocking on HTTP latency
+        widget.appState.socketService.emit('call:end', {'callId': widget.session.callId});
         unawaited(
           widget.appState.callRepo
               .endCall(token, widget.session.callId, reason: reason)
@@ -686,17 +721,24 @@ class _ActiveCallScreenState extends State<ActiveCallScreen>
       try {
         final endRes = await widget.appState.callRepo
             .endCall(token, widget.session.callId, reason: reason)
-            .timeout(const Duration(milliseconds: 900));
+            .timeout(const Duration(milliseconds: 1600));
         serverDur = (endRes['durationSeconds'] as num?)?.toInt();
-        if (endRes['coinsCharged'] is num) {
-          _coinsSpent = (endRes['coinsCharged'] as num).toInt();
-        }
-        if (endRes['hostEarnedPaiseTotal'] is num) {
-          _hostEarnedPaise = (endRes['hostEarnedPaiseTotal'] as num).toInt();
-        }
-      } catch (_) {}
+        serverCoins = (endRes['coinsCharged'] as num?)?.toInt();
+        serverHostPaise = (endRes['hostEarnedPaiseTotal'] as num?)?.toInt();
+        serverCallerCoins = (endRes['callerCoinBalance'] as num?)?.toInt();
+        serverHostWalletPaise = (endRes['hostEarningsPaise'] as num?)?.toInt();
+      } catch (_) {
+        widget.appState.socketService.emit('call:end', {'callId': widget.session.callId});
+      }
     }
-    _finishLocally(reason, serverDurationSeconds: serverDur);
+    _finishLocally(
+      reason,
+      serverDurationSeconds: serverDur,
+      serverCoinsSpent: serverCoins,
+      serverHostEarnedPaise: serverHostPaise,
+      serverCallerCoinBalance: serverCallerCoins,
+      serverHostEarningsPaise: serverHostWalletPaise,
+    );
   }
 
   Future<void> _toggleReveal() async {

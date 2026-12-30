@@ -5,18 +5,28 @@ import { AppDatabase, db } from './db/adapter';
 import { verifyToken } from './middleware/auth';
 import { matchmakingQueue } from './services/matchmaking';
 import { sendMissedCallPush } from './services/push';
+import { processCallHeartbeat } from './services/wallet';
 import { toPublicProfile, UserRow } from './types';
 
 let ioInstance: SocketIOServer | null = null;
 const userSockets = new Map<string, Set<string>>();
 const disconnectGraceTimers = new Map<string, ReturnType<typeof setTimeout>>();
 
+export interface EndCallSettlement {
+  status: 'OK' | 'NOT_FOUND' | 'FORBIDDEN';
+  durationSeconds: number;
+  coinsCharged: number;
+  hostEarnedPaiseTotal: number;
+  callerCoinBalance?: number;
+  hostEarningsPaise?: number;
+}
+
 export async function endCallById(
   callId: string,
   actorUserId: string,
   rawReason = 'USER_ENDED',
   database: AppDatabase = db
-): Promise<'OK' | 'NOT_FOUND' | 'FORBIDDEN'> {
+): Promise<EndCallSettlement> {
   const call = await database.queryOne<{
     id: string;
     caller_id: string;
@@ -25,15 +35,42 @@ export async function endCallById(
     status: string;
     started_at: string | null;
     duration_seconds: number;
-  }>('SELECT id, caller_id, callee_id, call_type, status, started_at, duration_seconds FROM calls WHERE id = $1', [callId]);
-  if (!call) return 'NOT_FOUND';
-  if (call.caller_id !== actorUserId && call.callee_id !== actorUserId) return 'FORBIDDEN';
+    coins_charged: number;
+    host_earned_paise: number;
+  }>(
+    'SELECT id, caller_id, callee_id, call_type, status, started_at, duration_seconds, coins_charged, host_earned_paise FROM calls WHERE id = $1',
+    [callId]
+  );
+  if (!call) {
+    return { status: 'NOT_FOUND', durationSeconds: 0, coinsCharged: 0, hostEarnedPaiseTotal: 0 };
+  }
+  if (call.caller_id !== actorUserId && call.callee_id !== actorUserId) {
+    return { status: 'FORBIDDEN', durationSeconds: 0, coinsCharged: 0, hostEarnedPaiseTotal: 0 };
+  }
 
   if (call.status === 'ENDED' || call.status === 'MISSED' || call.status === 'KILLED') {
     await database
       .execute('UPDATE users SET is_busy = 0 WHERE id IN ($1, $2)', [call.caller_id, call.callee_id])
       .catch(() => undefined);
-    return 'OK';
+    const participants = await database.query<{
+      id: string;
+      gender: string;
+      coin_balance: number;
+      host_earnings_paise: number;
+    }>('SELECT id, gender, coin_balance, host_earnings_paise FROM users WHERE id IN ($1, $2)', [
+      call.caller_id,
+      call.callee_id,
+    ]);
+    const payer = participants.find((p) => p.gender === 'MALE');
+    const earner = participants.find((p) => p.gender === 'FEMALE');
+    return {
+      status: 'OK',
+      durationSeconds: Number(call.duration_seconds ?? 0),
+      coinsCharged: Number(call.coins_charged ?? 0),
+      hostEarnedPaiseTotal: Number(call.host_earned_paise ?? 0),
+      callerCoinBalance: payer ? Number(payer.coin_balance) : undefined,
+      hostEarningsPaise: earner ? Number(earner.host_earnings_paise) : undefined,
+    };
   }
 
   const safeReason = ['USER_ENDED', 'PEER_DISCONNECTED', 'REJECTED'].includes(rawReason)
@@ -51,6 +88,27 @@ export async function endCallById(
     if (Number.isFinite(startedMs)) {
       finalDurationSeconds = Math.max(finalDurationSeconds, Math.max(0, Math.floor((nowMs - startedMs) / 1000)));
     }
+    // Settle any unbilled seconds since the last 5s heartbeat before closing the call
+    let remainingGap = Math.max(0, finalDurationSeconds - Number(call.duration_seconds ?? 0));
+    while (remainingGap > 0) {
+      const chunk = Math.min(60, remainingGap);
+      try {
+        const settled = await processCallHeartbeat(
+          {
+            callId: call.id,
+            actorUserId,
+            deltaSeconds: chunk,
+            isDarkScreenPaused: false,
+            nowMs,
+          },
+          database
+        );
+        remainingGap -= chunk;
+        if (settled.shouldTerminate) break;
+      } catch {
+        break;
+      }
+    }
   }
 
   const nextStatus = isMissed ? 'MISSED' : 'ENDED';
@@ -66,6 +124,29 @@ export async function endCallById(
     );
     await tx.execute('UPDATE users SET is_busy = 0 WHERE id IN ($1, $2)', [call.caller_id, call.callee_id]);
   });
+
+  const settledCall = await database.queryOne<{
+    duration_seconds: number;
+    coins_charged: number;
+    host_earned_paise: number;
+  }>('SELECT duration_seconds, coins_charged, host_earned_paise FROM calls WHERE id = $1', [call.id]);
+  const participants = await database.query<{
+    id: string;
+    gender: string;
+    coin_balance: number;
+    host_earnings_paise: number;
+  }>('SELECT id, gender, coin_balance, host_earnings_paise FROM users WHERE id IN ($1, $2)', [
+    call.caller_id,
+    call.callee_id,
+  ]);
+  const payer = participants.find((p) => p.gender === 'MALE');
+  const earner = participants.find((p) => p.gender === 'FEMALE');
+
+  finalDurationSeconds = Number(settledCall?.duration_seconds ?? finalDurationSeconds);
+  const coinsCharged = Number(settledCall?.coins_charged ?? call.coins_charged ?? 0);
+  const hostEarnedPaiseTotal = Number(settledCall?.host_earned_paise ?? call.host_earned_paise ?? 0);
+  const callerCoinBalance = payer ? Number(payer.coin_balance) : undefined;
+  const hostEarningsPaise = earner ? Number(earner.host_earnings_paise) : undefined;
 
   if (isMissed) {
     const callerRow = await database.queryOne<{ nickname: string }>('SELECT nickname FROM users WHERE id = $1', [
@@ -92,14 +173,29 @@ export async function endCallById(
     callId: call.id,
     reason: isMissed ? 'MISSED' : 'PEER_ENDED',
     durationSeconds: finalDurationSeconds,
+    coinsCharged,
+    hostEarnedPaiseTotal,
+    callerCoinBalance,
+    hostEarningsPaise,
   });
   emitToUser(actorUserId, 'call:ended', {
     callId: call.id,
     reason: isMissed ? 'MISSED' : safeReason,
     durationSeconds: finalDurationSeconds,
+    coinsCharged,
+    hostEarnedPaiseTotal,
+    callerCoinBalance,
+    hostEarningsPaise,
   });
   broadcastHostsChanged();
-  return 'OK';
+  return {
+    status: 'OK',
+    durationSeconds: finalDurationSeconds,
+    coinsCharged,
+    hostEarnedPaiseTotal,
+    callerCoinBalance,
+    hostEarningsPaise,
+  };
 }
 
 export async function expireStaleRingingCalls(

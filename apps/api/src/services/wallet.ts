@@ -125,9 +125,17 @@ export async function processCallHeartbeat(
       throw new Error('Call participants missing');
     }
 
-    const newDuration = call.duration_seconds + delta;
+    let wallElapsed = call.duration_seconds + delta;
+    if (params.nowMs === undefined && call.started_at) {
+      const startMs = new Date(call.started_at).getTime();
+      if (Number.isFinite(startMs) && effectiveNowMs >= startMs) {
+        wallElapsed = Math.max(0, Math.floor((effectiveNowMs - startMs) / 1000));
+      }
+    }
+    const newDuration = Math.max(call.duration_seconds, wallElapsed);
+    const effectiveDelta = Math.max(0, newDuration - call.duration_seconds);
     const isDarkPaused = Boolean(params.isDarkScreenPaused && call.call_type === 'VIDEO');
-    const newDarkPausedSeconds = call.dark_screen_paused_seconds + (isDarkPaused ? delta : 0);
+    const newDarkPausedSeconds = call.dark_screen_paused_seconds + (isDarkPaused ? effectiveDelta : 0);
 
     // Effective active seconds excluding dark-screen pauses
     const prevEffectiveActive = Math.max(0, call.duration_seconds - call.dark_screen_paused_seconds);
