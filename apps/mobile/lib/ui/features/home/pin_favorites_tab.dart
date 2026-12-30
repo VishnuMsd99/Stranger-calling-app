@@ -73,7 +73,7 @@ class _PinFavoritesTabState extends State<PinFavoritesTab> {
           const SizedBox(height: 4),
           Text(
             isFemale
-                ? 'Pin callers from any call or Again. Online pinned callers always rise to the top with instant alerts.'
+                ? 'Pin callers from any call or Calls tab. Online pinned callers always rise to the top with instant alerts.'
                 : 'Online favorite hosts always rise to the top for quick calling.',
             style: const TextStyle(fontSize: 12.5, color: AppColors.textMuted),
           ),
@@ -110,8 +110,8 @@ class _PinFavoritesTabState extends State<PinFavoritesTab> {
                   const SizedBox(height: 6),
                   Text(
                     isFemale
-                        ? 'Tap Pin during a call, on your session receipt, or in Again to keep favorite callers here.'
-                        : 'Tap the heart on any host card or in Again to keep them here.',
+                        ? 'Tap Pin during a call, on your session receipt, or in Calls to keep favorite callers here.'
+                        : 'Tap the heart on any host card or in Calls to keep them here.',
                     textAlign: TextAlign.center,
                     style: const TextStyle(fontSize: 12.5, color: AppColors.textMuted, height: 1.4),
                   ),
@@ -120,7 +120,7 @@ class _PinFavoritesTabState extends State<PinFavoritesTab> {
                     ElevatedButton.icon(
                       onPressed: widget.onOpenAgainTab,
                       icon: const Icon(Icons.arrow_forward_rounded, size: 17),
-                      label: const Text('Open Recent Calls (Again)'),
+                      label: const Text('Open Recent Calls'),
                       style: ElevatedButton.styleFrom(
                         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(999)),
                       ),

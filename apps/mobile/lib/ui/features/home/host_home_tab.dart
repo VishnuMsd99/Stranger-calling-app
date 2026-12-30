@@ -176,6 +176,23 @@ class HostHomeTab extends StatelessWidget {
                     style: const TextStyle(color: Color(0xFFE9E2FF), fontSize: 13, height: 1.45),
                   ),
                   const SizedBox(height: 14),
+                  // 3-Step Fast Voice Verification Strip
+                  const Row(
+                    children: [
+                      Expanded(
+                        child: _KycStepChip(numLabel: '1', text: '5–15s Voice'),
+                      ),
+                      SizedBox(width: 6),
+                      Expanded(
+                        child: _KycStepChip(numLabel: '2', text: 'Quick Review'),
+                      ),
+                      SizedBox(width: 6),
+                      Expanded(
+                        child: _KycStepChip(numLabel: '3', text: 'Go Live & Earn'),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 12),
                   Container(
                     padding: const EdgeInsets.all(12),
                     decoration: BoxDecoration(
@@ -183,40 +200,59 @@ class HostHomeTab extends StatelessWidget {
                       borderRadius: BorderRadius.circular(16),
                       border: Border.all(color: Colors.white.withValues(alpha: 0.16)),
                     ),
-                    child: const Row(
+                    child: const Column(
                       children: [
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text('Audio Rate', style: TextStyle(color: Color(0xFFD6CEEB), fontSize: 11, fontWeight: FontWeight.w600)),
-                              SizedBox(height: 2),
-                              Text('₹4 – ₹5/min', style: TextStyle(color: Colors.white, fontSize: 14, fontWeight: FontWeight.w800)),
-                              Text('12–6 AM Night ₹5', style: TextStyle(color: Color(0xFF6EE7B7), fontSize: 10.5, fontWeight: FontWeight.w700)),
-                            ],
-                          ),
+                        Row(
+                          children: [
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text('Audio Rate', style: TextStyle(color: Color(0xFFD6CEEB), fontSize: 11, fontWeight: FontWeight.w600)),
+                                  SizedBox(height: 2),
+                                  Text('₹4 – ₹5/min', style: TextStyle(color: Colors.white, fontSize: 14, fontWeight: FontWeight.w800)),
+                                  Text('12–6 AM Night ₹5', style: TextStyle(color: Color(0xFF6EE7B7), fontSize: 10.5, fontWeight: FontWeight.w700)),
+                                ],
+                              ),
+                            ),
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text('Video Rate', style: TextStyle(color: Color(0xFFD6CEEB), fontSize: 11, fontWeight: FontWeight.w600)),
+                                  SizedBox(height: 2),
+                                  Text('₹16 / min', style: TextStyle(color: Colors.white, fontSize: 14, fontWeight: FontWeight.w800)),
+                                  Text('Opt-in anytime', style: TextStyle(color: Color(0xFFD6CEEB), fontSize: 10.5, fontWeight: FontWeight.w600)),
+                                ],
+                              ),
+                            ),
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text('Daily + UPI', style: TextStyle(color: Color(0xFFD6CEEB), fontSize: 11, fontWeight: FontWeight.w600)),
+                                  SizedBox(height: 2),
+                                  Text('+₹50 Bonus', style: TextStyle(color: Color(0xFFFBBF24), fontSize: 14, fontWeight: FontWeight.w800)),
+                                  Text('Min ₹1,000 payout', style: TextStyle(color: Color(0xFFD6CEEB), fontSize: 10.5, fontWeight: FontWeight.w600)),
+                                ],
+                              ),
+                            ),
+                          ],
                         ),
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text('Video Rate', style: TextStyle(color: Color(0xFFD6CEEB), fontSize: 11, fontWeight: FontWeight.w600)),
-                              SizedBox(height: 2),
-                              Text('₹16 / min', style: TextStyle(color: Colors.white, fontSize: 14, fontWeight: FontWeight.w800)),
-                              Text('Opt-in anytime', style: TextStyle(color: Color(0xFFD6CEEB), fontSize: 10.5, fontWeight: FontWeight.w600)),
-                            ],
-                          ),
-                        ),
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text('Daily + UPI', style: TextStyle(color: Color(0xFFD6CEEB), fontSize: 11, fontWeight: FontWeight.w600)),
-                              SizedBox(height: 2),
-                              Text('+₹50 Bonus', style: TextStyle(color: Color(0xFFFBBF24), fontSize: 14, fontWeight: FontWeight.w800)),
-                              Text('Min ₹1,000 payout', style: TextStyle(color: Color(0xFFD6CEEB), fontSize: 10.5, fontWeight: FontWeight.w600)),
-                            ],
-                          ),
+                        SizedBox(height: 10),
+                        Divider(height: 1, color: Colors.white24),
+                        SizedBox(height: 8),
+                        Row(
+                          children: [
+                            Icon(Icons.trending_up_rounded, size: 15, color: Color(0xFF6EE7B7)),
+                            SizedBox(width: 6),
+                            Expanded(
+                              child: Text(
+                                'Talk 1 hr/day · Earn ₹7,200 – ₹18,000+/month straight to UPI',
+                                style: TextStyle(color: Color(0xFFECFDF5), fontSize: 11.5, fontWeight: FontWeight.w700),
+                              ),
+                            ),
+                          ],
                         ),
                       ],
                     ),
@@ -1556,6 +1592,52 @@ class _CallModeToggleTile extends StatelessWidget {
             activeTrackColor: activeColor,
             activeThumbColor: Colors.white,
             onChanged: onChanged,
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _KycStepChip extends StatelessWidget {
+  const _KycStepChip({required this.numLabel, required this.text});
+
+  final String numLabel;
+  final String text;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 7),
+      decoration: BoxDecoration(
+        color: Colors.white.withValues(alpha: 0.11),
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: Colors.white.withValues(alpha: 0.14)),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Container(
+            width: 17,
+            height: 17,
+            alignment: Alignment.center,
+            decoration: const BoxDecoration(
+              color: Color(0xFF34D399),
+              shape: BoxShape.circle,
+            ),
+            child: Text(
+              numLabel,
+              style: const TextStyle(color: Color(0xFF064E3B), fontSize: 10.5, fontWeight: FontWeight.w900),
+            ),
+          ),
+          const SizedBox(width: 5),
+          Flexible(
+            child: Text(
+              text,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(color: Colors.white, fontSize: 11, fontWeight: FontWeight.w700),
+            ),
           ),
         ],
       ),

@@ -2821,6 +2821,8 @@ void main() {
     expect(capturedEmoji, '🔥');
     expect(find.text('1'), findsOneWidget);
     expect(find.text('View Profile'), findsOneWidget);
+    expect(find.text('Call Audio'), findsNothing);
+    expect(find.text('Video Call'), findsNothing);
 
     await tester.pumpWidget(const SizedBox.shrink());
     await tester.pump();

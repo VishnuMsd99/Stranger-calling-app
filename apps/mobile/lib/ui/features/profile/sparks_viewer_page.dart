@@ -562,73 +562,33 @@ class _SparksViewerPageState extends State<SparksViewerPage> {
                   ),
                 ),
 
-                // Footer Action Bar
+                // Footer Action Bar (View & Reaction summary only — no Audio/Video call buttons)
                 Padding(
                   padding: const EdgeInsets.fromLTRB(16, 4, 16, 18),
-                  child: (isMine || (widget.appState.me?.isFemale ?? false))
-                      ? Container(
-                          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-                          decoration: BoxDecoration(
-                            color: Colors.white.withValues(alpha: 0.14),
-                            borderRadius: BorderRadius.circular(999),
-                          ),
-                          child: Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              const Icon(Icons.visibility_outlined, size: 16, color: Colors.white),
-                              const SizedBox(width: 6),
-                              Text(
-                                isMine
-                                    ? 'Seen by ${spark.viewCount ?? 0} · $reactionTotal reactions'
-                                    : 'Private 24h Vibe',
-                                style: const TextStyle(color: Colors.white, fontSize: 12, fontWeight: FontWeight.w700),
-                              ),
-                            ],
-                          ),
-                        )
-                      : Row(
-                          children: [
-                            if (widget.host.acceptsAudio)
-                              Expanded(
-                                child: ElevatedButton.icon(
-                                  onPressed: (!widget.host.isOnline || widget.host.isBusy)
-                                      ? null
-                                      : () {
-                                          Navigator.of(context).pop();
-                                          widget.appState.startDirectCall(widget.host.id, 'AUDIO');
-                                        },
-                                  style: ElevatedButton.styleFrom(
-                                    backgroundColor: Colors.white,
-                                    foregroundColor: AppColors.primaryPlum,
-                                    minimumSize: const Size(0, 48),
-                                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(999)),
-                                  ),
-                                  icon: const Icon(Icons.call_rounded, size: 18),
-                                  label: const Text('Call Audio', style: TextStyle(fontWeight: FontWeight.w800)),
-                                ),
-                              ),
-                            if (widget.host.acceptsAudio && widget.host.acceptsVideo) const SizedBox(width: 10),
-                            if (widget.host.acceptsVideo)
-                              Expanded(
-                                child: ElevatedButton.icon(
-                                  onPressed: (!widget.host.isOnline || widget.host.isBusy)
-                                      ? null
-                                      : () {
-                                          Navigator.of(context).pop();
-                                          widget.appState.startDirectCall(widget.host.id, 'VIDEO');
-                                        },
-                                  style: ElevatedButton.styleFrom(
-                                    backgroundColor: AppColors.coral,
-                                    foregroundColor: Colors.white,
-                                    minimumSize: const Size(0, 48),
-                                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(999)),
-                                  ),
-                                  icon: const Icon(Icons.videocam_rounded, size: 18),
-                                  label: const Text('Video Call', style: TextStyle(fontWeight: FontWeight.w800)),
-                                ),
-                              ),
-                          ],
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+                    decoration: BoxDecoration(
+                      color: Colors.white.withValues(alpha: 0.14),
+                      borderRadius: BorderRadius.circular(999),
+                    ),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Icon(
+                          isMine ? Icons.visibility_outlined : Icons.auto_awesome_rounded,
+                          size: 16,
+                          color: Colors.white,
                         ),
+                        const SizedBox(width: 6),
+                        Text(
+                          isMine
+                              ? 'Seen by ${spark.viewCount ?? 0} · $reactionTotal reactions'
+                              : 'Private 24h Vibe · ${widget.host.nickname}',
+                          style: const TextStyle(color: Colors.white, fontSize: 12, fontWeight: FontWeight.w700),
+                        ),
+                      ],
+                    ),
+                  ),
                 ),
               ],
             ),
