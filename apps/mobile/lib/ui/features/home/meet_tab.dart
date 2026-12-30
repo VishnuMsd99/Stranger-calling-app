@@ -78,9 +78,168 @@ class _MeetTabState extends State<MeetTab> {
     );
   }
 
+  Future<void> _toggleSparkFollow(SparkFeedEntry entry) async {
+    try {
+      if (widget.appState.token == 'preview-demo-token') {
+        final nextStatus = entry.followStatus == 'PENDING' ? 'NONE' : 'PENDING';
+        widget.appState.sparksFeed = widget.appState.sparksFeed
+            .map(
+              (e) => e.host.id == entry.host.id
+                  ? SparkFeedEntry(
+                      host: e.host,
+                      followStatus: nextStatus,
+                      isUnlocked: false,
+                      activeCount: e.activeCount,
+                      hasUnseen: e.hasUnseen,
+                      latestCreatedAt: e.latestCreatedAt,
+                    )
+                  : e,
+            )
+            .toList();
+        if (mounted) setState(() {});
+        return;
+      }
+
+      if (entry.followStatus == 'NONE') {
+        await widget.appState.sendFollowRequest(entry.host.id);
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(content: Text('Follow request sent to ${entry.host.nickname}')),
+          );
+        }
+      } else {
+        await widget.appState.unfollowOrCancel(entry.host.id);
+      }
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(e.toString())));
+      }
+    }
+  }
+
+  Future<void> _showLockedSparkSheet(SparkFeedEntry entry) async {
+    await showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: AppColors.background,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
+      ),
+      builder: (sheetCtx) {
+        String status = entry.followStatus;
+        bool busy = false;
+        return StatefulBuilder(
+          builder: (ctx, setSheetState) {
+            final isPending = status == 'PENDING';
+            return SafeArea(
+              top: false,
+              child: SingleChildScrollView(
+                padding: const EdgeInsets.fromLTRB(24, 12, 24, 24),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Container(
+                      width: 40,
+                      height: 4,
+                      decoration: BoxDecoration(color: AppColors.border, borderRadius: BorderRadius.circular(999)),
+                    ),
+                    const SizedBox(height: 22),
+                    Container(
+                      width: 82,
+                      height: 82,
+                      decoration: BoxDecoration(
+                        gradient: const LinearGradient(
+                          colors: [Color(0xFF281A52), AppColors.accentViolet],
+                          begin: Alignment.topLeft,
+                          end: Alignment.bottomRight,
+                        ),
+                        shape: BoxShape.circle,
+                        boxShadow: [
+                          BoxShadow(
+                            color: AppColors.accentViolet.withValues(alpha: 0.22),
+                            blurRadius: 18,
+                            offset: const Offset(0, 6),
+                          ),
+                        ],
+                      ),
+                      child: const Icon(Icons.lock_rounded, color: Colors.white, size: 32),
+                    ),
+                    const SizedBox(height: 18),
+                    const Text(
+                      'Sparks are for followers',
+                      textAlign: TextAlign.center,
+                      style: TextStyle(
+                        fontSize: 19,
+                        fontWeight: FontWeight.w800,
+                        color: AppColors.primaryPlum,
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                    Text(
+                      isPending
+                          ? 'Request sent. You’ll see ${entry.host.nickname}’s Sparks as soon as they accept.'
+                          : 'Send a follow request to see ${entry.host.nickname}’s Sparks as soon as they accept.',
+                      textAlign: TextAlign.center,
+                      style: const TextStyle(fontSize: 13.5, color: AppColors.textMuted, height: 1.4),
+                    ),
+                    const SizedBox(height: 20),
+                    SizedBox(
+                      width: 220,
+                      height: 46,
+                      child: OutlinedButton.icon(
+                        onPressed: busy
+                            ? null
+                            : () async {
+                                setSheetState(() => busy = true);
+                                try {
+                                  await _toggleSparkFollow(entry);
+                                  setSheetState(() {
+                                    status = status == 'NONE' ? 'PENDING' : 'NONE';
+                                    busy = false;
+                                  });
+                                } catch (_) {
+                                  setSheetState(() => busy = false);
+                                }
+                              },
+                        style: OutlinedButton.styleFrom(
+                          backgroundColor: isPending ? Colors.white : AppColors.accentViolet,
+                          foregroundColor: isPending ? AppColors.primaryPlum : Colors.white,
+                          side: BorderSide(
+                            color: isPending ? AppColors.accentViolet.withValues(alpha: 0.45) : AppColors.accentViolet,
+                          ),
+                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+                        ),
+                        icon: Icon(isPending ? Icons.check_rounded : Icons.add_rounded, size: 18),
+                        label: Text(
+                          isPending ? 'Requested' : 'Follow',
+                          style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w800),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                    TextButton(
+                      onPressed: () {
+                        Navigator.pop(sheetCtx);
+                        _openHostProfile(entry.host.id);
+                      },
+                      child: Text(
+                        'View ${entry.host.nickname}’s profile',
+                        style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700, color: AppColors.accentViolet),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            );
+          },
+        );
+      },
+    );
+  }
+
   Future<void> _openSparkEntry(SparkFeedEntry entry) async {
     if (!entry.isUnlocked) {
-      await _openHostProfile(entry.host.id);
+      await _showLockedSparkSheet(entry);
       return;
     }
     try {
@@ -483,38 +642,19 @@ class _MeetTabState extends State<MeetTab> {
               ),
               const SizedBox(height: 12),
 
-              // Private Sparks Strip (Scrollable above Host Live — locked until host accepts Follow Request)
+              // Sparks Section (Scrollable above Host Live — medium CareNlove gradient cards)
               if (appState.sparksFeed.isNotEmpty) ...[
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  children: [
-                    const Row(
-                      children: [
-                        Icon(Icons.auto_awesome_rounded, size: 17, color: AppColors.accentViolet),
-                        SizedBox(width: 6),
-                        Text(
-                          'Private Sparks',
-                          style: TextStyle(fontSize: 15, fontWeight: FontWeight.w800, color: AppColors.primaryPlum),
-                        ),
-                      ],
-                    ),
-                    Text(
-                      'Follow to unlock',
-                      style: TextStyle(
-                        fontSize: 11,
-                        fontWeight: FontWeight.w700,
-                        color: AppColors.textMuted.withValues(alpha: 0.9),
-                      ),
-                    ),
-                  ],
+                const Text(
+                  'Sparks',
+                  style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800, color: AppColors.primaryPlum),
                 ),
                 const SizedBox(height: 10),
                 SizedBox(
-                  height: 108,
+                  height: 152,
                   child: ListView.separated(
                     scrollDirection: Axis.horizontal,
                     itemCount: appState.sparksFeed.length,
-                    separatorBuilder: (_, _) => const SizedBox(width: 12),
+                    separatorBuilder: (_, _) => const SizedBox(width: 10),
                     itemBuilder: (_, idx) {
                       final entry = appState.sparksFeed[idx];
                       final isLocked = !entry.isUnlocked;
@@ -522,87 +662,118 @@ class _MeetTabState extends State<MeetTab> {
                       return InkWell(
                         borderRadius: BorderRadius.circular(18),
                         onTap: () => _openSparkEntry(entry),
-                        child: SizedBox(
-                          width: 72,
+                        child: Container(
+                          width: 112,
+                          padding: const EdgeInsets.fromLTRB(8, 12, 8, 10),
+                          decoration: BoxDecoration(
+                            gradient: const LinearGradient(
+                              begin: Alignment.topLeft,
+                              end: Alignment.bottomRight,
+                              colors: [Color(0xFF281A52), AppColors.darkCallBg],
+                            ),
+                            borderRadius: BorderRadius.circular(18),
+                            border: Border.all(
+                              color: AppColors.accentViolet.withValues(alpha: 0.35),
+                              width: 1,
+                            ),
+                          ),
                           child: Column(
+                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
                             children: [
                               Stack(
                                 clipBehavior: Clip.none,
+                                alignment: Alignment.center,
                                 children: [
                                   Container(
                                     padding: const EdgeInsets.all(2.5),
                                     decoration: BoxDecoration(
                                       shape: BoxShape.circle,
-                                      gradient: entry.isUnlocked
-                                          ? const LinearGradient(
-                                              colors: [AppColors.accentViolet, AppColors.coral],
-                                              begin: Alignment.topLeft,
-                                              end: Alignment.bottomRight,
-                                            )
-                                          : null,
-                                      border: entry.isUnlocked
-                                          ? null
-                                          : Border.all(
-                                              color: isPending ? AppColors.accentViolet : AppColors.border,
-                                              width: 2,
+                                      border: Border.all(
+                                        color: entry.isUnlocked ? AppColors.coral : AppColors.onlineGreen,
+                                        width: 2.2,
+                                      ),
+                                    ),
+                                    child: AvatarArt(
+                                      avatarId: entry.host.avatarId,
+                                      nickname: entry.host.nickname,
+                                      size: 52,
+                                    ),
+                                  ),
+                                  if (isLocked)
+                                    Positioned(
+                                      bottom: -5,
+                                      child: Container(
+                                        width: 22,
+                                        height: 22,
+                                        decoration: BoxDecoration(
+                                          color: Colors.white,
+                                          shape: BoxShape.circle,
+                                          boxShadow: [
+                                            BoxShadow(
+                                              color: Colors.black.withValues(alpha: 0.25),
+                                              blurRadius: 4,
                                             ),
-                                    ),
-                                    child: Container(
-                                      padding: const EdgeInsets.all(2),
-                                      decoration: const BoxDecoration(color: Colors.white, shape: BoxShape.circle),
-                                      child: AvatarArt(
-                                        avatarId: entry.host.avatarId,
-                                        nickname: entry.host.nickname,
-                                        size: 52,
+                                          ],
+                                        ),
+                                        child: const Icon(
+                                          Icons.lock_rounded,
+                                          size: 12,
+                                          color: AppColors.primaryPlum,
+                                        ),
                                       ),
                                     ),
-                                  ),
-                                  Positioned(
-                                    right: -1,
-                                    bottom: -1,
-                                    child: Container(
-                                      width: 22,
-                                      height: 22,
-                                      decoration: BoxDecoration(
-                                        color: isLocked
-                                            ? (isPending ? AppColors.accentViolet : AppColors.primaryPlum)
-                                            : AppColors.onlineGreen,
-                                        shape: BoxShape.circle,
-                                        border: Border.all(color: Colors.white, width: 2),
-                                      ),
-                                      child: Icon(
-                                        isLocked
-                                            ? (isPending ? Icons.hourglass_top_rounded : Icons.lock_rounded)
-                                            : Icons.auto_awesome_rounded,
-                                        size: 11,
-                                        color: Colors.white,
-                                      ),
-                                    ),
-                                  ),
                                 ],
                               ),
-                              const SizedBox(height: 5),
-                              Text(
-                                entry.host.nickname,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                textAlign: TextAlign.center,
-                                style: const TextStyle(
-                                  fontSize: 11,
-                                  fontWeight: FontWeight.w800,
-                                  color: AppColors.primaryPlum,
+                              InkWell(
+                                onTap: () => _openHostProfile(entry.host.id),
+                                child: Text(
+                                  entry.host.nickname,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  textAlign: TextAlign.center,
+                                  style: const TextStyle(
+                                    fontSize: 12,
+                                    fontWeight: FontWeight.w800,
+                                    color: Colors.white,
+                                  ),
                                 ),
                               ),
-                              Text(
-                                isLocked ? (isPending ? 'Requested' : 'Locked') : '${entry.activeCount} Spark',
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: TextStyle(
-                                  fontSize: 9.5,
-                                  fontWeight: FontWeight.w700,
-                                  color: isLocked
-                                      ? (isPending ? AppColors.accentViolet : AppColors.textMuted)
-                                      : AppColors.mintDark,
+                              SizedBox(
+                                width: double.infinity,
+                                height: 27,
+                                child: InkWell(
+                                  borderRadius: BorderRadius.circular(999),
+                                  onTap: () => isLocked ? _toggleSparkFollow(entry) : _openSparkEntry(entry),
+                                  child: Container(
+                                    decoration: BoxDecoration(
+                                      color: !isLocked
+                                          ? AppColors.mint
+                                          : isPending
+                                              ? Colors.white.withValues(alpha: 0.14)
+                                              : Colors.white,
+                                      borderRadius: BorderRadius.circular(999),
+                                      border: isPending
+                                          ? Border.all(color: Colors.white.withValues(alpha: 0.35))
+                                          : null,
+                                    ),
+                                    alignment: Alignment.center,
+                                    child: Text(
+                                      !isLocked
+                                          ? 'View'
+                                          : (isPending ? '✓ Requested' : '+ Follow'),
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: TextStyle(
+                                        fontSize: 10.5,
+                                        fontWeight: FontWeight.w800,
+                                        color: !isLocked
+                                            ? Colors.white
+                                            : isPending
+                                                ? Colors.white
+                                                : AppColors.primaryPlum,
+                                      ),
+                                    ),
+                                  ),
                                 ),
                               ),
                             ],
@@ -612,7 +783,7 @@ class _MeetTabState extends State<MeetTab> {
                     },
                   ),
                 ),
-                const SizedBox(height: 12),
+                const SizedBox(height: 14),
               ],
 
               // Host Live Title Row
@@ -822,15 +993,6 @@ class _MeetTabState extends State<MeetTab> {
                                             padding: EdgeInsets.only(left: 5),
                                             child: Icon(Icons.verified_rounded, size: 16, color: AppColors.mint),
                                           ),
-                                        const SizedBox(width: 6),
-                                        const Text(
-                                          'Profile →',
-                                          style: TextStyle(
-                                            fontSize: 10.5,
-                                            fontWeight: FontWeight.w800,
-                                            color: AppColors.accentViolet,
-                                          ),
-                                        ),
                                       ],
                                     ),
                                     const SizedBox(height: 5),

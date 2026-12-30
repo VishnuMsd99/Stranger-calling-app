@@ -107,6 +107,21 @@ class AppState extends ChangeNotifier {
   List<SparkFeedEntry> sparksFeed = const [];
   int pendingFollowRequestsCount = 0;
 
+  final Map<String, String> _previewFollowMap = {'h-2': 'PENDING'};
+  final Map<String, String> _previewIncomingReqMap = {'demo-boy-1': 'PENDING', 'm-prev-2': 'PENDING'};
+  final List<SparkItem> _previewSelfSparks = [
+    SparkItem(
+      id: 'preview-spark-1',
+      mediaType: 'TEXT',
+      caption: 'Chaya & Malayalam film music vibes tonight!',
+      bgTone: 'plum',
+      expiresAt: DateTime.now().add(const Duration(hours: 20)).toIso8601String(),
+      createdAt: DateTime.now().subtract(const Duration(hours: 1)).toIso8601String(),
+      viewedByMe: true,
+      viewCount: 14,
+    ),
+  ];
+
   ActiveCallSession? incomingCall;
   ActiveCallSession? activeCall;
   CallEndSummary? callReceipt;
@@ -611,17 +626,203 @@ class AppState extends ChangeNotifier {
     }
   }
 
-  Future<UserFullProfile> fetchUserProfile(String userId) {
+  Future<UserFullProfile> fetchUserProfile(String userId) async {
     final t = token;
     if (t == null) {
       throw const ApiException('Sign in required to view profile', 401);
     }
+    if (t == 'preview-demo-token') {
+      return _buildPreviewUserProfile(userId);
+    }
     return profileRepo.fetchUserProfile(t, userId);
+  }
+
+  UserFullProfile _buildPreviewUserProfile(String userId) {
+    final self = me;
+    if (self != null && self.id == userId) {
+      final selfPub = PublicProfile(
+        id: self.id,
+        publicHandle: self.publicHandle,
+        nickname: self.nickname,
+        gender: self.gender,
+        role: self.role,
+        languages: self.languages,
+        moods: self.moods,
+        avatarId: self.avatarId,
+        bio: self.bio,
+        availabilityHours: self.availabilityHours,
+        voiceIntroUrl: self.voiceIntroUrl,
+        isVerifiedHost: self.isVerifiedHost,
+        trustScore: self.trustScore,
+        isOnline: self.isOnline,
+        isBusy: self.isBusy,
+        acceptsAudio: self.acceptsAudio,
+        acceptsVideo: self.acceptsVideo,
+      );
+      final isFem = self.isFemale;
+      return UserFullProfile(
+        profile: selfPub,
+        followStatus: 'SELF',
+        incomingFollowStatus: 'NONE',
+        stats: ProfileStats(
+          followersCount: isFem ? 18 : 3,
+          followingCount: isFem ? 2 : 5,
+          audioSeconds: isFem ? 1480 : 620,
+          videoSeconds: isFem ? 430 : 145,
+          totalCalls: isFem ? 24 : 9,
+          ratingAvg: 4.9,
+          ratingCount: isFem ? 16 : 4,
+        ),
+        followers: const [
+          ProfileFollowerEntry(
+            id: 'demo-boy-1',
+            publicHandle: 'KD-7741',
+            nickname: 'Arjun_99',
+            avatarId: 'av-1',
+            gender: 'MALE',
+            isOnline: true,
+          ),
+        ],
+        reviews: const [
+          ProfileReviewEntry(
+            id: 'prev-rev-self-1',
+            stars: 5,
+            vibeTag: 'Great Listener',
+            createdAt: '2026-12-30T10:00:00.000Z',
+            rater: ProfileFollowerEntry(
+              id: 'h-1',
+              publicHandle: 'KD-2048',
+              nickname: 'Nila_M',
+              avatarId: 'av-2',
+              gender: 'FEMALE',
+              isOnline: true,
+            ),
+          ),
+        ],
+        hasSparksSection: isFem,
+        sparksUnlocked: isFem,
+        sparksCount: isFem ? _previewSelfSparks.length : 0,
+        sparks: isFem ? List<SparkItem>.from(_previewSelfSparks) : const [],
+      );
+    }
+
+    final matchedHost = hosts.where((h) => h.id == userId).toList();
+    final target = matchedHost.isNotEmpty
+        ? matchedHost.first
+        : const PublicProfile(
+            id: 'demo-boy-1',
+            publicHandle: 'KD-7741',
+            nickname: 'Arjun_99',
+            gender: 'MALE',
+            role: 'CALLER',
+            languages: ['ml', 'en'],
+            moods: ['Chill Talk', 'Films'],
+            avatarId: 'av-1',
+            bio: 'Malayalam movies & late night chai talks',
+            isVerifiedHost: false,
+            trustScore: 98,
+            isOnline: true,
+            isBusy: false,
+            ratingAvg: 4.8,
+            ratingCount: 6,
+          );
+
+    final isFemTarget = target.gender == 'FEMALE';
+    final fStatus = _previewFollowMap[target.id] ?? 'NONE';
+    final unlocked = fStatus == 'ACCEPTED';
+    return UserFullProfile(
+      profile: target,
+      followStatus: fStatus,
+      incomingFollowStatus: _previewIncomingReqMap[target.id] ?? 'NONE',
+      stats: ProfileStats(
+        followersCount: isFemTarget ? 28 : 4,
+        followingCount: 3,
+        audioSeconds: isFemTarget ? 2140 : 890,
+        videoSeconds: isFemTarget ? 640 : 210,
+        totalCalls: isFemTarget ? 32 : 12,
+        ratingAvg: target.ratingAvg > 0 ? target.ratingAvg : 4.8,
+        ratingCount: target.ratingCount > 0 ? target.ratingCount : 11,
+      ),
+      followers: const [
+        ProfileFollowerEntry(
+          id: 'demo-boy-1',
+          publicHandle: 'KD-7741',
+          nickname: 'Arjun_99',
+          avatarId: 'av-1',
+          gender: 'MALE',
+          isOnline: true,
+        ),
+        ProfileFollowerEntry(
+          id: 'm-prev-2',
+          publicHandle: 'KD-5512',
+          nickname: 'Kiran_V',
+          avatarId: 'av-3',
+          gender: 'MALE',
+          isOnline: false,
+        ),
+      ],
+      reviews: const [
+        ProfileReviewEntry(
+          id: 'prev-rev-1',
+          stars: 5,
+          vibeTag: 'Warm Voice',
+          createdAt: '2026-12-30T09:00:00.000Z',
+          rater: ProfileFollowerEntry(
+            id: 'demo-boy-1',
+            publicHandle: 'KD-7741',
+            nickname: 'Arjun_99',
+            avatarId: 'av-1',
+            gender: 'MALE',
+            isOnline: true,
+          ),
+        ),
+        ProfileReviewEntry(
+          id: 'prev-rev-2',
+          stars: 5,
+          vibeTag: 'Movie Buff',
+          createdAt: '2026-12-29T18:00:00.000Z',
+          rater: ProfileFollowerEntry(
+            id: 'm-prev-2',
+            publicHandle: 'KD-5512',
+            nickname: 'Kiran_V',
+            avatarId: 'av-3',
+            gender: 'MALE',
+            isOnline: false,
+          ),
+        ),
+      ],
+      hasSparksSection: isFemTarget,
+      sparksUnlocked: unlocked,
+      sparksCount: isFemTarget ? 2 : 0,
+      sparks: (isFemTarget && unlocked) ? List<SparkItem>.from(_previewSelfSparks) : const [],
+    );
+  }
+
+  void _syncPreviewSparksFeed() {
+    sparksFeed = sparksFeed
+        .map(
+          (e) => SparkFeedEntry(
+            host: e.host,
+            followStatus: e.host.id == me?.id ? 'SELF' : (_previewFollowMap[e.host.id] ?? 'NONE'),
+            isUnlocked: e.host.id == me?.id || _previewFollowMap[e.host.id] == 'ACCEPTED',
+            activeCount: e.activeCount,
+            hasUnseen: e.hasUnseen,
+            latestCreatedAt: e.latestCreatedAt,
+          ),
+        )
+        .toList();
+    pendingFollowRequestsCount = _previewIncomingReqMap.values.where((v) => v == 'PENDING').length;
+    notifyListeners();
   }
 
   Future<String> sendFollowRequest(String userId) async {
     final t = token;
     if (t == null) throw const ApiException('Sign in required', 401);
+    if (t == 'preview-demo-token') {
+      _previewFollowMap[userId] = 'PENDING';
+      _syncPreviewSparksFeed();
+      return 'PENDING';
+    }
     final status = await profileRepo.sendFollowRequest(t, userId);
     await refreshSparksFeed();
     return status;
@@ -630,19 +831,100 @@ class AppState extends ChangeNotifier {
   Future<void> unfollowOrCancel(String userId) async {
     final t = token;
     if (t == null) throw const ApiException('Sign in required', 401);
+    if (t == 'preview-demo-token') {
+      _previewFollowMap.remove(userId);
+      _syncPreviewSparksFeed();
+      return;
+    }
     await profileRepo.unfollowOrCancel(t, userId);
     await refreshSparksFeed();
   }
 
-  Future<FollowRequestsSnapshot> fetchFollowRequests() {
+  Future<FollowRequestsSnapshot> fetchFollowRequests() async {
     final t = token;
     if (t == null) throw const ApiException('Sign in required', 401);
+    if (t == 'preview-demo-token') {
+      const candidates = [
+        PublicProfile(
+          id: 'demo-boy-1',
+          publicHandle: 'KD-7741',
+          nickname: 'Arjun_99',
+          gender: 'MALE',
+          role: 'CALLER',
+          languages: ['ml', 'en'],
+          moods: ['Films'],
+          avatarId: 'av-1',
+          bio: 'Malayalam movies & late night chai talks',
+          isVerifiedHost: false,
+          trustScore: 98,
+          isOnline: true,
+          isBusy: false,
+          ratingAvg: 4.8,
+          ratingCount: 6,
+        ),
+        PublicProfile(
+          id: 'm-prev-2',
+          publicHandle: 'KD-5512',
+          nickname: 'Kiran_V',
+          gender: 'MALE',
+          role: 'CALLER',
+          languages: ['ml'],
+          moods: ['Chill Talk'],
+          avatarId: 'av-3',
+          bio: 'Everyday chill conversations',
+          isVerifiedHost: false,
+          trustScore: 96,
+          isOnline: false,
+          isBusy: false,
+          ratingAvg: 4.7,
+          ratingCount: 4,
+        ),
+      ];
+      final reqs = candidates
+          .where((p) => _previewIncomingReqMap[p.id] == 'PENDING')
+          .map(
+            (p) => FollowRequestEntry(
+              profile: p,
+              status: 'PENDING',
+              requestedAt: DateTime.now().toIso8601String(),
+              audioSeconds: 620,
+              videoSeconds: 145,
+              ratingAvg: p.ratingAvg,
+              ratingCount: p.ratingCount,
+            ),
+          )
+          .toList();
+      final fols = candidates
+          .where((p) => _previewIncomingReqMap[p.id] == 'ACCEPTED')
+          .map(
+            (p) => FollowRequestEntry(
+              profile: p,
+              status: 'ACCEPTED',
+              requestedAt: DateTime.now().toIso8601String(),
+              audioSeconds: 620,
+              videoSeconds: 145,
+              ratingAvg: p.ratingAvg,
+              ratingCount: p.ratingCount,
+            ),
+          )
+          .toList();
+      return FollowRequestsSnapshot(requests: reqs, followers: fols);
+    }
     return profileRepo.fetchFollowRequests(t);
   }
 
   Future<bool> respondFollowRequest(String followerId, {required bool accept}) async {
     final t = token;
     if (t == null) throw const ApiException('Sign in required', 401);
+    if (t == 'preview-demo-token') {
+      if (accept) {
+        _previewIncomingReqMap[followerId] = 'ACCEPTED';
+      } else {
+        _previewIncomingReqMap.remove(followerId);
+      }
+      _syncPreviewSparksFeed();
+      return accept;
+    }
     final accepted = await profileRepo.respondFollowRequest(t, followerId, accept: accept);
     await refreshSparksFeed();
     return accepted;
@@ -651,6 +933,11 @@ class AppState extends ChangeNotifier {
   Future<void> removeFollower(String followerId) async {
     final t = token;
     if (t == null) throw const ApiException('Sign in required', 401);
+    if (t == 'preview-demo-token') {
+      _previewIncomingReqMap.remove(followerId);
+      _syncPreviewSparksFeed();
+      return;
+    }
     await profileRepo.removeFollower(t, followerId);
     await refreshSparksFeed();
   }
@@ -663,6 +950,22 @@ class AppState extends ChangeNotifier {
   }) async {
     final t = token;
     if (t == null) throw const ApiException('Sign in required', 401);
+    if (t == 'preview-demo-token') {
+      final item = SparkItem(
+        id: 'preview-spark-${DateTime.now().millisecondsSinceEpoch}',
+        mediaType: mediaType,
+        caption: (caption ?? '').trim(),
+        mediaUrl: mediaUrl,
+        bgTone: bgTone,
+        expiresAt: DateTime.now().add(const Duration(hours: 24)).toIso8601String(),
+        createdAt: DateTime.now().toIso8601String(),
+        viewedByMe: true,
+        viewCount: 0,
+      );
+      _previewSelfSparks.insert(0, item);
+      _syncPreviewSparksFeed();
+      return item;
+    }
     final spark = await profileRepo.postSpark(
       t,
       mediaType: mediaType,
@@ -677,6 +980,11 @@ class AppState extends ChangeNotifier {
   Future<void> deleteSpark(String sparkId) async {
     final t = token;
     if (t == null) throw const ApiException('Sign in required', 401);
+    if (t == 'preview-demo-token') {
+      _previewSelfSparks.removeWhere((s) => s.id == sparkId);
+      _syncPreviewSparksFeed();
+      return;
+    }
     await profileRepo.deleteSpark(t, sparkId);
     await refreshSparksFeed();
   }

@@ -1,3 +1,5 @@
+import 'dart:typed_data';
+
 import 'package:flutter/material.dart';
 
 import '../../../app/app_state.dart';
@@ -26,7 +28,7 @@ class _UserProfilePageState extends State<UserProfilePage> {
   bool _loading = true;
   bool _busyFollow = false;
   String? _error;
-  int _bottomTab = 0; // 0 = Reviews, 1 = Followers
+  int _activeTab = 0; // 0 = Sparks (or Reviews for Boys), 1 = Reviews, 2 = Followers
 
   @override
   void initState() {
@@ -45,6 +47,9 @@ class _UserProfilePageState extends State<UserProfilePage> {
         setState(() {
           _data = res;
           _loading = false;
+          if (!res.hasSparksSection && _activeTab == 0) {
+            _activeTab = 1;
+          }
         });
       }
     } catch (e) {
@@ -66,7 +71,7 @@ class _UserProfilePageState extends State<UserProfilePage> {
         await widget.appState.sendFollowRequest(profile.profile.id);
         if (mounted) {
           ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(content: Text('Follow request sent to ${profile.profile.nickname}!')),
+            SnackBar(content: Text('Follow request sent to ${profile.profile.nickname}')),
           );
         }
       } else {
@@ -82,6 +87,26 @@ class _UserProfilePageState extends State<UserProfilePage> {
     }
   }
 
+  Future<void> _toggleFavorite() async {
+    final profile = _data;
+    if (profile == null) return;
+    try {
+      final added = await widget.appState.toggleFavorite(profile.profile.id);
+      if (mounted) {
+        setState(() {});
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(added ? '${profile.profile.nickname} added to Favorites' : 'Removed from Favorites'),
+          ),
+        );
+      }
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(e.toString())));
+      }
+    }
+  }
+
   Future<void> _respondIncoming(bool accept) async {
     final profile = _data;
     if (profile == null || _busyFollow) return;
@@ -93,7 +118,7 @@ class _UserProfilePageState extends State<UserProfilePage> {
           SnackBar(
             content: Text(
               accept
-                  ? 'Accepted ${profile.profile.nickname}! They can now view your private Sparks.'
+                  ? 'Accepted ${profile.profile.nickname}! Sparks unlocked.'
                   : 'Declined follow request.',
             ),
           ),
@@ -136,31 +161,197 @@ class _UserProfilePageState extends State<UserProfilePage> {
     await _load();
   }
 
+  Uint8List? _tryDecodeDataUri(String raw) {
+    if (!raw.startsWith('data:image/')) return null;
+    try {
+      return UriData.parse(raw).contentAsBytes();
+    } catch (_) {
+      return null;
+    }
+  }
+
+  String _formatLanguagesLabel(List<String> codes) {
+    if (codes.isEmpty) return 'Malayalam';
+    return codes.map((c) {
+      final match = widget.appState.languages.where((l) => l.code == c).toList();
+      return match.isNotEmpty ? match.first.label : c.toUpperCase();
+    }).join(', ');
+  }
+
+  Widget _buildHeroPhotoBackdrop(UserFullProfile data) {
+    final avatar = data.profile.avatarId;
+    final dataBytes = _tryDecodeDataUri(avatar);
+    final isNet = avatar.startsWith('https://');
+
+    if (dataBytes != null && dataBytes.isNotEmpty) {
+      return Image.memory(
+        dataBytes,
+        fit: BoxFit.cover,
+        width: double.infinity,
+        height: double.infinity,
+        errorBuilder: (_, _, _) => _buildGradientBackdrop(data),
+      );
+    }
+    if (isNet) {
+      return Image.network(
+        avatar,
+        fit: BoxFit.cover,
+        width: double.infinity,
+        height: double.infinity,
+        errorBuilder: (_, _, _) => _buildGradientBackdrop(data),
+      );
+    }
+    return _buildGradientBackdrop(data);
+  }
+
+  Widget _buildGradientBackdrop(UserFullProfile data) {
+    return Container(
+      decoration: const BoxDecoration(
+        gradient: LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: [AppColors.darkCallBg, Color(0xFF3B1E7A), AppColors.accentViolet],
+        ),
+      ),
+      child: Center(
+        child: Padding(
+          padding: const EdgeInsets.only(bottom: 36),
+          child: AvatarArt(
+            avatarId: data.profile.avatarId,
+            nickname: data.profile.nickname,
+            size: 132,
+          ),
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final me = widget.appState.me;
     final data = _data;
     final isSelf = me?.id == widget.userId;
+    final showCallFooter = data != null &&
+        !isSelf &&
+        data.profile.gender == 'FEMALE' &&
+        (data.profile.acceptsAudio || data.profile.acceptsVideo);
+    final isFav = widget.appState.favorites.any((f) => f.id == widget.userId);
+    final audioPerSec =
+        ((widget.appState.rates.audioCoinsPerMin > 0 ? widget.appState.rates.audioCoinsPerMin : 120) / 60).round();
+    final videoPerSec =
+        ((widget.appState.rates.videoCoinsPerMin > 0 ? widget.appState.rates.videoCoinsPerMin : 300) / 60).round();
 
     return Scaffold(
-      backgroundColor: AppColors.background,
-      appBar: AppBar(
-        backgroundColor: Colors.white,
-        surfaceTintColor: Colors.transparent,
-        title: Text(
-          data?.profile.nickname ?? 'Profile',
-          style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w800, color: AppColors.primaryPlum),
-        ),
-        bottom: const PreferredSize(
-          preferredSize: Size.fromHeight(1),
-          child: Divider(height: 1, color: AppColors.border),
-        ),
-      ),
-      body: SafeArea(
-        child: _loading
-            ? const Center(child: CircularProgressIndicator())
-            : _error != null || data == null
-                ? Center(
+      backgroundColor: Colors.white,
+      bottomNavigationBar: showCallFooter
+          ? SafeArea(
+              top: false,
+              child: Container(
+                padding: const EdgeInsets.fromLTRB(16, 10, 16, 12),
+                decoration: const BoxDecoration(
+                  color: Colors.white,
+                  border: Border(top: BorderSide(color: AppColors.border)),
+                ),
+                child: Row(
+                  children: [
+                    if (data.profile.acceptsAudio)
+                      Expanded(
+                        child: ElevatedButton(
+                          onPressed: data.profile.isBusy
+                              ? null
+                              : () => widget.appState.startDirectCall(data.profile.id, 'AUDIO'),
+                          style: ElevatedButton.styleFrom(
+                            minimumSize: const Size(0, 48),
+                            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                          ),
+                          child: Row(
+                            mainAxisAlignment: MainAxisAlignment.center,
+                            children: [
+                              const Icon(Icons.call_rounded, size: 17),
+                              const SizedBox(width: 6),
+                              Column(
+                                mainAxisSize: MainAxisSize.min,
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  const Text(
+                                    'Audio',
+                                    style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w800, height: 1.1),
+                                  ),
+                                  Text(
+                                    '$audioPerSec hearts/sec',
+                                    style: const TextStyle(
+                                      fontSize: 9.5,
+                                      fontWeight: FontWeight.w600,
+                                      color: Color(0xFFE9D5FF),
+                                      height: 1.15,
+                                      fontFeatures: AppColors.tabularFigures,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    if (data.profile.acceptsAudio && data.profile.acceptsVideo) const SizedBox(width: 8),
+                    if (data.profile.acceptsVideo)
+                      Expanded(
+                        child: OutlinedButton(
+                          onPressed: data.profile.isBusy
+                              ? null
+                              : () => widget.appState.startDirectCall(data.profile.id, 'VIDEO'),
+                          style: OutlinedButton.styleFrom(
+                            minimumSize: const Size(0, 48),
+                            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                            backgroundColor: AppColors.softViolet,
+                            foregroundColor: AppColors.accentViolet,
+                            side: const BorderSide(color: AppColors.accentViolet, width: 1),
+                          ),
+                          child: Row(
+                            mainAxisAlignment: MainAxisAlignment.center,
+                            children: [
+                              const Icon(Icons.videocam_rounded, size: 18),
+                              const SizedBox(width: 6),
+                              Flexible(
+                                child: Column(
+                                  mainAxisSize: MainAxisSize.min,
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    const Text(
+                                      'Video Call',
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w800, height: 1.1),
+                                    ),
+                                    Text(
+                                      '$videoPerSec hearts/sec',
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: const TextStyle(
+                                        fontSize: 9.5,
+                                        fontWeight: FontWeight.w700,
+                                        color: AppColors.accentVioletDark,
+                                        height: 1.15,
+                                        fontFeatures: AppColors.tabularFigures,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+            )
+          : null,
+      body: _loading
+          ? const Center(child: CircularProgressIndicator())
+          : _error != null || data == null
+              ? SafeArea(
+                  child: Center(
                     child: Padding(
                       padding: const EdgeInsets.all(24),
                       child: Column(
@@ -172,20 +363,172 @@ class _UserProfilePageState extends State<UserProfilePage> {
                         ],
                       ),
                     ),
-                  )
-                : RefreshIndicator(
-                    onRefresh: _load,
-                    child: ListView(
-                      padding: const EdgeInsets.fromLTRB(16, 14, 16, 36),
-                      children: [
-                        // Incoming Follow Request Banner (so a Girl viewing a Boy's profile can Accept/Decline directly)
-                        if (data.incomingFollowStatus == 'PENDING')
-                          Container(
-                            margin: const EdgeInsets.only(bottom: 12),
+                  ),
+                )
+              : RefreshIndicator(
+                  onRefresh: _load,
+                  child: ListView(
+                    padding: EdgeInsets.zero,
+                    children: [
+                      // Full-Width Edge-to-Edge Tall Hero Photo Header
+                      SizedBox(
+                        height: 340,
+                        width: double.infinity,
+                        child: Stack(
+                          fit: StackFit.expand,
+                          children: [
+                            _buildHeroPhotoBackdrop(data),
+
+                            // Bottom dark gradient scrim for white Name + Available badge contrast
+                            DecoratedBox(
+                              decoration: BoxDecoration(
+                                gradient: LinearGradient(
+                                  begin: Alignment.topCenter,
+                                  end: Alignment.bottomCenter,
+                                  colors: [
+                                    Colors.black.withValues(alpha: 0.25),
+                                    Colors.transparent,
+                                    Colors.black.withValues(alpha: 0.78),
+                                  ],
+                                  stops: const [0.0, 0.45, 1.0],
+                                ),
+                              ),
+                            ),
+
+                            // Floating Back (<) & Favorite Heart Buttons
+                            Positioned(
+                              top: 0,
+                              left: 0,
+                              right: 0,
+                              child: SafeArea(
+                                bottom: false,
+                                child: Padding(
+                                  padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+                                  child: Row(
+                                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                                    children: [
+                                      InkWell(
+                                        borderRadius: BorderRadius.circular(999),
+                                        onTap: () => Navigator.of(context).pop(),
+                                        child: Container(
+                                          width: 40,
+                                          height: 40,
+                                          decoration: BoxDecoration(
+                                            color: Colors.black.withValues(alpha: 0.36),
+                                            shape: BoxShape.circle,
+                                          ),
+                                          child: const Icon(
+                                            Icons.arrow_back_ios_new_rounded,
+                                            color: Colors.white,
+                                            size: 18,
+                                          ),
+                                        ),
+                                      ),
+                                      if (!isSelf)
+                                        InkWell(
+                                          borderRadius: BorderRadius.circular(999),
+                                          onTap: _toggleFavorite,
+                                          child: Container(
+                                            width: 40,
+                                            height: 40,
+                                            decoration: BoxDecoration(
+                                              color: Colors.black.withValues(alpha: 0.36),
+                                              shape: BoxShape.circle,
+                                            ),
+                                            child: Icon(
+                                              isFav ? Icons.favorite_rounded : Icons.favorite_border_rounded,
+                                              color: isFav ? AppColors.coral : Colors.white,
+                                              size: 20,
+                                            ),
+                                          ),
+                                        ),
+                                    ],
+                                  ),
+                                ),
+                              ),
+                            ),
+
+                            // Name + Available / Offline Pill anchored at Bottom-Left over Photo
+                            Positioned(
+                              left: 18,
+                              right: 18,
+                              bottom: 18,
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Row(
+                                    children: [
+                                      Flexible(
+                                        child: Text(
+                                          data.profile.nickname,
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
+                                          style: const TextStyle(
+                                            fontSize: 26,
+                                            fontWeight: FontWeight.w800,
+                                            color: Colors.white,
+                                            letterSpacing: -0.3,
+                                          ),
+                                        ),
+                                      ),
+                                      if (data.profile.isVerifiedHost) ...[
+                                        const SizedBox(width: 6),
+                                        const Icon(Icons.verified_rounded, size: 21, color: Color(0xFF34D399)),
+                                      ],
+                                    ],
+                                  ),
+                                  const SizedBox(height: 8),
+                                  Container(
+                                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 5),
+                                    decoration: BoxDecoration(
+                                      color: !data.profile.isOnline
+                                          ? Colors.black.withValues(alpha: 0.55)
+                                          : data.profile.isBusy
+                                              ? AppColors.coral
+                                              : AppColors.onlineGreen,
+                                      borderRadius: BorderRadius.circular(999),
+                                    ),
+                                    child: Row(
+                                      mainAxisSize: MainAxisSize.min,
+                                      children: [
+                                        Container(
+                                          width: 7,
+                                          height: 7,
+                                          decoration: const BoxDecoration(
+                                            color: Colors.white,
+                                            shape: BoxShape.circle,
+                                          ),
+                                        ),
+                                        const SizedBox(width: 6),
+                                        Text(
+                                          !data.profile.isOnline
+                                              ? 'Offline'
+                                              : (data.profile.isBusy ? 'Busy' : 'Available'),
+                                          style: const TextStyle(
+                                            fontSize: 12,
+                                            fontWeight: FontWeight.w800,
+                                            color: Colors.white,
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+
+                      // Incoming Follow Request Banner (Girl viewing Boy who requested to follow)
+                      if (data.incomingFollowStatus == 'PENDING')
+                        Padding(
+                          padding: const EdgeInsets.fromLTRB(16, 14, 16, 0),
+                          child: Container(
                             padding: const EdgeInsets.all(14),
                             decoration: BoxDecoration(
                               color: AppColors.softViolet,
-                              borderRadius: BorderRadius.circular(20),
+                              borderRadius: BorderRadius.circular(18),
                               border: Border.all(color: AppColors.accentViolet.withValues(alpha: 0.3)),
                             ),
                             child: Column(
@@ -198,11 +541,6 @@ class _UserProfilePageState extends State<UserProfilePage> {
                                     fontWeight: FontWeight.w800,
                                     color: AppColors.primaryPlum,
                                   ),
-                                ),
-                                const SizedBox(height: 4),
-                                const Text(
-                                  'Accepting lets them view your private 24h Sparks.',
-                                  style: TextStyle(fontSize: 11.5, color: AppColors.textMuted),
                                 ),
                                 const SizedBox(height: 10),
                                 Row(
@@ -233,740 +571,554 @@ class _UserProfilePageState extends State<UserProfilePage> {
                               ],
                             ),
                           ),
-
-                        // Main Identity Card
-                        Container(
-                          padding: const EdgeInsets.all(18),
-                          decoration: BoxDecoration(
-                            color: Colors.white,
-                            borderRadius: BorderRadius.circular(24),
-                            border: Border.all(color: AppColors.border),
-                          ),
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Row(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Stack(
-                                    children: [
-                                      AvatarArt(
-                                        avatarId: data.profile.avatarId,
-                                        nickname: data.profile.nickname,
-                                        size: 68,
-                                      ),
-                                      Positioned(
-                                        right: 2,
-                                        bottom: 2,
-                                        child: Container(
-                                          width: 15,
-                                          height: 15,
-                                          decoration: BoxDecoration(
-                                            color: data.profile.isOnline
-                                                ? (data.profile.isBusy ? AppColors.coral : AppColors.onlineGreen)
-                                                : AppColors.textMuted,
-                                            shape: BoxShape.circle,
-                                            border: Border.all(color: Colors.white, width: 2.5),
-                                          ),
-                                        ),
-                                      ),
-                                    ],
-                                  ),
-                                  const SizedBox(width: 14),
-                                  Expanded(
-                                    child: Column(
-                                      crossAxisAlignment: CrossAxisAlignment.start,
-                                      children: [
-                                        Row(
-                                          children: [
-                                            Flexible(
-                                              child: Text(
-                                                data.profile.nickname,
-                                                maxLines: 1,
-                                                overflow: TextOverflow.ellipsis,
-                                                style: const TextStyle(
-                                                  fontSize: 20,
-                                                  fontWeight: FontWeight.w800,
-                                                  color: AppColors.primaryPlum,
-                                                ),
-                                              ),
-                                            ),
-                                            if (data.profile.isVerifiedHost) ...[
-                                              const SizedBox(width: 5),
-                                              const Icon(Icons.verified_rounded, size: 18, color: AppColors.mint),
-                                            ],
-                                          ],
-                                        ),
-                                        const SizedBox(height: 2),
-                                        Text(
-                                          '${data.profile.publicHandle} · ${data.profile.gender == 'FEMALE' ? 'Host' : 'Caller'}',
-                                          style: const TextStyle(
-                                            fontSize: 12,
-                                            fontWeight: FontWeight.w600,
-                                            color: AppColors.textMuted,
-                                          ),
-                                        ),
-                                        const SizedBox(height: 6),
-                                        Wrap(
-                                          spacing: 6,
-                                          runSpacing: 4,
-                                          children: data.profile.languages.take(4).map((l) {
-                                            return Container(
-                                              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                                              decoration: BoxDecoration(
-                                                color: AppColors.softViolet,
-                                                borderRadius: BorderRadius.circular(999),
-                                              ),
-                                              child: Text(
-                                                l.toUpperCase(),
-                                                style: const TextStyle(
-                                                  fontSize: 10,
-                                                  fontWeight: FontWeight.w800,
-                                                  color: AppColors.accentVioletDark,
-                                                ),
-                                              ),
-                                            );
-                                          }).toList(),
-                                        ),
-                                      ],
-                                    ),
-                                  ),
-                                ],
-                              ),
-                              if (data.profile.bio.trim().isNotEmpty) ...[
-                                const SizedBox(height: 12),
-                                Text(
-                                  data.profile.bio,
-                                  style: const TextStyle(fontSize: 13, color: AppColors.textMuted, height: 1.4),
-                                ),
-                              ],
-                              const SizedBox(height: 14),
-
-                              // Action Row: Follow / Requested / Following + Direct Audio/Video Call
-                              if (!isSelf)
-                                Row(
-                                  children: [
-                                    Expanded(
-                                      flex: 3,
-                                      child: ElevatedButton.icon(
-                                        onPressed: _busyFollow ? null : _toggleFollow,
-                                        style: ElevatedButton.styleFrom(
-                                          backgroundColor: data.followStatus == 'ACCEPTED'
-                                              ? AppColors.mintBg
-                                              : data.followStatus == 'PENDING'
-                                                  ? AppColors.softViolet
-                                                  : AppColors.accentViolet,
-                                          foregroundColor: data.followStatus == 'ACCEPTED'
-                                              ? AppColors.mintDark
-                                              : data.followStatus == 'PENDING'
-                                                  ? AppColors.accentVioletDark
-                                                  : Colors.white,
-                                          minimumSize: const Size(0, 44),
-                                          elevation: 0,
-                                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
-                                        ),
-                                        icon: Icon(
-                                          data.followStatus == 'ACCEPTED'
-                                              ? Icons.check_circle_rounded
-                                              : data.followStatus == 'PENDING'
-                                                  ? Icons.hourglass_top_rounded
-                                                  : Icons.person_add_alt_1_rounded,
-                                          size: 17,
-                                        ),
-                                        label: Text(
-                                          data.followStatus == 'ACCEPTED'
-                                              ? 'Following'
-                                              : data.followStatus == 'PENDING'
-                                                  ? 'Requested'
-                                                  : 'Follow',
-                                          style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 13),
-                                        ),
-                                      ),
-                                    ),
-                                    if (data.profile.gender == 'FEMALE' && !data.profile.isBusy) ...[
-                                      if (data.profile.acceptsAudio) ...[
-                                        const SizedBox(width: 8),
-                                        IconButton.filled(
-                                          onPressed: () => widget.appState.startDirectCall(data.profile.id, 'AUDIO'),
-                                          style: IconButton.styleFrom(
-                                            backgroundColor: AppColors.primaryPlum,
-                                            foregroundColor: Colors.white,
-                                            minimumSize: const Size(44, 44),
-                                          ),
-                                          icon: const Icon(Icons.call_rounded, size: 19),
-                                          tooltip: 'Audio Call',
-                                        ),
-                                      ],
-                                      if (data.profile.acceptsVideo) ...[
-                                        const SizedBox(width: 6),
-                                        IconButton.filled(
-                                          onPressed: () => widget.appState.startDirectCall(data.profile.id, 'VIDEO'),
-                                          style: IconButton.styleFrom(
-                                            backgroundColor: AppColors.coral,
-                                            foregroundColor: Colors.white,
-                                            minimumSize: const Size(44, 44),
-                                          ),
-                                          icon: const Icon(Icons.videocam_rounded, size: 19),
-                                          tooltip: 'Video Call',
-                                        ),
-                                      ],
-                                    ],
-                                  ],
-                                )
-                              else if (me?.isFemale == true)
-                                SizedBox(
-                                  width: double.infinity,
-                                  child: ElevatedButton.icon(
-                                    onPressed: () async {
-                                      final posted = await showSparksComposerSheet(context, widget.appState);
-                                      if (posted == true) await _load();
-                                    },
-                                    icon: const Icon(Icons.auto_awesome_rounded, size: 18),
-                                    label: const Text('+ Post Private Spark', style: TextStyle(fontWeight: FontWeight.w800)),
-                                  ),
-                                ),
-                            ],
-                          ),
                         ),
-                        const SizedBox(height: 12),
 
-                        // 4 Stats Tiles: Followers · Rating · Audio Seconds · Video Seconds
-                        GridView.count(
-                          shrinkWrap: true,
-                          physics: const NeverScrollableScrollPhysics(),
-                          crossAxisCount: 2,
-                          crossAxisSpacing: 10,
-                          mainAxisSpacing: 10,
-                          childAspectRatio: 2.3,
+                      // 3 Clean Metrics Row: followers · rating · reviews
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(16, 20, 16, 16),
+                        child: Row(
                           children: [
-                            _ProfileStatTile(
-                              icon: Icons.people_alt_rounded,
-                              iconColor: AppColors.accentViolet,
-                              label: 'Followers',
-                              value: '${data.stats.followersCount}',
+                            Expanded(
+                              child: _StatColumn(
+                                value: '${data.stats.followersCount}',
+                                label: 'followers',
+                              ),
                             ),
-                            _ProfileStatTile(
-                              icon: Icons.star_rounded,
-                              iconColor: const Color(0xFFD97706),
-                              label: 'Rating',
-                              value: data.stats.ratingAvg != null
-                                  ? '${data.stats.ratingAvg!.toStringAsFixed(1)} (${data.stats.ratingCount})'
-                                  : 'New',
+                            Container(width: 1, height: 30, color: AppColors.border),
+                            Expanded(
+                              child: _StatColumn(
+                                value: data.stats.ratingAvg != null ? data.stats.ratingAvg!.toStringAsFixed(1) : 'New',
+                                label: 'rating',
+                                showStar: data.stats.ratingAvg != null,
+                              ),
                             ),
-                            _ProfileStatTile(
-                              icon: Icons.call_rounded,
-                              iconColor: AppColors.mintDark,
-                              label: 'Audio Talk Time',
-                              value: formatDurationSecondsCompact(data.stats.audioSeconds),
-                            ),
-                            _ProfileStatTile(
-                              icon: Icons.videocam_rounded,
-                              iconColor: AppColors.coral,
-                              label: 'Video Talk Time',
-                              value: formatDurationSecondsCompact(data.stats.videoSeconds),
+                            Container(width: 1, height: 30, color: AppColors.border),
+                            Expanded(
+                              child: _StatColumn(
+                                value: '${data.stats.ratingCount}',
+                                label: 'reviews',
+                              ),
                             ),
                           ],
                         ),
+                      ),
 
-                        // Private Sparks Section (ONLY on Girls' Profiles — Boys keep clean Profile only)
-                        if (data.hasSparksSection) ...[
-                          const SizedBox(height: 14),
-                          Container(
-                            padding: const EdgeInsets.all(16),
-                            decoration: BoxDecoration(
-                              color: Colors.white,
-                              borderRadius: BorderRadius.circular(22),
-                              border: Border.all(color: AppColors.border),
-                            ),
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
+                      // Languages, Short Bio & Follow / Requested CTA
+                      Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 18),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Row(
                               children: [
-                                Row(
-                                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                                  children: [
-                                    Row(
-                                      children: [
-                                        const Icon(Icons.auto_awesome_rounded, size: 18, color: AppColors.accentViolet),
-                                        const SizedBox(width: 6),
-                                        Text(
-                                          'Private Sparks (${data.sparksCount})',
-                                          style: const TextStyle(
-                                            fontSize: 15,
-                                            fontWeight: FontWeight.w800,
-                                            color: AppColors.primaryPlum,
-                                          ),
-                                        ),
-                                      ],
+                                const Icon(Icons.translate_rounded, size: 15, color: AppColors.textMuted),
+                                const SizedBox(width: 6),
+                                Expanded(
+                                  child: Text(
+                                    _formatLanguagesLabel(data.profile.languages),
+                                    style: const TextStyle(
+                                      fontSize: 13,
+                                      fontWeight: FontWeight.w600,
+                                      color: AppColors.textMuted,
                                     ),
-                                    Container(
-                                      padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 3),
-                                      decoration: BoxDecoration(
-                                        color: data.sparksUnlocked ? AppColors.mintBg : AppColors.softViolet,
-                                        borderRadius: BorderRadius.circular(999),
-                                      ),
-                                      child: Row(
-                                        mainAxisSize: MainAxisSize.min,
-                                        children: [
-                                          Icon(
-                                            data.sparksUnlocked ? Icons.lock_open_rounded : Icons.lock_rounded,
-                                            size: 12,
-                                            color: data.sparksUnlocked ? AppColors.mintDark : AppColors.accentViolet,
-                                          ),
-                                          const SizedBox(width: 4),
-                                          Text(
-                                            data.sparksUnlocked ? 'Unlocked' : 'Private',
-                                            style: TextStyle(
-                                              fontSize: 10.5,
-                                              fontWeight: FontWeight.w800,
-                                              color: data.sparksUnlocked ? AppColors.mintDark : AppColors.accentViolet,
-                                            ),
-                                          ),
-                                        ],
-                                      ),
-                                    ),
-                                  ],
+                                  ),
                                 ),
-                                const SizedBox(height: 10),
-                                if (!data.sparksUnlocked)
-                                  Container(
-                                    width: double.infinity,
-                                    padding: const EdgeInsets.all(16),
-                                    decoration: BoxDecoration(
-                                      color: AppColors.background,
-                                      borderRadius: BorderRadius.circular(18),
-                                      border: Border.all(color: AppColors.border),
-                                    ),
-                                    child: Column(
-                                      children: [
-                                        Container(
-                                          width: 44,
-                                          height: 44,
-                                          decoration: const BoxDecoration(
-                                            color: AppColors.softViolet,
-                                            shape: BoxShape.circle,
-                                          ),
-                                          child: const Icon(Icons.lock_rounded, color: AppColors.accentViolet, size: 22),
+                              ],
+                            ),
+                            if (data.profile.bio.trim().isNotEmpty) ...[
+                              const SizedBox(height: 6),
+                              Text(
+                                data.profile.bio,
+                                style: const TextStyle(
+                                  fontSize: 13.5,
+                                  color: AppColors.primaryPlum,
+                                  height: 1.4,
+                                ),
+                              ),
+                            ],
+                            const SizedBox(height: 16),
+
+                            if (!isSelf)
+                              SizedBox(
+                                width: double.infinity,
+                                height: 46,
+                                child: ElevatedButton.icon(
+                                  onPressed: _busyFollow ? null : _toggleFollow,
+                                  style: ElevatedButton.styleFrom(
+                                    backgroundColor: data.followStatus == 'ACCEPTED'
+                                        ? AppColors.background
+                                        : data.followStatus == 'PENDING'
+                                            ? AppColors.background
+                                            : AppColors.accentViolet,
+                                    foregroundColor: data.followStatus == 'ACCEPTED' || data.followStatus == 'PENDING'
+                                        ? AppColors.primaryPlum
+                                        : Colors.white,
+                                    elevation: 0,
+                                    side: data.followStatus == 'ACCEPTED' || data.followStatus == 'PENDING'
+                                        ? const BorderSide(color: AppColors.border)
+                                        : BorderSide.none,
+                                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+                                  ),
+                                  icon: Icon(
+                                    data.followStatus == 'ACCEPTED'
+                                        ? Icons.check_rounded
+                                        : data.followStatus == 'PENDING'
+                                            ? Icons.hourglass_top_rounded
+                                            : Icons.add_rounded,
+                                    size: 18,
+                                  ),
+                                  label: Text(
+                                    data.followStatus == 'ACCEPTED'
+                                        ? 'Following'
+                                        : data.followStatus == 'PENDING'
+                                            ? 'Requested'
+                                            : 'Follow',
+                                    style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 14),
+                                  ),
+                                ),
+                              )
+                            else if (me?.isFemale == true)
+                              SizedBox(
+                                width: double.infinity,
+                                height: 46,
+                                child: ElevatedButton.icon(
+                                  onPressed: () async {
+                                    final posted = await showSparksComposerSheet(context, widget.appState);
+                                    if (posted == true) await _load();
+                                  },
+                                  icon: const Icon(Icons.auto_awesome_rounded, size: 18),
+                                  label: const Text('+ Post Spark', style: TextStyle(fontWeight: FontWeight.w800)),
+                                ),
+                              ),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(height: 18),
+
+                      // Tab Header: Sparks (Girls) | Reviews | Followers
+                      Container(
+                        decoration: const BoxDecoration(
+                          border: Border(
+                            top: BorderSide(color: AppColors.border),
+                            bottom: BorderSide(color: AppColors.border),
+                          ),
+                        ),
+                        child: Row(
+                          children: [
+                            if (data.hasSparksSection)
+                              Expanded(
+                                child: _UnderlineTabButton(
+                                  icon: Icons.grid_on_rounded,
+                                  label: 'Sparks (${data.sparksCount})',
+                                  active: _activeTab == 0,
+                                  onTap: () => setState(() => _activeTab = 0),
+                                ),
+                              ),
+                            Expanded(
+                              child: _UnderlineTabButton(
+                                icon: Icons.star_outline_rounded,
+                                label: 'Reviews (${data.reviews.length})',
+                                active: _activeTab == 1,
+                                onTap: () => setState(() => _activeTab = 1),
+                              ),
+                            ),
+                            Expanded(
+                              child: _UnderlineTabButton(
+                                icon: Icons.people_outline_rounded,
+                                label: 'Followers (${data.followers.length})',
+                                active: _activeTab == 2,
+                                onTap: () => setState(() => _activeTab = 2),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+
+                      // Tab Content
+                      if (data.hasSparksSection && _activeTab == 0)
+                        Padding(
+                          padding: const EdgeInsets.all(14),
+                          child: !data.sparksUnlocked
+                              ? Container(
+                                  width: double.infinity,
+                                  padding: const EdgeInsets.symmetric(vertical: 28, horizontal: 18),
+                                  decoration: BoxDecoration(
+                                    color: AppColors.background,
+                                    borderRadius: BorderRadius.circular(18),
+                                    border: Border.all(color: AppColors.border),
+                                  ),
+                                  child: Column(
+                                    children: [
+                                      const Icon(Icons.lock_rounded, color: AppColors.accentViolet, size: 30),
+                                      const SizedBox(height: 8),
+                                      const Text(
+                                        'Sparks are for followers',
+                                        style: TextStyle(
+                                          fontSize: 15,
+                                          fontWeight: FontWeight.w800,
+                                          color: AppColors.primaryPlum,
                                         ),
-                                        const SizedBox(height: 8),
-                                        Text(
-                                          data.followStatus == 'PENDING'
-                                              ? 'Follow Request Sent'
-                                              : '${data.profile.nickname}\'s Sparks are Private',
-                                          style: const TextStyle(
-                                            fontSize: 13.5,
-                                            fontWeight: FontWeight.w800,
-                                            color: AppColors.primaryPlum,
-                                          ),
-                                        ),
-                                        const SizedBox(height: 4),
-                                        Text(
-                                          data.followStatus == 'PENDING'
-                                              ? 'Waiting for ${data.profile.nickname} to accept your request. Once accepted, her private Sparks unlock here.'
-                                              : 'Tap Follow to send a request. Only accepted followers can unlock and view her Sparks.',
-                                          textAlign: TextAlign.center,
-                                          style: const TextStyle(fontSize: 11.5, color: AppColors.textMuted, height: 1.4),
-                                        ),
-                                        const SizedBox(height: 12),
-                                        ElevatedButton.icon(
-                                          onPressed: _busyFollow ? null : _toggleFollow,
-                                          style: ElevatedButton.styleFrom(
-                                            backgroundColor: data.followStatus == 'PENDING'
-                                                ? AppColors.softViolet
-                                                : AppColors.accentViolet,
-                                            foregroundColor: data.followStatus == 'PENDING'
-                                                ? AppColors.accentVioletDark
-                                                : Colors.white,
-                                            minimumSize: const Size(150, 40),
-                                          ),
-                                          icon: Icon(
-                                            data.followStatus == 'PENDING'
-                                                ? Icons.hourglass_top_rounded
-                                                : Icons.person_add_alt_1_rounded,
-                                            size: 16,
-                                          ),
-                                          label: Text(
-                                            data.followStatus == 'PENDING' ? 'Requested' : 'Follow to Unlock',
-                                            style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 12.5),
-                                          ),
-                                        ),
-                                      ],
-                                    ),
-                                  )
-                                else if (data.sparks.isEmpty)
-                                  Container(
-                                    width: double.infinity,
-                                    padding: const EdgeInsets.all(14),
-                                    decoration: BoxDecoration(
-                                      color: AppColors.background,
-                                      borderRadius: BorderRadius.circular(14),
-                                    ),
-                                    child: Text(
-                                      isSelf
-                                          ? 'No active Sparks yet. Post a mood, voice note, or photo Spark for your accepted followers.'
-                                          : '${data.profile.nickname} has no active Sparks right now.',
-                                      style: const TextStyle(fontSize: 12, color: AppColors.textMuted),
-                                    ),
-                                  )
-                                else
-                                  SizedBox(
-                                    height: 108,
-                                    child: ListView.separated(
-                                      scrollDirection: Axis.horizontal,
+                                      ),
+                                      const SizedBox(height: 4),
+                                      Text(
+                                        data.followStatus == 'PENDING'
+                                            ? 'Request sent. You’ll see ${data.profile.nickname}’s Sparks as soon as they accept.'
+                                            : 'Follow ${data.profile.nickname} to view Sparks once accepted.',
+                                        textAlign: TextAlign.center,
+                                        style: const TextStyle(fontSize: 12, color: AppColors.textMuted, height: 1.4),
+                                      ),
+                                    ],
+                                  ),
+                                )
+                              : data.sparks.isEmpty
+                                  ? Padding(
+                                      padding: const EdgeInsets.symmetric(vertical: 24),
+                                      child: Text(
+                                        isSelf
+                                            ? 'No active Sparks yet.'
+                                            : '${data.profile.nickname} has no active Sparks right now.',
+                                        textAlign: TextAlign.center,
+                                        style: const TextStyle(fontSize: 12.5, color: AppColors.textMuted),
+                                      ),
+                                    )
+                                  : GridView.builder(
+                                      shrinkWrap: true,
+                                      physics: const NeverScrollableScrollPhysics(),
+                                      gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+                                        crossAxisCount: 3,
+                                        crossAxisSpacing: 6,
+                                        mainAxisSpacing: 6,
+                                        childAspectRatio: 0.78,
+                                      ),
                                       itemCount: data.sparks.length,
-                                      separatorBuilder: (_, _) => const SizedBox(width: 10),
                                       itemBuilder: (_, idx) {
                                         final s = data.sparks[idx];
                                         return InkWell(
-                                          borderRadius: BorderRadius.circular(18),
+                                          borderRadius: BorderRadius.circular(12),
                                           onTap: () => _openSparksViewer(idx),
                                           child: Container(
-                                            width: 138,
-                                            padding: const EdgeInsets.all(12),
+                                            padding: const EdgeInsets.all(8),
                                             decoration: BoxDecoration(
                                               gradient: const LinearGradient(
                                                 colors: [Color(0xFF281A52), AppColors.accentViolet],
                                                 begin: Alignment.topLeft,
                                                 end: Alignment.bottomRight,
                                               ),
-                                              borderRadius: BorderRadius.circular(18),
+                                              borderRadius: BorderRadius.circular(12),
                                             ),
-                                            child: Column(
-                                              crossAxisAlignment: CrossAxisAlignment.start,
-                                              children: [
-                                                Row(
-                                                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                                                  children: [
-                                                    Icon(
-                                                      s.mediaType == 'AUDIO'
-                                                          ? Icons.graphic_eq_rounded
-                                                          : s.mediaType == 'IMAGE'
-                                                              ? Icons.photo_rounded
-                                                              : Icons.auto_awesome_rounded,
-                                                      color: Colors.white,
-                                                      size: 18,
+                                            child: s.mediaType == 'IMAGE' && s.mediaUrl != null && _tryDecodeDataUri(s.mediaUrl!) != null
+                                                ? ClipRRect(
+                                                    borderRadius: BorderRadius.circular(8),
+                                                    child: Image.memory(
+                                                      _tryDecodeDataUri(s.mediaUrl!)!,
+                                                      fit: BoxFit.cover,
                                                     ),
-                                                    if (isSelf && s.viewCount != null)
+                                                  )
+                                                : Column(
+                                                    crossAxisAlignment: CrossAxisAlignment.start,
+                                                    children: [
+                                                      Icon(
+                                                        s.mediaType == 'AUDIO'
+                                                            ? Icons.graphic_eq_rounded
+                                                            : s.mediaType == 'IMAGE'
+                                                                ? Icons.photo_rounded
+                                                                : Icons.auto_awesome_rounded,
+                                                        color: Colors.white,
+                                                        size: 16,
+                                                      ),
+                                                      const Spacer(),
                                                       Text(
-                                                        '👁 ${s.viewCount}',
+                                                        s.caption.isNotEmpty
+                                                            ? s.caption
+                                                            : (s.mediaType == 'AUDIO' ? 'Voice' : 'Photo'),
+                                                        maxLines: 3,
+                                                        overflow: TextOverflow.ellipsis,
                                                         style: const TextStyle(
-                                                          color: Colors.white70,
-                                                          fontSize: 10.5,
+                                                          color: Colors.white,
+                                                          fontSize: 11,
                                                           fontWeight: FontWeight.w700,
                                                         ),
                                                       ),
+                                                    ],
+                                                  ),
+                                          ),
+                                        );
+                                      },
+                                    ),
+                        )
+                      else if (_activeTab == 1)
+                        Padding(
+                          padding: const EdgeInsets.all(16),
+                          child: data.reviews.isEmpty
+                              ? const Padding(
+                                  padding: EdgeInsets.symmetric(vertical: 16),
+                                  child: Text(
+                                    'No call reviews yet.',
+                                    textAlign: TextAlign.center,
+                                    style: TextStyle(fontSize: 12.5, color: AppColors.textMuted),
+                                  ),
+                                )
+                              : Column(
+                                  children: [
+                                    for (final rev in data.reviews)
+                                      InkWell(
+                                        onTap: () {
+                                          Navigator.of(context).push<void>(
+                                            MaterialPageRoute<void>(
+                                              builder: (_) => UserProfilePage(
+                                                appState: widget.appState,
+                                                userId: rev.rater.id,
+                                              ),
+                                            ),
+                                          );
+                                        },
+                                        borderRadius: BorderRadius.circular(14),
+                                        child: Container(
+                                          margin: const EdgeInsets.only(bottom: 8),
+                                          padding: const EdgeInsets.all(12),
+                                          decoration: BoxDecoration(
+                                            color: AppColors.background,
+                                            borderRadius: BorderRadius.circular(14),
+                                          ),
+                                          child: Row(
+                                            children: [
+                                              AvatarArt(
+                                                avatarId: rev.rater.avatarId,
+                                                nickname: rev.rater.nickname,
+                                                size: 38,
+                                              ),
+                                              const SizedBox(width: 10),
+                                              Expanded(
+                                                child: Column(
+                                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                                  children: [
+                                                    Text(
+                                                      rev.rater.nickname,
+                                                      style: const TextStyle(
+                                                        fontSize: 13,
+                                                        fontWeight: FontWeight.w800,
+                                                        color: AppColors.primaryPlum,
+                                                      ),
+                                                    ),
+                                                    Text(
+                                                      rev.vibeTag,
+                                                      style: const TextStyle(fontSize: 11.5, color: AppColors.textMuted),
+                                                    ),
                                                   ],
                                                 ),
-                                                const Spacer(),
-                                                Text(
-                                                  s.caption.isNotEmpty
-                                                      ? s.caption
-                                                      : (s.mediaType == 'AUDIO' ? 'Voice Spark' : 'Photo Spark'),
-                                                  maxLines: 2,
-                                                  overflow: TextOverflow.ellipsis,
-                                                  style: const TextStyle(
-                                                    color: Colors.white,
-                                                    fontSize: 12,
-                                                    fontWeight: FontWeight.w700,
-                                                  ),
+                                              ),
+                                              Container(
+                                                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                                                decoration: BoxDecoration(
+                                                  color: const Color(0xFFFFFBEB),
+                                                  borderRadius: BorderRadius.circular(999),
                                                 ),
-                                              ],
-                                            ),
+                                                child: Row(
+                                                  mainAxisSize: MainAxisSize.min,
+                                                  children: [
+                                                    const Icon(Icons.star_rounded, size: 13, color: Color(0xFFD97706)),
+                                                    const SizedBox(width: 2),
+                                                    Text(
+                                                      '${rev.stars}.0',
+                                                      style: const TextStyle(
+                                                        fontSize: 11,
+                                                        fontWeight: FontWeight.w800,
+                                                        color: Color(0xFFB45309),
+                                                      ),
+                                                    ),
+                                                  ],
+                                                ),
+                                              ),
+                                            ],
                                           ),
-                                        );
-                                      },
-                                    ),
-                                  ),
-                              ],
-                            ),
-                          ),
-                        ],
-                        const SizedBox(height: 14),
-
-                        // Bottom Section Switcher: Reviews & Followers List
-                        Container(
+                                        ),
+                                      ),
+                                  ],
+                                ),
+                        )
+                      else
+                        Padding(
                           padding: const EdgeInsets.all(16),
-                          decoration: BoxDecoration(
-                            color: Colors.white,
-                            borderRadius: BorderRadius.circular(22),
-                            border: Border.all(color: AppColors.border),
-                          ),
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Row(
-                                children: [
-                                  Expanded(
-                                    child: InkWell(
-                                      borderRadius: BorderRadius.circular(12),
-                                      onTap: () => setState(() => _bottomTab = 0),
-                                      child: Container(
-                                        padding: const EdgeInsets.symmetric(vertical: 10),
-                                        alignment: Alignment.center,
-                                        decoration: BoxDecoration(
-                                          color: _bottomTab == 0 ? AppColors.primaryPlum : AppColors.background,
-                                          borderRadius: BorderRadius.circular(12),
-                                        ),
-                                        child: Text(
-                                          'Reviews (${data.reviews.length})',
-                                          style: TextStyle(
-                                            fontSize: 12.5,
-                                            fontWeight: FontWeight.w800,
-                                            color: _bottomTab == 0 ? Colors.white : AppColors.textMuted,
-                                          ),
-                                        ),
-                                      ),
-                                    ),
+                          child: data.followers.isEmpty
+                              ? const Padding(
+                                  padding: EdgeInsets.symmetric(vertical: 16),
+                                  child: Text(
+                                    'No accepted followers yet.',
+                                    textAlign: TextAlign.center,
+                                    style: TextStyle(fontSize: 12.5, color: AppColors.textMuted),
                                   ),
-                                  const SizedBox(width: 8),
-                                  Expanded(
-                                    child: InkWell(
-                                      borderRadius: BorderRadius.circular(12),
-                                      onTap: () => setState(() => _bottomTab = 1),
-                                      child: Container(
-                                        padding: const EdgeInsets.symmetric(vertical: 10),
-                                        alignment: Alignment.center,
-                                        decoration: BoxDecoration(
-                                          color: _bottomTab == 1 ? AppColors.primaryPlum : AppColors.background,
-                                          borderRadius: BorderRadius.circular(12),
-                                        ),
-                                        child: Text(
-                                          'Followers (${data.followers.length})',
-                                          style: TextStyle(
-                                            fontSize: 12.5,
-                                            fontWeight: FontWeight.w800,
-                                            color: _bottomTab == 1 ? Colors.white : AppColors.textMuted,
-                                          ),
-                                        ),
-                                      ),
-                                    ),
-                                  ),
-                                ],
-                              ),
-                              const SizedBox(height: 12),
-
-                              if (_bottomTab == 0) ...[
-                                if (data.reviews.isEmpty)
-                                  const Padding(
-                                    padding: EdgeInsets.symmetric(vertical: 12),
-                                    child: Text(
-                                      'No call reviews yet.',
-                                      style: TextStyle(fontSize: 12.5, color: AppColors.textMuted),
-                                    ),
-                                  )
-                                else
-                                  for (final rev in data.reviews)
-                                    InkWell(
-                                      onTap: () {
-                                        Navigator.of(context).push<void>(
-                                          MaterialPageRoute<void>(
-                                            builder: (_) => UserProfilePage(
-                                              appState: widget.appState,
-                                              userId: rev.rater.id,
-                                            ),
-                                          ),
-                                        );
-                                      },
-                                      borderRadius: BorderRadius.circular(14),
-                                      child: Container(
+                                )
+                              : Column(
+                                  children: [
+                                    for (final fol in data.followers)
+                                      Container(
                                         margin: const EdgeInsets.only(bottom: 8),
-                                        padding: const EdgeInsets.all(12),
+                                        padding: const EdgeInsets.all(10),
                                         decoration: BoxDecoration(
                                           color: AppColors.background,
                                           borderRadius: BorderRadius.circular(14),
                                         ),
                                         child: Row(
                                           children: [
-                                            AvatarArt(
-                                              avatarId: rev.rater.avatarId,
-                                              nickname: rev.rater.nickname,
-                                              size: 38,
-                                            ),
-                                            const SizedBox(width: 10),
                                             Expanded(
-                                              child: Column(
-                                                crossAxisAlignment: CrossAxisAlignment.start,
-                                                children: [
-                                                  Text(
-                                                    rev.rater.nickname,
-                                                    style: const TextStyle(
-                                                      fontSize: 13,
-                                                      fontWeight: FontWeight.w800,
-                                                      color: AppColors.primaryPlum,
+                                              child: InkWell(
+                                                onTap: () {
+                                                  Navigator.of(context).push<void>(
+                                                    MaterialPageRoute<void>(
+                                                      builder: (_) => UserProfilePage(
+                                                        appState: widget.appState,
+                                                        userId: fol.id,
+                                                      ),
                                                     ),
-                                                  ),
-                                                  Text(
-                                                    rev.vibeTag,
-                                                    style: const TextStyle(fontSize: 11.5, color: AppColors.textMuted),
-                                                  ),
-                                                ],
+                                                  );
+                                                },
+                                                child: Row(
+                                                  children: [
+                                                    AvatarArt(avatarId: fol.avatarId, nickname: fol.nickname, size: 38),
+                                                    const SizedBox(width: 10),
+                                                    Expanded(
+                                                      child: Column(
+                                                        crossAxisAlignment: CrossAxisAlignment.start,
+                                                        children: [
+                                                          Text(
+                                                            fol.nickname,
+                                                            style: const TextStyle(
+                                                              fontSize: 13,
+                                                              fontWeight: FontWeight.w800,
+                                                              color: AppColors.primaryPlum,
+                                                            ),
+                                                          ),
+                                                          Text(
+                                                            fol.publicHandle,
+                                                            style: const TextStyle(
+                                                              fontSize: 11,
+                                                              color: AppColors.textMuted,
+                                                            ),
+                                                          ),
+                                                        ],
+                                                      ),
+                                                    ),
+                                                  ],
+                                                ),
                                               ),
                                             ),
-                                            Container(
-                                              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-                                              decoration: BoxDecoration(
-                                                color: const Color(0xFFFFFBEB),
-                                                borderRadius: BorderRadius.circular(999),
+                                            if (isSelf)
+                                              TextButton(
+                                                onPressed: () => _removeFollower(fol),
+                                                style: TextButton.styleFrom(foregroundColor: AppColors.danger),
+                                                child: const Text(
+                                                  'Remove',
+                                                  style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w800),
+                                                ),
                                               ),
-                                              child: Row(
-                                                mainAxisSize: MainAxisSize.min,
-                                                children: [
-                                                  const Icon(Icons.star_rounded, size: 13, color: Color(0xFFD97706)),
-                                                  const SizedBox(width: 2),
-                                                  Text(
-                                                    '${rev.stars}.0',
-                                                    style: const TextStyle(
-                                                      fontSize: 11,
-                                                      fontWeight: FontWeight.w800,
-                                                      color: Color(0xFFB45309),
-                                                    ),
-                                                  ),
-                                                ],
-                                              ),
-                                            ),
                                           ],
                                         ),
                                       ),
-                                    ),
-                              ] else ...[
-                                if (data.followers.isEmpty)
-                                  const Padding(
-                                    padding: EdgeInsets.symmetric(vertical: 12),
-                                    child: Text(
-                                      'No accepted followers yet.',
-                                      style: TextStyle(fontSize: 12.5, color: AppColors.textMuted),
-                                    ),
-                                  )
-                                else
-                                  for (final fol in data.followers)
-                                    Container(
-                                      margin: const EdgeInsets.only(bottom: 8),
-                                      padding: const EdgeInsets.all(10),
-                                      decoration: BoxDecoration(
-                                        color: AppColors.background,
-                                        borderRadius: BorderRadius.circular(14),
-                                      ),
-                                      child: Row(
-                                        children: [
-                                          Expanded(
-                                            child: InkWell(
-                                              onTap: () {
-                                                Navigator.of(context).push<void>(
-                                                  MaterialPageRoute<void>(
-                                                    builder: (_) => UserProfilePage(
-                                                      appState: widget.appState,
-                                                      userId: fol.id,
-                                                    ),
-                                                  ),
-                                                );
-                                              },
-                                              child: Row(
-                                                children: [
-                                                  AvatarArt(avatarId: fol.avatarId, nickname: fol.nickname, size: 38),
-                                                  const SizedBox(width: 10),
-                                                  Expanded(
-                                                    child: Column(
-                                                      crossAxisAlignment: CrossAxisAlignment.start,
-                                                      children: [
-                                                        Text(
-                                                          fol.nickname,
-                                                          style: const TextStyle(
-                                                            fontSize: 13,
-                                                            fontWeight: FontWeight.w800,
-                                                            color: AppColors.primaryPlum,
-                                                          ),
-                                                        ),
-                                                        Text(
-                                                          fol.publicHandle,
-                                                          style: const TextStyle(fontSize: 11, color: AppColors.textMuted),
-                                                        ),
-                                                      ],
-                                                    ),
-                                                  ),
-                                                ],
-                                              ),
-                                            ),
-                                          ),
-                                          if (isSelf)
-                                            TextButton(
-                                              onPressed: () => _removeFollower(fol),
-                                              style: TextButton.styleFrom(foregroundColor: AppColors.danger),
-                                              child: const Text('Remove', style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w800)),
-                                            ),
-                                        ],
-                                      ),
-                                    ),
-                              ],
-                            ],
-                          ),
+                                  ],
+                                ),
                         ),
-                      ],
-                    ),
+                      const SizedBox(height: 24),
+                    ],
                   ),
-      ),
+                ),
     );
   }
 }
 
-class _ProfileStatTile extends StatelessWidget {
-  const _ProfileStatTile({
-    required this.icon,
-    required this.iconColor,
-    required this.label,
+class _StatColumn extends StatelessWidget {
+  const _StatColumn({
     required this.value,
+    required this.label,
+    this.showStar = false,
   });
 
-  final IconData icon;
-  final Color iconColor;
-  final String label;
   final String value;
+  final String label;
+  final bool showStar;
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(18),
-        border: Border.all(color: AppColors.border),
-      ),
-      child: Row(
-        children: [
-          Container(
-            width: 34,
-            height: 34,
-            decoration: BoxDecoration(
-              color: iconColor.withValues(alpha: 0.12),
-              borderRadius: BorderRadius.circular(10),
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            if (showStar) ...[
+              const Icon(Icons.star_rounded, size: 17, color: Color(0xFFF59E0B)),
+              const SizedBox(width: 3),
+            ],
+            Text(
+              value,
+              style: const TextStyle(
+                fontSize: 18,
+                fontWeight: FontWeight.w800,
+                color: AppColors.primaryPlum,
+                fontFeatures: AppColors.tabularFigures,
+              ),
             ),
-            child: Icon(icon, size: 18, color: iconColor),
-          ),
-          const SizedBox(width: 10),
-          Expanded(
-            child: Column(
-              mainAxisAlignment: MainAxisAlignment.center,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  value,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(
-                    fontSize: 14,
-                    fontWeight: FontWeight.w800,
-                    color: AppColors.primaryPlum,
-                    fontFeatures: AppColors.tabularFigures,
-                  ),
-                ),
-                Text(
-                  label,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(fontSize: 10.5, color: AppColors.textMuted),
-                ),
-              ],
+          ],
+        ),
+        const SizedBox(height: 2),
+        Text(
+          label,
+          style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: AppColors.textMuted),
+        ),
+      ],
+    );
+  }
+}
+
+class _UnderlineTabButton extends StatelessWidget {
+  const _UnderlineTabButton({
+    required this.icon,
+    required this.label,
+    required this.active,
+    required this.onTap,
+  });
+
+  final IconData icon;
+  final String label;
+  final bool active;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return InkWell(
+      onTap: onTap,
+      child: Container(
+        padding: const EdgeInsets.symmetric(vertical: 12),
+        decoration: BoxDecoration(
+          border: Border(
+            bottom: BorderSide(
+              color: active ? AppColors.primaryPlum : Colors.transparent,
+              width: 2.2,
             ),
           ),
-        ],
+        ),
+        child: Row(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            Icon(
+              icon,
+              size: 16,
+              color: active ? AppColors.primaryPlum : AppColors.textMuted,
+            ),
+            const SizedBox(width: 5),
+            Flexible(
+              child: Text(
+                label,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  fontSize: 12,
+                  fontWeight: FontWeight.w800,
+                  color: active ? AppColors.primaryPlum : AppColors.textMuted,
+                ),
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }

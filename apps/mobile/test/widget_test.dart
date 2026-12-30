@@ -2072,37 +2072,43 @@ void main() {
     );
     await tester.pump();
 
-    // Private Sparks strip sits above Host Live with Locked badge
-    expect(find.text('Private Sparks'), findsOneWidget);
-    expect(find.text('Locked'), findsOneWidget);
-    expect(find.text('Follow to unlock'), findsOneWidget);
+    // Sparks strip sits above Host Live with centered name & + Follow pill
+    expect(find.text('Sparks'), findsOneWidget);
+    expect(find.text('+ Follow'), findsOneWidget);
 
-    // Tap Locked Spark -> opens Diya_S's Profile Page with stats, reviews, followers & Follow button
-    await tester.tap(find.text('Locked'));
+    // Tap Lock icon on the Spark card -> opens "Sparks are for followers" bottom sheet
+    await tester.tap(find.byIcon(Icons.lock_rounded).first);
     await tester.pumpAndSettle();
 
-    // Tap Follow -> transitions to Requested while Sparks remain locked until host accepts
-    await tester.tap(find.text('Follow').first);
-    await tester.pumpAndSettle();
+    expect(find.text('Sparks are for followers'), findsOneWidget);
 
+    // Tap Follow inside the lock sheet -> flips to Requested
+    await tester.tap(find.text('Follow').last);
+    await tester.pumpAndSettle();
     expect(find.text('Requested'), findsWidgets);
 
-    // Scroll down to inspect Private Sparks lock card, Reviews & Followers
-    final profileList = find.byType(Scrollable).first;
-    await tester.scrollUntilVisible(find.text('Follow Request Sent'), 200, scrollable: profileList);
+    // Navigate to Diya_S's Profile Page from the sheet link
+    await tester.tap(find.textContaining('profile'));
     await tester.pumpAndSettle();
-    expect(find.text('Follow Request Sent'), findsOneWidget);
+
+    expect(find.text('Available'), findsOneWidget);
+    expect(find.text('followers'), findsOneWidget);
+    expect(find.text('4.9'), findsOneWidget);
+    expect(find.text('reviews'), findsOneWidget);
+    expect(find.text('Audio'), findsOneWidget);
+    expect(find.text('Video Call'), findsOneWidget);
+
+    final profileList = find.byType(Scrollable).first;
+    await tester.scrollUntilVisible(find.text('Sparks are for followers'), 200, scrollable: profileList);
+    await tester.pumpAndSettle();
+    expect(find.text('Sparks are for followers'), findsOneWidget);
+
+    await tester.tap(find.text('Reviews (1)'));
+    await tester.pumpAndSettle();
 
     await tester.scrollUntilVisible(find.text('Warm Voice'), 200, scrollable: profileList);
     await tester.pumpAndSettle();
     expect(find.text('Warm Voice'), findsOneWidget);
-
-    // Verify 4 stats exist on the page (scroll back up briefly)
-    await tester.scrollUntilVisible(find.text('5m 25s'), -200, scrollable: profileList);
-    await tester.pumpAndSettle();
-    expect(find.text('5m 25s'), findsOneWidget);
-    expect(find.text('1m 35s'), findsOneWidget);
-    expect(find.text('4.9 (7)'), findsOneWidget);
 
     // Dispose cleanly before exiting test so timers cancel without assertion errors
     await tester.pumpWidget(const SizedBox.shrink());

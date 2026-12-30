@@ -114,78 +114,156 @@ export function formatTalkTimeSeconds(totalSeconds: number): string {
 export function SparksStripSection({
   feed,
   onOpenSparkEntry,
+  onOpenProfile,
+  onToggleFollow,
 }: {
   feed: SparkFeedEntry[];
   onOpenSparkEntry: (entry: SparkFeedEntry) => void;
+  onOpenProfile: (userId: string) => void;
+  onToggleFollow: (entry: SparkFeedEntry) => void;
 }) {
   if (!feed || feed.length === 0) return null;
 
   return (
     <section className="space-y-2.5">
-      <div className="flex items-center justify-between">
-        <div className="flex items-center gap-1.5">
-          <Sparkles className="h-4 w-4 text-[#6d28d9]" />
-          <h2 className="text-sm font-extrabold text-[#161224] sm:text-base">Private Sparks</h2>
-        </div>
-        <span className="text-[11px] font-semibold text-[#6b657d]">Follow to unlock</span>
-      </div>
+      <h2 className="text-base font-extrabold text-[#161224] sm:text-lg">Sparks</h2>
 
-      <div className="flex gap-3 overflow-x-auto pb-1">
+      <div className="flex gap-2.5 overflow-x-auto pb-1">
         {feed.map((entry) => {
           const isLocked = !entry.isUnlocked;
           const isPending = entry.followStatus === 'PENDING';
           return (
-            <button
+            <div
               key={entry.host.id}
-              type="button"
               onClick={() => onOpenSparkEntry(entry)}
-              className="group flex w-[74px] shrink-0 flex-col items-center text-center"
+              role="button"
+              tabIndex={0}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter' || e.key === ' ') {
+                  e.preventDefault();
+                  onOpenSparkEntry(entry);
+                }
+              }}
+              className="group flex w-[114px] shrink-0 cursor-pointer flex-col items-center justify-between gap-2 rounded-2xl border border-[#6d28d9]/30 bg-gradient-to-br from-[#281A52] to-[#161224] p-3 text-center transition hover:brightness-110"
             >
               <div className="relative">
                 <div
-                  className={`rounded-full p-[2.5px] transition group-hover:scale-105 ${
+                  className={`rounded-full p-[2.5px] ${
                     entry.isUnlocked
-                      ? 'bg-gradient-to-tr from-[#6d28d9] via-[#f43f5e] to-[#f59e0b]'
-                      : isPending
-                        ? 'border-2 border-dashed border-[#6d28d9] bg-white'
-                        : 'border-2 border-[#e2dced] bg-white'
+                      ? 'border-2 border-[#f43f5e]'
+                      : 'border-2 border-[#10b981]'
                   }`}
                 >
-                  <div className="rounded-full bg-white p-0.5">
-                    <AvatarArt avatarId={entry.host.avatarId} nickname={entry.host.nickname} size={52} />
-                  </div>
+                  <AvatarArt avatarId={entry.host.avatarId} nickname={entry.host.nickname} size={52} />
                 </div>
-                <span
-                  className={`absolute -bottom-0.5 -right-0.5 flex h-5 w-5 items-center justify-center rounded-full text-white ring-2 ring-white ${
-                    isLocked ? (isPending ? 'bg-[#6d28d9]' : 'bg-[#161224]') : 'bg-[#10b981]'
-                  }`}
-                >
-                  {isLocked ? (
-                    isPending ? (
-                      <Clock className="h-2.5 w-2.5" />
-                    ) : (
-                      <Lock className="h-2.5 w-2.5" />
-                    )
-                  ) : (
-                    <Sparkles className="h-2.5 w-2.5" />
-                  )}
-                </span>
+                {isLocked && (
+                  <span className="absolute -bottom-1.5 left-1/2 flex h-5 w-5 -translate-x-1/2 items-center justify-center rounded-full bg-white text-[#161224] shadow">
+                    <Lock className="h-3 w-3" />
+                  </span>
+                )}
               </div>
-              <span className="mt-1.5 w-full truncate text-[11px] font-extrabold text-[#161224]">
+
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  onOpenProfile(entry.host.id);
+                }}
+                className="w-full truncate text-center text-xs font-extrabold text-white hover:underline"
+              >
                 {entry.host.nickname}
-              </span>
-              <span
-                className={`text-[10px] font-bold ${
-                  isLocked ? (isPending ? 'text-[#6d28d9]' : 'text-[#6b657d]') : 'text-[#059669]'
+              </button>
+
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  if (isLocked) {
+                    onToggleFollow(entry);
+                  } else {
+                    onOpenSparkEntry(entry);
+                  }
+                }}
+                className={`btn-press w-full rounded-full py-1 text-[11px] font-extrabold ${
+                  !isLocked
+                    ? 'bg-[#10b981] text-white'
+                    : isPending
+                      ? 'border border-white/35 bg-white/15 text-white'
+                      : 'bg-white text-[#161224]'
                 }`}
               >
-                {isLocked ? (isPending ? 'Requested' : 'Locked') : `${entry.activeCount} Spark`}
-              </span>
-            </button>
+                {!isLocked ? 'View' : isPending ? '✓ Requested' : '+ Follow'}
+              </button>
+            </div>
           );
         })}
       </div>
     </section>
+  );
+}
+
+export function LockedSparkModal({
+  entry,
+  onClose,
+  onToggleFollow,
+  onOpenProfile,
+}: {
+  entry: SparkFeedEntry;
+  onClose: () => void;
+  onToggleFollow: (entry: SparkFeedEntry) => Promise<void>;
+  onOpenProfile: (userId: string) => void;
+}) {
+  const [busy, setBusy] = useState(false);
+  const isPending = entry.followStatus === 'PENDING';
+
+  return (
+    <div className="fixed inset-0 z-50 flex items-end justify-center bg-[#161224]/55 p-3 backdrop-blur-sm sm:items-center">
+      <div className="animate-modal-pop w-full max-w-sm rounded-[26px] border border-[#e9e5f2] bg-[#f8f9fc] p-6 text-center shadow-2xl">
+        <div className="mx-auto flex h-20 w-20 items-center justify-center rounded-full bg-gradient-to-br from-[#281A52] to-[#6d28d9] text-white shadow-lg">
+          <Lock className="h-8 w-8" />
+        </div>
+        <h3 className="mt-4 text-lg font-extrabold text-[#161224]">Sparks are for followers</h3>
+        <p className="mt-1.5 text-xs leading-relaxed text-[#6b657d]">
+          {isPending
+            ? `Request sent. You’ll see ${entry.host.nickname}’s Sparks as soon as they accept.`
+            : `Send a follow request to see ${entry.host.nickname}’s Sparks as soon as they accept.`}
+        </p>
+        <button
+          type="button"
+          disabled={busy}
+          onClick={async () => {
+            setBusy(true);
+            try {
+              await onToggleFollow(entry);
+            } finally {
+              setBusy(false);
+            }
+          }}
+          className={`btn-press mt-5 inline-flex w-full items-center justify-center gap-1.5 rounded-2xl py-2.5 text-xs font-extrabold ${
+            isPending
+              ? 'border border-[#6d28d9]/40 bg-white text-[#161224]'
+              : 'bg-[#6d28d9] text-white'
+          }`}
+        >
+          {isPending ? '✓ Requested' : '+ Follow'}
+        </button>
+        <div className="mt-3 flex items-center justify-between text-xs font-bold">
+          <button
+            type="button"
+            onClick={() => {
+              onClose();
+              onOpenProfile(entry.host.id);
+            }}
+            className="text-[#6d28d9] hover:underline"
+          >
+            View {entry.host.nickname}’s profile
+          </button>
+          <button type="button" onClick={onClose} className="text-[#6b657d] hover:text-[#161224]">
+            Close
+          </button>
+        </div>
+      </div>
+    </div>
   );
 }
 
@@ -409,46 +487,78 @@ export function UserProfileModal({
               </div>
             )}
 
-            {/* Profile Identity Card */}
-            <div className="rounded-2xl border border-[#e9e5f2] bg-white p-4">
-              <div className="flex items-start gap-3.5">
-                <AvatarArt avatarId={data.profile.avatarId} nickname={data.profile.nickname} size={62} />
-                <div className="min-w-0 flex-1">
-                  <div className="flex flex-wrap items-center gap-1.5">
-                    <h4 className="truncate text-lg font-extrabold text-[#161224]">{data.profile.nickname}</h4>
-                    {data.profile.isVerifiedHost && <BadgeCheck className="h-4 w-4 text-[#10b981]" />}
+            {/* Full-Width Tall Hero Photo Header + Name + Available Status */}
+            <div className="overflow-hidden rounded-2xl border border-[#e9e5f2] bg-white">
+              <div className="relative h-64 w-full overflow-hidden bg-gradient-to-br from-[#0f0a1e] via-[#3b1e7a] to-[#6d28d9]">
+                {data.profile.avatarId.startsWith('data:image/') || data.profile.avatarId.startsWith('https://') ? (
+                  /* eslint-disable-next-line @next/next/no-img-element */
+                  <img
+                    src={data.profile.avatarId}
+                    alt={data.profile.nickname}
+                    className="h-full w-full object-cover"
+                  />
+                ) : (
+                  <div className="flex h-full w-full items-center justify-center pb-8">
+                    <AvatarArt avatarId={data.profile.avatarId} nickname={data.profile.nickname} size={112} />
                   </div>
-                  <p className="text-xs font-semibold text-[#6b657d]">
-                    {data.profile.publicHandle} · {data.profile.gender === 'FEMALE' ? 'Host' : 'Caller'}
-                  </p>
-                  <div className="mt-2 flex flex-wrap gap-1.5">
-                    {data.profile.languages.slice(0, 4).map((lang) => (
-                      <span
-                        key={lang}
-                        className="rounded-full bg-[#f3eeff] px-2.5 py-0.5 text-[10px] font-bold uppercase text-[#5b21b6]"
-                      >
-                        {lang}
-                      </span>
-                    ))}
+                )}
+                <div className="absolute inset-0 bg-gradient-to-t from-black/75 via-transparent to-black/20" />
+                <div className="absolute bottom-4 left-4 right-4">
+                  <div className="flex items-center gap-1.5">
+                    <h4 className="truncate text-2xl font-extrabold text-white">{data.profile.nickname}</h4>
+                    {data.profile.isVerifiedHost && <BadgeCheck className="h-5 w-5 text-[#34d399]" />}
+                  </div>
+                  <div className="mt-1.5">
+                    <span
+                      className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-[11px] font-extrabold text-white ${
+                        !data.profile.isOnline
+                          ? 'bg-black/55'
+                          : data.profile.isBusy
+                            ? 'bg-[#f43f5e]'
+                            : 'bg-[#10b981]'
+                      }`}
+                    >
+                      <span className="h-1.5 w-1.5 rounded-full bg-white" />
+                      {!data.profile.isOnline ? 'Offline' : data.profile.isBusy ? 'Busy' : 'Available'}
+                    </span>
                   </div>
                 </div>
               </div>
-              {data.profile.bio && (
-                <p className="mt-3 text-xs leading-relaxed text-[#6b657d]">{data.profile.bio}</p>
-              )}
 
-              <div className="mt-4 flex flex-wrap gap-2">
-                {!isSelf ? (
-                  <>
+              <div className="p-5">
+                {/* 3 Stats Row: Followers · Rating · Reviews */}
+                <div className="grid grid-cols-3 divide-x divide-[#e9e5f2] text-center">
+                  <div>
+                    <p className="text-base font-extrabold text-[#161224] tabular-nums">{data.stats.followersCount}</p>
+                    <p className="text-[11px] font-semibold text-[#6b657d]">followers</p>
+                  </div>
+                  <div>
+                    <p className="text-base font-extrabold text-[#b45309] tabular-nums">
+                      {data.stats.ratingAvg !== null ? `★ ${data.stats.ratingAvg.toFixed(1)}` : 'New'}
+                    </p>
+                    <p className="text-[11px] font-semibold text-[#6b657d]">rating</p>
+                  </div>
+                  <div>
+                    <p className="text-base font-extrabold text-[#161224] tabular-nums">{data.stats.ratingCount}</p>
+                    <p className="text-[11px] font-semibold text-[#6b657d]">reviews</p>
+                  </div>
+                </div>
+
+                {data.profile.bio && (
+                  <p className="mt-3 text-xs leading-relaxed text-[#6b657d]">{data.profile.bio}</p>
+                )}
+
+                <div className="mt-4">
+                  {!isSelf ? (
                     <button
                       type="button"
                       disabled={busyFollow}
                       onClick={handleToggleFollow}
-                      className={`btn-press inline-flex flex-1 items-center justify-center gap-1.5 rounded-xl px-4 py-2.5 text-xs font-extrabold ${
+                      className={`btn-press inline-flex w-full items-center justify-center gap-1.5 rounded-xl px-4 py-2.5 text-xs font-extrabold ${
                         data.follow.status === 'ACCEPTED'
-                          ? 'bg-[#ecfdf5] text-[#047857]'
+                          ? 'border border-[#e9e5f2] bg-[#f8f9fc] text-[#161224]'
                           : data.follow.status === 'PENDING'
-                            ? 'bg-[#f3eeff] text-[#5b21b6]'
+                            ? 'border border-[#e9e5f2] bg-[#f8f9fc] text-[#161224]'
                             : 'bg-[#6d28d9] text-white'
                       }`}
                     >
@@ -458,7 +568,7 @@ export function UserProfileModal({
                         </>
                       ) : data.follow.status === 'PENDING' ? (
                         <>
-                          <Clock className="h-3.5 w-3.5" /> Requested
+                          <Check className="h-3.5 w-3.5" /> Requested
                         </>
                       ) : (
                         <>
@@ -466,117 +576,38 @@ export function UserProfileModal({
                         </>
                       )}
                     </button>
-                    {data.profile.gender === 'FEMALE' && !data.profile.isBusy && (
-                      <>
-                        {data.profile.acceptsAudio && (
-                          <button
-                            type="button"
-                            onClick={() => {
-                              onClose();
-                              onStartCall(data.profile.id, 'AUDIO');
-                            }}
-                            className="btn-press inline-flex items-center gap-1.5 rounded-xl bg-[#161224] px-3.5 py-2.5 text-xs font-extrabold text-white"
-                          >
-                            <PhoneCall className="h-3.5 w-3.5" /> Audio
-                          </button>
-                        )}
-                        {data.profile.acceptsVideo && (
-                          <button
-                            type="button"
-                            onClick={() => {
-                              onClose();
-                              onStartCall(data.profile.id, 'VIDEO');
-                            }}
-                            className="btn-press inline-flex items-center gap-1.5 rounded-xl bg-[#f43f5e] px-3.5 py-2.5 text-xs font-extrabold text-white"
-                          >
-                            <Video className="h-3.5 w-3.5" /> Video
-                          </button>
-                        )}
-                      </>
-                    )}
-                  </>
-                ) : data.profile.gender === 'FEMALE' ? (
-                  <button
-                    type="button"
-                    onClick={onOpenComposer}
-                    className="btn-press inline-flex w-full items-center justify-center gap-1.5 rounded-xl bg-[#6d28d9] py-2.5 text-xs font-extrabold text-white"
-                  >
-                    <Sparkles className="h-3.5 w-3.5" /> + Post Private Spark
-                  </button>
-                ) : null}
+                  ) : data.profile.gender === 'FEMALE' ? (
+                    <button
+                      type="button"
+                      onClick={onOpenComposer}
+                      className="btn-press inline-flex w-full items-center justify-center gap-1.5 rounded-xl bg-[#6d28d9] py-2.5 text-xs font-extrabold text-white"
+                    >
+                      <Sparkles className="h-3.5 w-3.5" /> + Post Spark
+                    </button>
+                  ) : null}
+                </div>
               </div>
             </div>
 
-            {/* 4 Stats: Followers, Rating, Audio Seconds, Video Seconds */}
-            <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4">
-              <div className="rounded-2xl border border-[#e9e5f2] bg-white p-3">
-                <p className="text-[10px] font-bold uppercase text-[#6b657d]">Followers</p>
-                <p className="mt-0.5 text-base font-extrabold text-[#161224] tabular-nums">
-                  {data.stats.followersCount}
-                </p>
-              </div>
-              <div className="rounded-2xl border border-[#e9e5f2] bg-white p-3">
-                <p className="text-[10px] font-bold uppercase text-[#6b657d]">Rating</p>
-                <p className="mt-0.5 flex items-center gap-1 text-base font-extrabold text-[#b45309] tabular-nums">
-                  <Star className="h-3.5 w-3.5 fill-current" />
-                  {data.stats.ratingAvg !== null
-                    ? `${data.stats.ratingAvg.toFixed(1)} (${data.stats.ratingCount})`
-                    : 'New'}
-                </p>
-              </div>
-              <div className="rounded-2xl border border-[#e9e5f2] bg-white p-3">
-                <p className="text-[10px] font-bold uppercase text-[#6b657d]">Audio Seconds</p>
-                <p className="mt-0.5 text-base font-extrabold text-[#059669] tabular-nums">
-                  {formatTalkTimeSeconds(data.stats.audioSeconds)}
-                </p>
-              </div>
-              <div className="rounded-2xl border border-[#e9e5f2] bg-white p-3">
-                <p className="text-[10px] font-bold uppercase text-[#6b657d]">Video Seconds</p>
-                <p className="mt-0.5 text-base font-extrabold text-[#e11d48] tabular-nums">
-                  {formatTalkTimeSeconds(data.stats.videoSeconds)}
-                </p>
-              </div>
-            </div>
-
-            {/* Girls-Only Private Sparks Section */}
+            {/* Girls-Only Sparks Section */}
             {data.sparks && (
               <div className="rounded-2xl border border-[#e9e5f2] bg-white p-4">
                 <div className="mb-3 flex items-center justify-between">
-                  <span className="flex items-center gap-1.5 text-xs font-extrabold text-[#161224]">
-                    <Sparkles className="h-4 w-4 text-[#6d28d9]" />
-                    Private Sparks ({data.sparks.count})
-                  </span>
-                  <span
-                    className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[10px] font-bold ${
-                      data.sparks.isUnlocked ? 'bg-[#ecfdf5] text-[#047857]' : 'bg-[#f3eeff] text-[#6d28d9]'
-                    }`}
-                  >
-                    {data.sparks.isUnlocked ? <LockOpen className="h-3 w-3" /> : <Lock className="h-3 w-3" />}
-                    {data.sparks.isUnlocked ? 'Unlocked' : 'Private'}
+                  <span className="text-xs font-extrabold text-[#161224]">Sparks ({data.sparks.count})</span>
+                  <span className="text-[#6b657d]">
+                    {data.sparks.isUnlocked ? <LockOpen className="h-4 w-4 text-[#059669]" /> : <Lock className="h-4 w-4" />}
                   </span>
                 </div>
 
                 {!data.sparks.isUnlocked ? (
                   <div className="rounded-xl border border-[#e9e5f2] bg-[#f8f9fc] p-4 text-center">
                     <Lock className="mx-auto h-6 w-6 text-[#6d28d9]" />
-                    <p className="mt-2 text-xs font-extrabold text-[#161224]">
-                      {data.follow.status === 'PENDING'
-                        ? 'Follow Request Sent'
-                        : `${data.profile.nickname}'s Sparks are Private`}
-                    </p>
+                    <p className="mt-2 text-xs font-extrabold text-[#161224]">Sparks are for followers</p>
                     <p className="mt-1 text-[11px] text-[#6b657d]">
                       {data.follow.status === 'PENDING'
-                        ? `Waiting for ${data.profile.nickname} to accept your request so her Sparks unlock.`
-                        : 'Tap Follow to send a request. Only accepted followers can view her private Sparks.'}
+                        ? `Request sent. You’ll see ${data.profile.nickname}’s Sparks as soon as they accept.`
+                        : `Follow ${data.profile.nickname} to view Sparks once accepted.`}
                     </p>
-                    <button
-                      type="button"
-                      disabled={busyFollow}
-                      onClick={handleToggleFollow}
-                      className="btn-press mt-3 rounded-xl bg-[#6d28d9] px-4 py-2 text-xs font-extrabold text-white"
-                    >
-                      {data.follow.status === 'PENDING' ? 'Requested' : 'Follow to Unlock'}
-                    </button>
                   </div>
                 ) : data.sparks.items.length === 0 ? (
                   <p className="rounded-xl bg-[#f8f9fc] p-3 text-xs text-[#6b657d]">
@@ -689,6 +720,40 @@ export function UserProfileModal({
                 </div>
               )}
             </div>
+
+            {/* Bottom Call Actions (Same CareNlove Violet + Soft Violet styling as Home page) */}
+            {!isSelf &&
+              data.profile.gender === 'FEMALE' &&
+              (data.profile.acceptsAudio || data.profile.acceptsVideo) && (
+                <div className="flex gap-2.5 pt-1">
+                  {data.profile.acceptsAudio && (
+                    <button
+                      type="button"
+                      disabled={data.profile.isBusy}
+                      onClick={() => {
+                        onClose();
+                        onStartCall(data.profile.id, 'AUDIO');
+                      }}
+                      className="btn-press flex flex-1 items-center justify-center gap-2 rounded-2xl bg-[#6d28d9] py-3 text-xs font-extrabold text-white disabled:opacity-45"
+                    >
+                      <PhoneCall className="h-4 w-4" /> Audio
+                    </button>
+                  )}
+                  {data.profile.acceptsVideo && (
+                    <button
+                      type="button"
+                      disabled={data.profile.isBusy}
+                      onClick={() => {
+                        onClose();
+                        onStartCall(data.profile.id, 'VIDEO');
+                      }}
+                      className="btn-press flex flex-1 items-center justify-center gap-2 rounded-2xl border border-[#6d28d9] bg-[#f3eeff] py-3 text-xs font-extrabold text-[#6d28d9] disabled:opacity-45"
+                    >
+                      <Video className="h-4 w-4" /> Video Call
+                    </button>
+                  )}
+                </div>
+              )}
           </div>
         )}
       </div>

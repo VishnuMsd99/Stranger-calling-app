@@ -553,7 +553,7 @@ class HostHomeTab extends StatelessWidget {
                               SizedBox(width: 6),
                               Flexible(
                                 child: Text(
-                                  'Private Sparks & Requests',
+                                  'Sparks & Requests',
                                   maxLines: 1,
                                   overflow: TextOverflow.ellipsis,
                                   style: TextStyle(

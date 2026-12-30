@@ -62,6 +62,7 @@ import { VoiceRecorderButton } from '@/components/VoiceRecorderButton';
 import {
   FollowRequestsModal,
   HostSparksManagerCard,
+  LockedSparkModal,
   SparkComposerModal,
   SparkFeedEntry,
   SparkItem,
@@ -372,6 +373,7 @@ export default function CareNloveClient({ seoLanding }: { seoLanding?: React.Rea
   const [sparksFeed, setSparksFeed] = useState<SparkFeedEntry[]>([]);
   const [pendingFollowRequestsCount, setPendingFollowRequestsCount] = useState(0);
   const [profileModalUserId, setProfileModalUserId] = useState<string | null>(null);
+  const [lockedSparkEntry, setLockedSparkEntry] = useState<SparkFeedEntry | null>(null);
   const [followRequestsModalOpen, setFollowRequestsModalOpen] = useState(false);
   const [sparkComposerOpen, setSparkComposerOpen] = useState(false);
   const [sparkViewerState, setSparkViewerState] = useState<{
@@ -3864,12 +3866,27 @@ export default function CareNloveClient({ seoLanding }: { seoLanding?: React.Rea
             </div>
           </section>
 
-          {/* Scrollable Private Sparks Strip Above Host Live */}
+          {/* Scrollable Sparks Strip Above Host Live */}
           <SparksStripSection
             feed={sparksFeed}
+            onOpenProfile={(uid) => setProfileModalUserId(uid)}
+            onToggleFollow={async (entry) => {
+              if (!token) return;
+              try {
+                if (entry.followStatus === 'NONE') {
+                  await apiFetch(`/api/profiles/${entry.host.id}/follow`, { method: 'POST' }, token);
+                  notify(`Follow request sent to ${entry.host.nickname}`);
+                } else {
+                  await apiFetch(`/api/profiles/${entry.host.id}/follow`, { method: 'DELETE' }, token);
+                }
+                await loadSparksFeed(token);
+              } catch (err) {
+                notify(err instanceof Error ? err.message : 'Follow action failed');
+              }
+            }}
             onOpenSparkEntry={async (entry) => {
               if (!entry.isUnlocked) {
-                setProfileModalUserId(entry.host.id);
+                setLockedSparkEntry(entry);
                 return;
               }
               try {
@@ -6113,6 +6130,27 @@ export default function CareNloveClient({ seoLanding }: { seoLanding?: React.Rea
           onClose={() => {
             setRulesModalOpen(false);
             setLegalModalTab(null);
+          }}
+        />
+      )}
+
+      {token && lockedSparkEntry && (
+        <LockedSparkModal
+          entry={sparksFeed.find((s) => s.host.id === lockedSparkEntry.host.id) || lockedSparkEntry}
+          onClose={() => setLockedSparkEntry(null)}
+          onOpenProfile={(uid) => setProfileModalUserId(uid)}
+          onToggleFollow={async (entry) => {
+            try {
+              if (entry.followStatus === 'NONE') {
+                await apiFetch(`/api/profiles/${entry.host.id}/follow`, { method: 'POST' }, token);
+                notify(`Follow request sent to ${entry.host.nickname}`);
+              } else {
+                await apiFetch(`/api/profiles/${entry.host.id}/follow`, { method: 'DELETE' }, token);
+              }
+              await loadSparksFeed(token);
+            } catch (err) {
+              notify(err instanceof Error ? err.message : 'Follow action failed');
+            }
           }}
         />
       )}
