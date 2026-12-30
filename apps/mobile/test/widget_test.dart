@@ -16,6 +16,7 @@ import 'package:webtooliner_mobile/data/models/user_profile.dart';
 import 'package:webtooliner_mobile/data/models/wallet_models.dart';
 import 'package:webtooliner_mobile/data/repositories/call_repository.dart';
 import 'package:webtooliner_mobile/data/services/api_client.dart';
+import 'package:webtooliner_mobile/ui/core/carenlove_splash.dart';
 import 'package:webtooliner_mobile/ui/core/widgets.dart';
 import 'package:webtooliner_mobile/ui/features/auth/auth_screen.dart';
 import 'package:webtooliner_mobile/ui/features/auth/language_onboarding_screen.dart';
@@ -2251,5 +2252,49 @@ void main() {
     await tester.pump();
     boyState.dispose();
     girlState.dispose();
+  });
+
+  testWidgets('CareNloveSplashGate shows animated intro on first launch and fast logo-only on reopen', (tester) async {
+    final firstState = AppState()..initialized = true;
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: buildWebtoolinerTheme(),
+        home: CareNloveSplashGate(
+          appState: firstState,
+          isFirstLaunch: true,
+          child: const Scaffold(body: Text('AppReady')),
+        ),
+      ),
+    );
+    await tester.pump(const Duration(milliseconds: 700));
+    expect(find.text('Private voice & video talks'), findsOneWidget);
+    expect(find.text('CareNlove'), findsOneWidget);
+
+    await tester.pump(const Duration(milliseconds: 950));
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(find.text('Private voice & video talks'), findsNothing);
+
+    final reopenState = AppState()..initialized = true;
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: buildWebtoolinerTheme(),
+        home: CareNloveSplashGate(
+          key: const ValueKey('reopen-splash'),
+          appState: reopenState,
+          isFirstLaunch: false,
+          child: const Scaffold(body: Text('AppReady')),
+        ),
+      ),
+    );
+    await tester.pump(const Duration(milliseconds: 200));
+    expect(find.byType(Image), findsOneWidget);
+    expect(find.text('Private voice & video talks'), findsNothing);
+
+    await tester.pump(const Duration(milliseconds: 650));
+    await tester.pump(const Duration(milliseconds: 250));
+    expect(find.byType(Image), findsNothing);
+    expect(find.text('AppReady'), findsOneWidget);
+    firstState.dispose();
+    reopenState.dispose();
   });
 }
