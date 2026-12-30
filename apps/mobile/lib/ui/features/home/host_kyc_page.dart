@@ -320,8 +320,8 @@ class _HostKycPageState extends State<HostKycPage> {
                   const SizedBox(height: 8),
                   Text(
                     isMl
-                        ? '₹4–₹5/മിനിറ്റ് ഓഡിയോ · ₹16/മിനിറ്റ് വീഡിയോ · +₹50 ഡെയ്‌ലി ബോണസ്'
-                        : '₹4–₹5/min Audio · ₹16/min Video · +₹50 Daily Streak',
+                        ? '₹4–₹5/മിനിറ്റ് ഓഡിയോ · ₹16/മിനിറ്റ് വീഡിയോ'
+                        : '₹4–₹5/min Audio · ₹16/min Video',
                     style: const TextStyle(color: Colors.white, fontSize: 16, fontWeight: FontWeight.w800, height: 1.3),
                   ),
                   const SizedBox(height: 6),

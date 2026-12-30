@@ -210,30 +210,20 @@ class HostHomeTab extends StatelessWidget {
                                 children: [
                                   Text('Audio Rate', style: TextStyle(color: Color(0xFFD6CEEB), fontSize: 11, fontWeight: FontWeight.w600)),
                                   SizedBox(height: 2),
-                                  Text('₹4 – ₹5/min', style: TextStyle(color: Colors.white, fontSize: 14, fontWeight: FontWeight.w800)),
+                                  Text('₹4 – ₹5/min', style: TextStyle(color: Colors.white, fontSize: 15, fontWeight: FontWeight.w800)),
                                   Text('12–6 AM Night ₹5', style: TextStyle(color: Color(0xFF6EE7B7), fontSize: 10.5, fontWeight: FontWeight.w700)),
                                 ],
                               ),
                             ),
+                            SizedBox(width: 12),
                             Expanded(
                               child: Column(
                                 crossAxisAlignment: CrossAxisAlignment.start,
                                 children: [
                                   Text('Video Rate', style: TextStyle(color: Color(0xFFD6CEEB), fontSize: 11, fontWeight: FontWeight.w600)),
                                   SizedBox(height: 2),
-                                  Text('₹16 / min', style: TextStyle(color: Colors.white, fontSize: 14, fontWeight: FontWeight.w800)),
+                                  Text('₹16 / min', style: TextStyle(color: Colors.white, fontSize: 15, fontWeight: FontWeight.w800)),
                                   Text('Opt-in anytime', style: TextStyle(color: Color(0xFFD6CEEB), fontSize: 10.5, fontWeight: FontWeight.w600)),
-                                ],
-                              ),
-                            ),
-                            Expanded(
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Text('Daily + UPI', style: TextStyle(color: Color(0xFFD6CEEB), fontSize: 11, fontWeight: FontWeight.w600)),
-                                  SizedBox(height: 2),
-                                  Text('+₹50 Bonus', style: TextStyle(color: Color(0xFFFBBF24), fontSize: 14, fontWeight: FontWeight.w800)),
-                                  Text('Min ₹1,000 payout', style: TextStyle(color: Color(0xFFD6CEEB), fontSize: 10.5, fontWeight: FontWeight.w600)),
                                 ],
                               ),
                             ),
