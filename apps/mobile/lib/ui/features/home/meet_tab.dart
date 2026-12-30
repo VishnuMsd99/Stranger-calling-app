@@ -6,9 +6,12 @@ import 'package:flutter/material.dart';
 
 import '../../../app/app_state.dart';
 import '../../../app/theme.dart';
+import '../../../data/models/profile_social_models.dart';
 import '../../../data/models/user_profile.dart';
 import '../../core/avatar_art.dart';
 import '../call/pre_call_screen.dart';
+import '../profile/sparks_viewer_page.dart';
+import '../profile/user_profile_page.dart';
 
 class MeetTab extends StatefulWidget {
   const MeetTab({super.key, required this.appState, required this.onOpenWalletTab});
@@ -64,6 +67,42 @@ class _MeetTabState extends State<MeetTab> {
     } catch (err) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(err.toString())));
+    }
+  }
+
+  Future<void> _openHostProfile(String userId) async {
+    await Navigator.of(context).push<void>(
+      MaterialPageRoute<void>(
+        builder: (_) => UserProfilePage(appState: widget.appState, userId: userId),
+      ),
+    );
+  }
+
+  Future<void> _openSparkEntry(SparkFeedEntry entry) async {
+    if (!entry.isUnlocked) {
+      await _openHostProfile(entry.host.id);
+      return;
+    }
+    try {
+      final full = await widget.appState.fetchUserProfile(entry.host.id);
+      if (!mounted) return;
+      if (full.sparks.isEmpty) {
+        await _openHostProfile(entry.host.id);
+        return;
+      }
+      await Navigator.of(context).push<void>(
+        MaterialPageRoute<void>(
+          builder: (_) => SparksViewerPage(
+            appState: widget.appState,
+            host: full.profile,
+            sparks: full.sparks,
+            onOpenProfile: () => _openHostProfile(full.profile.id),
+          ),
+        ),
+      );
+      await widget.appState.refreshSparksFeed();
+    } catch (_) {
+      if (mounted) await _openHostProfile(entry.host.id);
     }
   }
 
@@ -444,6 +483,138 @@ class _MeetTabState extends State<MeetTab> {
               ),
               const SizedBox(height: 12),
 
+              // Private Sparks Strip (Scrollable above Host Live — locked until host accepts Follow Request)
+              if (appState.sparksFeed.isNotEmpty) ...[
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    const Row(
+                      children: [
+                        Icon(Icons.auto_awesome_rounded, size: 17, color: AppColors.accentViolet),
+                        SizedBox(width: 6),
+                        Text(
+                          'Private Sparks',
+                          style: TextStyle(fontSize: 15, fontWeight: FontWeight.w800, color: AppColors.primaryPlum),
+                        ),
+                      ],
+                    ),
+                    Text(
+                      'Follow to unlock',
+                      style: TextStyle(
+                        fontSize: 11,
+                        fontWeight: FontWeight.w700,
+                        color: AppColors.textMuted.withValues(alpha: 0.9),
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 10),
+                SizedBox(
+                  height: 108,
+                  child: ListView.separated(
+                    scrollDirection: Axis.horizontal,
+                    itemCount: appState.sparksFeed.length,
+                    separatorBuilder: (_, _) => const SizedBox(width: 12),
+                    itemBuilder: (_, idx) {
+                      final entry = appState.sparksFeed[idx];
+                      final isLocked = !entry.isUnlocked;
+                      final isPending = entry.followStatus == 'PENDING';
+                      return InkWell(
+                        borderRadius: BorderRadius.circular(18),
+                        onTap: () => _openSparkEntry(entry),
+                        child: SizedBox(
+                          width: 72,
+                          child: Column(
+                            children: [
+                              Stack(
+                                clipBehavior: Clip.none,
+                                children: [
+                                  Container(
+                                    padding: const EdgeInsets.all(2.5),
+                                    decoration: BoxDecoration(
+                                      shape: BoxShape.circle,
+                                      gradient: entry.isUnlocked
+                                          ? const LinearGradient(
+                                              colors: [AppColors.accentViolet, AppColors.coral],
+                                              begin: Alignment.topLeft,
+                                              end: Alignment.bottomRight,
+                                            )
+                                          : null,
+                                      border: entry.isUnlocked
+                                          ? null
+                                          : Border.all(
+                                              color: isPending ? AppColors.accentViolet : AppColors.border,
+                                              width: 2,
+                                            ),
+                                    ),
+                                    child: Container(
+                                      padding: const EdgeInsets.all(2),
+                                      decoration: const BoxDecoration(color: Colors.white, shape: BoxShape.circle),
+                                      child: AvatarArt(
+                                        avatarId: entry.host.avatarId,
+                                        nickname: entry.host.nickname,
+                                        size: 52,
+                                      ),
+                                    ),
+                                  ),
+                                  Positioned(
+                                    right: -1,
+                                    bottom: -1,
+                                    child: Container(
+                                      width: 22,
+                                      height: 22,
+                                      decoration: BoxDecoration(
+                                        color: isLocked
+                                            ? (isPending ? AppColors.accentViolet : AppColors.primaryPlum)
+                                            : AppColors.onlineGreen,
+                                        shape: BoxShape.circle,
+                                        border: Border.all(color: Colors.white, width: 2),
+                                      ),
+                                      child: Icon(
+                                        isLocked
+                                            ? (isPending ? Icons.hourglass_top_rounded : Icons.lock_rounded)
+                                            : Icons.auto_awesome_rounded,
+                                        size: 11,
+                                        color: Colors.white,
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                              const SizedBox(height: 5),
+                              Text(
+                                entry.host.nickname,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                textAlign: TextAlign.center,
+                                style: const TextStyle(
+                                  fontSize: 11,
+                                  fontWeight: FontWeight.w800,
+                                  color: AppColors.primaryPlum,
+                                ),
+                              ),
+                              Text(
+                                isLocked ? (isPending ? 'Requested' : 'Locked') : '${entry.activeCount} Spark',
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                  fontSize: 9.5,
+                                  fontWeight: FontWeight.w700,
+                                  color: isLocked
+                                      ? (isPending ? AppColors.accentViolet : AppColors.textMuted)
+                                      : AppColors.mintDark,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      );
+                    },
+                  ),
+                ),
+                const SizedBox(height: 12),
+              ],
+
               // Host Live Title Row
               Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
@@ -547,113 +718,130 @@ class _MeetTabState extends State<MeetTab> {
                         Row(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            // Avatar Ring + Live Pill
-                            Column(
-                              children: [
-                                Stack(
-                                  children: [
-                                    Container(
-                                      padding: const EdgeInsets.all(2.5),
-                                      decoration: BoxDecoration(
-                                        shape: BoxShape.circle,
-                                        border: Border.all(
-                                          color: !h.isOnline
-                                              ? AppColors.border
-                                              : h.isBusy
-                                                  ? AppColors.coral
-                                                  : AppColors.onlineGreen,
-                                          width: 2,
-                                        ),
-                                      ),
-                                      child: AvatarArt(avatarId: h.avatarId, nickname: h.nickname, size: 48),
-                                    ),
-                                    Positioned(
-                                      right: 1,
-                                      bottom: 1,
-                                      child: Container(
-                                        width: 13,
-                                        height: 13,
-                                        decoration: BoxDecoration(
-                                          color: !h.isOnline
-                                              ? AppColors.textMuted
-                                              : h.isBusy
-                                                  ? AppColors.coral
-                                                  : AppColors.onlineGreen,
-                                          shape: BoxShape.circle,
-                                          border: Border.all(color: Colors.white, width: 2),
-                                        ),
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                                const SizedBox(height: 6),
-                                Container(
-                                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2.5),
-                                  decoration: BoxDecoration(
-                                    color: !h.isOnline
-                                        ? AppColors.background
-                                        : h.isBusy
-                                            ? AppColors.coralBg
-                                            : AppColors.mintBg,
-                                    borderRadius: BorderRadius.circular(999),
-                                    border: Border.all(
-                                      color: !h.isOnline
-                                          ? AppColors.border
-                                          : h.isBusy
-                                              ? AppColors.coral.withValues(alpha: 0.3)
-                                              : AppColors.onlineGreen.withValues(alpha: 0.35),
-                                    ),
-                                  ),
-                                  child: Text(
-                                    !h.isOnline ? 'Offline' : (h.isBusy ? 'Busy' : '● Live'),
-                                    style: TextStyle(
-                                      fontSize: 9.5,
-                                      fontWeight: FontWeight.w800,
-                                      color: !h.isOnline
-                                          ? AppColors.textMuted
-                                          : h.isBusy
-                                              ? AppColors.coral
-                                              : AppColors.mintDark,
-                                    ),
-                                  ),
-                                ),
-                              ],
-                            ),
-                            const SizedBox(width: 12),
-                            Expanded(
+                            // Avatar Ring + Live Pill (tappable to view Host Profile)
+                            InkWell(
+                              borderRadius: BorderRadius.circular(18),
+                              onTap: () => _openHostProfile(h.id),
                               child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
                                 children: [
-                                  const SizedBox(height: 2),
-                                  Row(
+                                  Stack(
                                     children: [
-                                      Flexible(
-                                        child: Text(
-                                          h.nickname,
-                                          maxLines: 1,
-                                          overflow: TextOverflow.ellipsis,
-                                          style: const TextStyle(
-                                            fontWeight: FontWeight.w800,
-                                            fontSize: 16,
-                                            color: AppColors.primaryPlum,
+                                      Container(
+                                        padding: const EdgeInsets.all(2.5),
+                                        decoration: BoxDecoration(
+                                          shape: BoxShape.circle,
+                                          border: Border.all(
+                                            color: !h.isOnline
+                                                ? AppColors.border
+                                                : h.isBusy
+                                                    ? AppColors.coral
+                                                    : AppColors.onlineGreen,
+                                            width: 2,
+                                          ),
+                                        ),
+                                        child: AvatarArt(avatarId: h.avatarId, nickname: h.nickname, size: 48),
+                                      ),
+                                      Positioned(
+                                        right: 1,
+                                        bottom: 1,
+                                        child: Container(
+                                          width: 13,
+                                          height: 13,
+                                          decoration: BoxDecoration(
+                                            color: !h.isOnline
+                                                ? AppColors.textMuted
+                                                : h.isBusy
+                                                    ? AppColors.coral
+                                                    : AppColors.onlineGreen,
+                                            shape: BoxShape.circle,
+                                            border: Border.all(color: Colors.white, width: 2),
                                           ),
                                         ),
                                       ),
-                                      if (h.isVerifiedHost)
-                                        const Padding(
-                                          padding: EdgeInsets.only(left: 5),
-                                          child: Icon(Icons.verified_rounded, size: 16, color: AppColors.mint),
-                                        ),
                                     ],
                                   ),
-                                  const SizedBox(height: 5),
-                                  Text(
-                                    h.bio.isNotEmpty ? h.bio : 'Friendly listener for relaxed everyday talks.',
-                                    maxLines: 2,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: const TextStyle(fontSize: 12.5, color: AppColors.textMuted, height: 1.38),
+                                  const SizedBox(height: 6),
+                                  Container(
+                                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2.5),
+                                    decoration: BoxDecoration(
+                                      color: !h.isOnline
+                                          ? AppColors.background
+                                          : h.isBusy
+                                              ? AppColors.coralBg
+                                              : AppColors.mintBg,
+                                      borderRadius: BorderRadius.circular(999),
+                                      border: Border.all(
+                                        color: !h.isOnline
+                                            ? AppColors.border
+                                            : h.isBusy
+                                                ? AppColors.coral.withValues(alpha: 0.3)
+                                                : AppColors.onlineGreen.withValues(alpha: 0.35),
+                                      ),
+                                    ),
+                                    child: Text(
+                                      !h.isOnline ? 'Offline' : (h.isBusy ? 'Busy' : '● Live'),
+                                      style: TextStyle(
+                                        fontSize: 9.5,
+                                        fontWeight: FontWeight.w800,
+                                        color: !h.isOnline
+                                            ? AppColors.textMuted
+                                            : h.isBusy
+                                                ? AppColors.coral
+                                                : AppColors.mintDark,
+                                      ),
+                                    ),
                                   ),
                                 ],
+                              ),
+                            ),
+                            const SizedBox(width: 12),
+                            Expanded(
+                              child: InkWell(
+                                borderRadius: BorderRadius.circular(14),
+                                onTap: () => _openHostProfile(h.id),
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    const SizedBox(height: 2),
+                                    Row(
+                                      children: [
+                                        Flexible(
+                                          child: Text(
+                                            h.nickname,
+                                            maxLines: 1,
+                                            overflow: TextOverflow.ellipsis,
+                                            style: const TextStyle(
+                                              fontWeight: FontWeight.w800,
+                                              fontSize: 16,
+                                              color: AppColors.primaryPlum,
+                                            ),
+                                          ),
+                                        ),
+                                        if (h.isVerifiedHost)
+                                          const Padding(
+                                            padding: EdgeInsets.only(left: 5),
+                                            child: Icon(Icons.verified_rounded, size: 16, color: AppColors.mint),
+                                          ),
+                                        const SizedBox(width: 6),
+                                        const Text(
+                                          'Profile →',
+                                          style: TextStyle(
+                                            fontSize: 10.5,
+                                            fontWeight: FontWeight.w800,
+                                            color: AppColors.accentViolet,
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                    const SizedBox(height: 5),
+                                    Text(
+                                      h.bio.isNotEmpty ? h.bio : 'Friendly listener for relaxed everyday talks.',
+                                      maxLines: 2,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: const TextStyle(fontSize: 12.5, color: AppColors.textMuted, height: 1.38),
+                                    ),
+                                  ],
+                                ),
                               ),
                             ),
                             const SizedBox(width: 8),

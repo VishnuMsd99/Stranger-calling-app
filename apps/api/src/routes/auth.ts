@@ -434,17 +434,21 @@ authRouter.post('/kyc', requireUser, async (req: AuthenticatedRequest, res) => {
 authRouter.delete('/account', requireUser, async (req: AuthenticatedRequest, res) => {
   const user = req.user!;
   const now = new Date().toISOString();
-  await db.execute(
-    `UPDATE users SET
-      deleted_at = $1,
-      is_online = 0,
-      is_busy = 0,
-      nickname = 'Deleted User',
-      bio = '',
-      voice_intro_url = NULL
-     WHERE id = $2`,
-    [now, user.id]
-  );
+  await db.withTransaction(async (tx) => {
+    await tx.execute(
+      `UPDATE users SET
+        deleted_at = $1,
+        is_online = 0,
+        is_busy = 0,
+        nickname = 'Deleted User',
+        bio = '',
+        voice_intro_url = NULL
+       WHERE id = $2`,
+      [now, user.id]
+    );
+    await tx.execute('DELETE FROM host_sparks WHERE host_id = $1', [user.id]);
+    await tx.execute('DELETE FROM user_follows WHERE follower_id = $1 OR following_id = $1', [user.id]);
+  });
   res.json({ deleted: true, deletedAt: now });
 });
 

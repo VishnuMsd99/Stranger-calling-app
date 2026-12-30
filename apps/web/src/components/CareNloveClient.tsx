@@ -60,6 +60,16 @@ const PostCallReceipt = dynamic(
 );
 import { VoiceRecorderButton } from '@/components/VoiceRecorderButton';
 import {
+  FollowRequestsModal,
+  HostSparksManagerCard,
+  SparkComposerModal,
+  SparkFeedEntry,
+  SparkItem,
+  SparksStripSection,
+  SparksViewerModal,
+  UserProfileModal,
+} from '@/components/SparksAndProfileModals';
+import {
   ActiveCallSession,
   apiFetch,
   CallEndSummary,
@@ -359,6 +369,16 @@ export default function CareNloveClient({ seoLanding }: { seoLanding?: React.Rea
   const [announcementDismissed, setAnnouncementDismissed] = useState(false);
   const [promoCodeInput, setPromoCodeInput] = useState('');
   const [claimingPromo, setClaimingPromo] = useState(false);
+  const [sparksFeed, setSparksFeed] = useState<SparkFeedEntry[]>([]);
+  const [pendingFollowRequestsCount, setPendingFollowRequestsCount] = useState(0);
+  const [profileModalUserId, setProfileModalUserId] = useState<string | null>(null);
+  const [followRequestsModalOpen, setFollowRequestsModalOpen] = useState(false);
+  const [sparkComposerOpen, setSparkComposerOpen] = useState(false);
+  const [sparkViewerState, setSparkViewerState] = useState<{
+    host: PublicProfile;
+    sparks: SparkItem[];
+    initialIndex: number;
+  } | null>(null);
   const [supportTickets, setSupportTickets] = useState<SupportTicketItem[]>([]);
   const [supportCategory, setSupportCategory] = useState<
     'Payment / Coins' | 'Host KYC / Payout' | 'Call Quality' | 'Account / Other'
@@ -445,6 +465,20 @@ export default function CareNloveClient({ seoLanding }: { seoLanding?: React.Rea
     setSavedAccounts(next);
   }, []);
 
+  const loadSparksFeed = useCallback(async (authToken: string) => {
+    try {
+      const res = await apiFetch<{ feed: SparkFeedEntry[]; pendingFollowRequestsCount: number }>(
+        '/api/profiles/sparks/feed',
+        {},
+        authToken
+      );
+      setSparksFeed(res.feed || []);
+      setPendingFollowRequestsCount(res.pendingFollowRequestsCount || 0);
+    } catch {
+      // Ignore transient error
+    }
+  }, []);
+
   const refreshProfileAndData = useCallback(async (authToken: string) => {
     const [
       meRes,
@@ -459,6 +493,7 @@ export default function CareNloveClient({ seoLanding }: { seoLanding?: React.Rea
       safetyRes,
       lbRes,
       supportRes,
+      sparksRes,
     ] = await Promise.all([
       apiFetch<{ user: SelfProfile }>('/api/auth/me', {}, authToken),
       apiFetch<{
@@ -483,8 +518,15 @@ export default function CareNloveClient({ seoLanding }: { seoLanding?: React.Rea
         leaderboard: [],
       })),
       apiFetch<{ tickets: SupportTicketItem[] }>('/api/auth/support', {}, authToken).catch(() => ({ tickets: [] })),
+      apiFetch<{ feed: SparkFeedEntry[]; pendingFollowRequestsCount: number }>(
+        '/api/profiles/sparks/feed',
+        {},
+        authToken
+      ).catch(() => ({ feed: [], pendingFollowRequestsCount: 0 })),
     ]);
     setMe(meRes.user);
+    setSparksFeed(sparksRes.feed || []);
+    setPendingFollowRequestsCount(sparksRes.pendingFollowRequestsCount || 0);
     setEditNickname(meRes.user.nickname);
     setEditBio(meRes.user.bio || '');
     setEditAvailabilityHours(meRes.user.availabilityHours || '');
@@ -637,6 +679,24 @@ export default function CareNloveClient({ seoLanding }: { seoLanding?: React.Rea
       if (next.active && next.text) {
         setAnnouncementDismissed(false);
       }
+    });
+
+    s.on('sparks:changed', () => {
+      loadSparksFeed(token).catch(() => undefined);
+    });
+
+    s.on('follow:request', (payload: { fromUser?: PublicProfile }) => {
+      if (payload?.fromUser) {
+        notify(`${payload.fromUser.nickname} sent a Follow Request`);
+      }
+      loadSparksFeed(token).catch(() => undefined);
+    });
+
+    s.on('follow:accepted', (payload: { host?: PublicProfile }) => {
+      if (payload?.host) {
+        notify(`${payload.host.nickname} accepted your Follow Request! Private Sparks unlocked.`);
+      }
+      loadSparksFeed(token).catch(() => undefined);
     });
 
     s.on('favorite:online', (payload: { user: PublicProfile }) => {
@@ -3476,6 +3536,16 @@ export default function CareNloveClient({ seoLanding }: { seoLanding?: React.Rea
             </div>
           </section>
 
+          {/* Girls-Only Private Sparks & Follow Requests */}
+          <HostSparksManagerCard
+            me={me}
+            activeCount={sparksFeed.find((s) => s.host.id === me.id)?.activeCount || 0}
+            pendingRequestsCount={pendingFollowRequestsCount}
+            onOpenComposer={() => setSparkComposerOpen(true)}
+            onOpenRequests={() => setFollowRequestsModalOpen(true)}
+            onOpenMyProfile={() => setProfileModalUserId(me.id)}
+          />
+
           {/* Payout Balance + Daily Bonus Row */}
           <section className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             <button
@@ -3794,6 +3864,32 @@ export default function CareNloveClient({ seoLanding }: { seoLanding?: React.Rea
             </div>
           </section>
 
+          {/* Scrollable Private Sparks Strip Above Host Live */}
+          <SparksStripSection
+            feed={sparksFeed}
+            onOpenSparkEntry={async (entry) => {
+              if (!entry.isUnlocked) {
+                setProfileModalUserId(entry.host.id);
+                return;
+              }
+              try {
+                if (!token) return;
+                const full = await apiFetch<{ sparks?: { items: SparkItem[] } | null; profile: PublicProfile }>(
+                  `/api/profiles/${entry.host.id}`,
+                  {},
+                  token
+                );
+                if (full.sparks?.items?.length) {
+                  setSparkViewerState({ host: full.profile, sparks: full.sparks.items, initialIndex: 0 });
+                } else {
+                  setProfileModalUserId(entry.host.id);
+                }
+              } catch {
+                setProfileModalUserId(entry.host.id);
+              }
+            }}
+          />
+
           {/* Main Home Section: Editorial Audio-First Live Lounge */}
           <section className="space-y-4">
             <div className="flex flex-wrap items-center justify-between gap-2">
@@ -3879,7 +3975,11 @@ export default function CareNloveClient({ seoLanding }: { seoLanding?: React.Rea
                     >
                       {/* Top Header: Portrait + Name + Docked Favorite Heart */}
                       <div className="flex items-start justify-between gap-3">
-                        <div className="flex min-w-0 items-center gap-3.5">
+                        <button
+                          type="button"
+                          onClick={() => setProfileModalUserId(host.id)}
+                          className="flex min-w-0 items-center gap-3.5 text-left"
+                        >
                           <div className="relative shrink-0">
                             <div className="rounded-2xl bg-[#fbfaf8] p-0.5 ring-2 ring-[#25bb88]/45">
                               <AvatarArt avatarId={host.avatarId} nickname={host.nickname} size={60} />
@@ -3892,7 +3992,7 @@ export default function CareNloveClient({ seoLanding }: { seoLanding?: React.Rea
 
                           <div className="min-w-0 space-y-1">
                             <div className="flex items-center gap-1.5">
-                              <h2 className="truncate text-base font-bold tracking-tight text-[#242035]">
+                              <h2 className="truncate text-base font-bold tracking-tight text-[#242035] hover:underline">
                                 {host.nickname}
                               </h2>
                               <BadgeCheck className="h-4 w-4 shrink-0 text-[#107758]" />
@@ -3925,7 +4025,7 @@ export default function CareNloveClient({ seoLanding }: { seoLanding?: React.Rea
                               ) : null}
                             </div>
                           </div>
-                        </div>
+                        </button>
 
                         {!isFemaleUser && (
                           <button
@@ -5241,6 +5341,24 @@ export default function CareNloveClient({ seoLanding }: { seoLanding?: React.Rea
               <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4">
                 <button
                   type="button"
+                  onClick={() => setProfileModalUserId(me.id)}
+                  className="flex items-center gap-2 rounded-2xl border border-[#e9e5f2] bg-white px-3 py-2.5 text-left text-xs font-bold text-[#161224] hover:border-[#6d28d9]/30"
+                >
+                  <User className="h-4 w-4 text-[#6d28d9]" />
+                  <span>My Public Profile</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setFollowRequestsModalOpen(true)}
+                  className="flex items-center gap-2 rounded-2xl border border-[#e9e5f2] bg-white px-3 py-2.5 text-left text-xs font-bold text-[#161224] hover:border-[#6d28d9]/30"
+                >
+                  <Sparkles className="h-4 w-4 text-[#f43f5e]" />
+                  <span>
+                    {pendingFollowRequestsCount > 0 ? `Requests (${pendingFollowRequestsCount})` : 'Followers & Requests'}
+                  </span>
+                </button>
+                <button
+                  type="button"
                   onClick={() => setTab('again')}
                   className="flex items-center gap-2 rounded-2xl border border-[#e9e5f2] bg-white px-3 py-2.5 text-left text-xs font-bold text-[#161224] hover:border-[#6d28d9]/30"
                 >
@@ -5996,6 +6114,59 @@ export default function CareNloveClient({ seoLanding }: { seoLanding?: React.Rea
             setRulesModalOpen(false);
             setLegalModalTab(null);
           }}
+        />
+      )}
+
+      {token && profileModalUserId && (
+        <UserProfileModal
+          token={token}
+          meId={me.id}
+          userId={profileModalUserId}
+          onClose={() => setProfileModalUserId(null)}
+          onOpenProfile={(uid) => setProfileModalUserId(uid)}
+          onStartCall={(uid, callType) => startDirectCall(uid, callType)}
+          onOpenComposer={() => setSparkComposerOpen(true)}
+          onOpenSparkViewer={(host, sparks, idx) =>
+            setSparkViewerState({ host, sparks, initialIndex: idx })
+          }
+          onChanged={() => loadSparksFeed(token)}
+          notify={notify}
+        />
+      )}
+
+      {token && followRequestsModalOpen && (
+        <FollowRequestsModal
+          token={token}
+          onClose={() => setFollowRequestsModalOpen(false)}
+          onOpenProfile={(uid) => setProfileModalUserId(uid)}
+          onChanged={() => loadSparksFeed(token)}
+          notify={notify}
+        />
+      )}
+
+      {token && sparkComposerOpen && (
+        <SparkComposerModal
+          token={token}
+          onClose={() => setSparkComposerOpen(false)}
+          onPosted={() => loadSparksFeed(token)}
+          notify={notify}
+        />
+      )}
+
+      {token && sparkViewerState && (
+        <SparksViewerModal
+          token={token}
+          meId={me.id}
+          host={sparkViewerState.host}
+          sparks={sparkViewerState.sparks}
+          initialIndex={sparkViewerState.initialIndex}
+          onClose={() => setSparkViewerState(null)}
+          onOpenProfile={() => {
+            const hId = sparkViewerState.host.id;
+            setSparkViewerState(null);
+            setProfileModalUserId(hId);
+          }}
+          onDeleted={() => loadSparksFeed(token)}
         />
       )}
 

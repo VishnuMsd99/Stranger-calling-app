@@ -5,6 +5,9 @@ import '../../../app/theme.dart';
 import '../../../data/models/call_models.dart';
 import '../../../l10n/app_localizations.dart';
 import '../../core/avatar_art.dart';
+import '../profile/follow_requests_page.dart';
+import '../profile/sparks_composer_sheet.dart';
+import '../profile/user_profile_page.dart';
 import 'host_kyc_page.dart';
 
 /// Dedicated Home ("Go Live") screen for Female Hosts.
@@ -521,6 +524,128 @@ class HostHomeTab extends StatelessWidget {
                 ),
               ),
             ],
+          ),
+          const SizedBox(height: 14),
+
+          // Girls-Only Private Sparks & Incoming Follow Requests Card
+          Builder(
+            builder: (context) {
+              final mySparkEntry = appState.sparksFeed.where((e) => e.host.id == me.id).toList();
+              final activeSparksCount = mySparkEntry.isNotEmpty ? mySparkEntry.first.activeCount : 0;
+              final pendingReqs = appState.pendingFollowRequestsCount;
+              return Container(
+                padding: const EdgeInsets.all(16),
+                decoration: BoxDecoration(
+                  color: Colors.white,
+                  borderRadius: BorderRadius.circular(20),
+                  border: Border.all(color: AppColors.border),
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        const Expanded(
+                          child: Row(
+                            children: [
+                              Icon(Icons.auto_awesome_rounded, size: 18, color: AppColors.accentViolet),
+                              SizedBox(width: 6),
+                              Flexible(
+                                child: Text(
+                                  'Private Sparks & Requests',
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: TextStyle(
+                                    fontSize: 14.5,
+                                    fontWeight: FontWeight.w800,
+                                    color: AppColors.primaryPlum,
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                        Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 3.5),
+                          decoration: BoxDecoration(
+                            color: pendingReqs > 0 ? AppColors.coralBg : AppColors.softViolet,
+                            borderRadius: BorderRadius.circular(999),
+                          ),
+                          child: Text(
+                            pendingReqs > 0 ? '$pendingReqs Requests' : '$activeSparksCount Active',
+                            style: TextStyle(
+                              fontSize: 10.5,
+                              fontWeight: FontWeight.w800,
+                              color: pendingReqs > 0 ? AppColors.coral : AppColors.accentVioletDark,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 4),
+                    const Text(
+                      'Post 24h private Sparks (mood, voice or photo). Boys must send a Follow Request and wait for your approval.',
+                      style: TextStyle(fontSize: 11.5, color: AppColors.textMuted, height: 1.35),
+                    ),
+                    const SizedBox(height: 12),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: ElevatedButton.icon(
+                            onPressed: () => showSparksComposerSheet(context, appState),
+                            style: ElevatedButton.styleFrom(
+                              backgroundColor: AppColors.accentViolet,
+                              minimumSize: const Size(0, 42),
+                              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+                            ),
+                            icon: const Icon(Icons.add_circle_outline_rounded, size: 17),
+                            label: const Text('Add Spark', style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w800)),
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: OutlinedButton.icon(
+                            onPressed: () {
+                              Navigator.of(context).push<void>(
+                                MaterialPageRoute<void>(
+                                  builder: (_) => FollowRequestsPage(appState: appState),
+                                ),
+                              );
+                            },
+                            style: OutlinedButton.styleFrom(
+                              minimumSize: const Size(0, 42),
+                              side: BorderSide(
+                                color: pendingReqs > 0 ? AppColors.coral : AppColors.border,
+                              ),
+                              foregroundColor: pendingReqs > 0 ? AppColors.coral : AppColors.primaryPlum,
+                              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+                            ),
+                            icon: const Icon(Icons.person_add_alt_1_rounded, size: 17),
+                            label: Text(
+                              pendingReqs > 0 ? 'Requests ($pendingReqs)' : 'Followers',
+                              style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w800),
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        IconButton.filledTonal(
+                          onPressed: () {
+                            Navigator.of(context).push<void>(
+                              MaterialPageRoute<void>(
+                                builder: (_) => UserProfilePage(appState: appState, userId: me.id),
+                              ),
+                            );
+                          },
+                          tooltip: 'My Public Profile',
+                          icon: const Icon(Icons.account_circle_outlined, size: 20),
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
+              );
+            },
           ),
           const SizedBox(height: 14),
 

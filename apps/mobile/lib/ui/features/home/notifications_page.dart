@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../../app/app_state.dart';
 import '../../../app/theme.dart';
+import '../profile/follow_requests_page.dart';
 
 class NotificationsPage extends StatelessWidget {
   const NotificationsPage({
@@ -30,9 +31,11 @@ class NotificationsPage extends StatelessWidget {
         final hasAnnouncement = appState.announcementActive && appState.announcementText.trim().isNotEmpty;
         final needsKyc =
             isFemale && me != null && me.kycStatus != 'APPROVED' && me.kycStatus != 'VERIFIED';
+        final pendingFollowReqs = appState.pendingFollowRequestsCount;
 
         final isEmpty = pushNotices.isEmpty &&
             !hasAnnouncement &&
+            pendingFollowReqs == 0 &&
             pendingReconnects.isEmpty &&
             missedCalls.isEmpty &&
             onlineFavs.isEmpty &&
@@ -101,6 +104,24 @@ class NotificationsPage extends StatelessWidget {
                 : ListView(
                     padding: const EdgeInsets.all(16),
                     children: [
+                      if (pendingFollowReqs > 0) ...[
+                        _NoticeTile(
+                          icon: Icons.person_add_alt_1_rounded,
+                          iconColor: AppColors.coral,
+                          iconBg: AppColors.coralBg,
+                          title: '$pendingFollowReqs Pending Follow Request(s)',
+                          subtitle: 'View their profile & decide who can see your private Sparks.',
+                          badge: 'Follow',
+                          onTap: () {
+                            Navigator.of(context).push<void>(
+                              MaterialPageRoute<void>(
+                                builder: (_) => FollowRequestsPage(appState: appState),
+                              ),
+                            );
+                          },
+                        ),
+                        const SizedBox(height: 10),
+                      ],
                       if (hasAnnouncement) ...[
                         _NoticeTile(
                           icon: Icons.campaign_rounded,

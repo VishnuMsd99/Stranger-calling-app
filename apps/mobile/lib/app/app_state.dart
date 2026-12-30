@@ -4,10 +4,12 @@ import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../data/models/call_models.dart';
+import '../data/models/profile_social_models.dart';
 import '../data/models/user_profile.dart';
 import '../data/models/wallet_models.dart';
 import '../data/repositories/auth_repository.dart';
 import '../data/repositories/call_repository.dart';
+import '../data/repositories/profile_repository.dart';
 import '../data/repositories/wallet_repository.dart';
 import '../data/services/api_client.dart';
 import '../data/services/push_service.dart';
@@ -48,17 +50,20 @@ class AppState extends ChangeNotifier {
     ApiClient? apiClient,
     AuthRepository? authRepo,
     CallRepository? callRepo,
+    ProfileRepository? profileRepo,
     WalletRepository? walletRepo,
     SocketService? socketService,
   })  : apiClient = apiClient ?? ApiClient(),
         authRepo = authRepo ?? AuthRepository(apiClient: apiClient ?? ApiClient()),
         callRepo = callRepo ?? CallRepository(apiClient: apiClient ?? ApiClient()),
+        profileRepo = profileRepo ?? ProfileRepository(apiClient: apiClient ?? ApiClient()),
         walletRepo = walletRepo ?? WalletRepository(apiClient: apiClient ?? ApiClient()),
         socketService = socketService ?? SocketService(baseUrl: (apiClient ?? ApiClient()).baseUrl);
 
   final ApiClient apiClient;
   final AuthRepository authRepo;
   final CallRepository callRepo;
+  final ProfileRepository profileRepo;
   final WalletRepository walletRepo;
   final SocketService socketService;
 
@@ -99,6 +104,8 @@ class AppState extends ChangeNotifier {
   List<SupportTicketItem> supportTickets = const [];
   List<Map<String, dynamic>> safetyReports = const [];
   List<Map<String, dynamic>> safetyBlocks = const [];
+  List<SparkFeedEntry> sparksFeed = const [];
+  int pendingFollowRequestsCount = 0;
 
   ActiveCallSession? incomingCall;
   ActiveCallSession? activeCall;
@@ -114,7 +121,7 @@ class AppState extends ChangeNotifier {
     final reconnectCount = reconnects.length;
     final kycPendingCount =
         (me?.isFemale == true && me?.kycStatus != 'APPROVED' && me?.kycStatus != 'VERIFIED') ? 1 : 0;
-    return unreadPush + reconnectCount + kycPendingCount;
+    return unreadPush + reconnectCount + kycPendingCount + pendingFollowRequestsCount;
   }
 
   void recordPushNotice({
@@ -420,6 +427,8 @@ class AppState extends ChangeNotifier {
     weeklyLeaderboard = const [];
     myDailyRank = null;
     myWeeklyRank = null;
+    sparksFeed = const [];
+    pendingFollowRequestsCount = 0;
     needsLanguageOnboarding = false;
     notifyListeners();
   }
@@ -505,7 +514,30 @@ class AppState extends ChangeNotifier {
         }
         refreshHostsAndFavorites();
       },
+      onFollowRequest: (data) {
+        final fromJson = data['fromUser'];
+        final fromNick = fromJson is Map<String, dynamic> ? (fromJson['nickname'] as String? ?? 'Someone') : 'Someone';
+        showNotice('$fromNick requested to follow you');
+        recordPushNotice(
+          title: 'New Follow Request',
+          body: '$fromNick wants to view your private Sparks.',
+          targetTab: 0,
+        );
+        refreshSparksFeed();
+      },
+      onFollowAccepted: (data) {
+        final hostJson = data['host'];
+        final hostNick = hostJson is Map<String, dynamic> ? (hostJson['nickname'] as String? ?? 'Host') : 'Host';
+        showNotice('$hostNick accepted your follow request! Private Sparks unlocked.');
+        recordPushNotice(
+          title: 'Follow Request Accepted',
+          body: '$hostNick accepted your request. Tap Sparks to view.',
+          targetTab: 0,
+        );
+        refreshSparksFeed();
+      },
       onHostsChanged: () => refreshHostsAndFavorites(),
+      onSparksChanged: () => refreshSparksFeed(),
     );
 
     _incomingPoller?.cancel();
@@ -557,10 +589,102 @@ class AppState extends ChangeNotifier {
       if (me?.isFemale ?? false) {
         await refreshHostLeaderboard(notify: false);
       }
+      await refreshSparksFeed(notify: false);
       notifyListeners();
     } catch (_) {
       // Keep existing cached state
     }
+  }
+
+  Future<void> refreshSparksFeed({bool notify = true}) async {
+    final t = token;
+    if (t == null || t == 'preview-demo-token') return;
+    try {
+      final result = await profileRepo.fetchSparksFeed(t);
+      sparksFeed = result.feed;
+      pendingFollowRequestsCount = result.pendingFollowRequestsCount;
+      if (notify) notifyListeners();
+    } catch (_) {
+      // Keep existing feed cache on transient network blip
+    }
+  }
+
+  Future<UserFullProfile> fetchUserProfile(String userId) {
+    final t = token;
+    if (t == null) {
+      throw const ApiException('Sign in required to view profile', 401);
+    }
+    return profileRepo.fetchUserProfile(t, userId);
+  }
+
+  Future<String> sendFollowRequest(String userId) async {
+    final t = token;
+    if (t == null) throw const ApiException('Sign in required', 401);
+    final status = await profileRepo.sendFollowRequest(t, userId);
+    await refreshSparksFeed();
+    return status;
+  }
+
+  Future<void> unfollowOrCancel(String userId) async {
+    final t = token;
+    if (t == null) throw const ApiException('Sign in required', 401);
+    await profileRepo.unfollowOrCancel(t, userId);
+    await refreshSparksFeed();
+  }
+
+  Future<FollowRequestsSnapshot> fetchFollowRequests() {
+    final t = token;
+    if (t == null) throw const ApiException('Sign in required', 401);
+    return profileRepo.fetchFollowRequests(t);
+  }
+
+  Future<bool> respondFollowRequest(String followerId, {required bool accept}) async {
+    final t = token;
+    if (t == null) throw const ApiException('Sign in required', 401);
+    final accepted = await profileRepo.respondFollowRequest(t, followerId, accept: accept);
+    await refreshSparksFeed();
+    return accepted;
+  }
+
+  Future<void> removeFollower(String followerId) async {
+    final t = token;
+    if (t == null) throw const ApiException('Sign in required', 401);
+    await profileRepo.removeFollower(t, followerId);
+    await refreshSparksFeed();
+  }
+
+  Future<SparkItem> postSpark({
+    required String mediaType,
+    String? caption,
+    String? mediaUrl,
+    String bgTone = 'plum',
+  }) async {
+    final t = token;
+    if (t == null) throw const ApiException('Sign in required', 401);
+    final spark = await profileRepo.postSpark(
+      t,
+      mediaType: mediaType,
+      caption: caption,
+      mediaUrl: mediaUrl,
+      bgTone: bgTone,
+    );
+    await refreshSparksFeed();
+    return spark;
+  }
+
+  Future<void> deleteSpark(String sparkId) async {
+    final t = token;
+    if (t == null) throw const ApiException('Sign in required', 401);
+    await profileRepo.deleteSpark(t, sparkId);
+    await refreshSparksFeed();
+  }
+
+  Future<void> markSparkViewed(String sparkId) async {
+    final t = token;
+    if (t == null || t == 'preview-demo-token') return;
+    try {
+      await profileRepo.markSparkViewed(t, sparkId);
+    } catch (_) {}
   }
 
   Future<void> refreshHostLeaderboard({bool notify = true}) async {

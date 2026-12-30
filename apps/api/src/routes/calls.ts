@@ -157,6 +157,11 @@ callsRouter.post('/safety/block', requireUser, async (req: AuthenticatedRequest,
          WHERE (user_id = $1 AND favorite_user_id = $2) OR (user_id = $2 AND favorite_user_id = $1)`,
         [me.id, body.targetUserId]
       );
+      await tx.execute(
+        `DELETE FROM user_follows
+         WHERE (follower_id = $1 AND following_id = $2) OR (follower_id = $2 AND following_id = $1)`,
+        [me.id, body.targetUserId]
+      );
     });
     res.json({ blocked: true, targetUserId: body.targetUserId });
   } catch (err) {
@@ -1213,6 +1218,11 @@ callsRouter.post('/safety/report', requireUser, async (req: AuthenticatedRequest
         await tx.execute(
           `DELETE FROM user_favorites
            WHERE (user_id = $1 AND favorite_user_id = $2) OR (user_id = $2 AND favorite_user_id = $1)`,
+          [me.id, body.reportedUserId]
+        );
+        await tx.execute(
+          `DELETE FROM user_follows
+           WHERE (follower_id = $1 AND following_id = $2) OR (follower_id = $2 AND following_id = $1)`,
           [me.id, body.reportedUserId]
         );
       }

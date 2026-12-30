@@ -6,6 +6,7 @@ import { authRouter } from './routes/auth';
 import { callsRouter } from './routes/calls';
 import { discoveryRouter } from './routes/discovery';
 import { legalRouter } from './routes/legal';
+import { profilesRouter } from './routes/profiles';
 import { walletRouter } from './routes/wallet';
 
 export function createApp() {
@@ -25,6 +26,7 @@ export function createApp() {
 
   app.use('/api/auth', authRouter);
   app.use('/api/discovery', discoveryRouter);
+  app.use('/api/profiles', profilesRouter);
   app.use('/api/calls', callsRouter);
   app.use('/api/wallet', walletRouter);
   app.use('/api/admin', adminRouter);

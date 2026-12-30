@@ -121,6 +121,11 @@ export function broadcastHostsChanged(): void {
   flushHostFreeAlerts().catch(() => undefined);
 }
 
+export function broadcastSparksChanged(): void {
+  if (!ioInstance) return;
+  ioInstance.emit('sparks:changed');
+}
+
 export async function notifyFavoritesUserOnline(userId: string): Promise<void> {
   if (!ioInstance) return;
   const user = await db.queryOne<UserRow>(

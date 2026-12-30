@@ -15,6 +15,8 @@ import '../../../app/app_state.dart';
 import '../../../app/theme.dart';
 import '../../core/avatar_art.dart';
 import '../../core/widgets.dart';
+import '../profile/follow_requests_page.dart';
+import '../profile/user_profile_page.dart';
 import 'legal_safety_page.dart';
 
 class ProfileTab extends StatefulWidget {
@@ -561,27 +563,56 @@ class _ProfileTabState extends State<ProfileTab> {
                         ],
                       ),
                     ),
-                    InkWell(
-                      borderRadius: BorderRadius.circular(14),
-                      onTap: _openEditProfile,
-                      child: Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
-                        decoration: BoxDecoration(
-                          color: AppColors.softViolet,
+                    Column(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.end,
+                      children: [
+                        InkWell(
                           borderRadius: BorderRadius.circular(14),
-                        ),
-                        child: const Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Icon(Icons.edit_outlined, size: 15, color: AppColors.accentViolet),
-                            SizedBox(width: 4),
-                            Text(
-                              'Edit',
-                              style: TextStyle(fontSize: 12, fontWeight: FontWeight.w800, color: AppColors.accentViolet),
+                          onTap: _openEditProfile,
+                          child: Container(
+                            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                            decoration: BoxDecoration(
+                              color: AppColors.softViolet,
+                              borderRadius: BorderRadius.circular(14),
                             ),
-                          ],
+                            child: const Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Icon(Icons.edit_outlined, size: 15, color: AppColors.accentViolet),
+                                SizedBox(width: 4),
+                                Text(
+                                  'Edit',
+                                  style: TextStyle(fontSize: 12, fontWeight: FontWeight.w800, color: AppColors.accentViolet),
+                                ),
+                              ],
+                            ),
+                          ),
                         ),
-                      ),
+                        const SizedBox(height: 6),
+                        InkWell(
+                          borderRadius: BorderRadius.circular(14),
+                          onTap: () {
+                            Navigator.of(context).push<void>(
+                              MaterialPageRoute<void>(
+                                builder: (_) => UserProfilePage(appState: appState, userId: me.id),
+                              ),
+                            );
+                          },
+                          child: Container(
+                            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                            decoration: BoxDecoration(
+                              color: AppColors.background,
+                              borderRadius: BorderRadius.circular(12),
+                              border: Border.all(color: AppColors.border),
+                            ),
+                            child: const Text(
+                              'View Profile',
+                              style: TextStyle(fontSize: 11, fontWeight: FontWeight.w800, color: AppColors.primaryPlum),
+                            ),
+                          ),
+                        ),
+                      ],
                     ),
                   ],
                 ),
@@ -833,6 +864,40 @@ class _ProfileTabState extends State<ProfileTab> {
             ),
             child: Column(
               children: [
+                _ProfileMenuTile(
+                  icon: Icons.account_circle_outlined,
+                  iconBg: AppColors.softViolet,
+                  iconColor: AppColors.accentViolet,
+                  title: 'My Profile, Reviews & Call Stats',
+                  subtitle: 'View followers, ratings, audio & video talk seconds',
+                  onTap: () {
+                    Navigator.of(context).push<void>(
+                      MaterialPageRoute<void>(
+                        builder: (_) => UserProfilePage(appState: appState, userId: me.id),
+                      ),
+                    );
+                  },
+                ),
+                const Divider(height: 1, indent: 60, color: AppColors.border),
+                _ProfileMenuTile(
+                  icon: isFemale ? Icons.auto_awesome_rounded : Icons.people_outline_rounded,
+                  iconBg: isFemale ? AppColors.coralBg : AppColors.mintBg,
+                  iconColor: isFemale ? AppColors.coral : AppColors.mintDark,
+                  title: isFemale ? 'Private Sparks & Follow Requests' : 'Followers & Follow Requests',
+                  subtitle: appState.pendingFollowRequestsCount > 0
+                      ? '${appState.pendingFollowRequestsCount} pending request(s) waiting'
+                      : (isFemale
+                          ? 'Post 24h private Sparks & manage approved followers'
+                          : 'Manage approved followers & requests'),
+                  onTap: () {
+                    Navigator.of(context).push<void>(
+                      MaterialPageRoute<void>(
+                        builder: (_) => FollowRequestsPage(appState: appState),
+                      ),
+                    );
+                  },
+                ),
+                const Divider(height: 1, indent: 60, color: AppColors.border),
                 _ProfileMenuTile(
                   icon: Icons.manage_accounts_rounded,
                   iconBg: AppColors.softViolet,

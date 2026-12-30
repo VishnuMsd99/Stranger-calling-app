@@ -278,3 +278,30 @@ CREATE TABLE IF NOT EXISTS user_push_tokens (
   platform TEXT NOT NULL DEFAULT 'android',
   updated_at TEXT NOT NULL
 );
+
+CREATE TABLE IF NOT EXISTS user_follows (
+  follower_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  following_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  status TEXT NOT NULL DEFAULT 'PENDING' CHECK (status IN ('PENDING', 'ACCEPTED')),
+  created_at TEXT NOT NULL,
+  responded_at TEXT,
+  PRIMARY KEY (follower_id, following_id)
+);
+
+CREATE TABLE IF NOT EXISTS host_sparks (
+  id TEXT PRIMARY KEY,
+  host_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  media_type TEXT NOT NULL DEFAULT 'TEXT' CHECK (media_type IN ('TEXT', 'AUDIO', 'IMAGE')),
+  caption TEXT NOT NULL DEFAULT '',
+  media_url TEXT,
+  bg_tone TEXT NOT NULL DEFAULT 'plum',
+  expires_at TEXT NOT NULL,
+  created_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS spark_views (
+  spark_id TEXT NOT NULL REFERENCES host_sparks(id) ON DELETE CASCADE,
+  viewer_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  viewed_at TEXT NOT NULL,
+  PRIMARY KEY (spark_id, viewer_id)
+);

@@ -26,7 +26,10 @@ class SocketService {
     SocketEventHandler? onIcebreaker,
     SocketEventHandler? onTwoTake,
     SocketEventHandler? onFavoriteOnline,
+    SocketEventHandler? onFollowRequest,
+    SocketEventHandler? onFollowAccepted,
     void Function()? onHostsChanged,
+    void Function()? onSparksChanged,
   }) {
     disconnect();
     final socket = io.io(
@@ -64,8 +67,13 @@ class SocketService {
     bind('call:icebreaker', onIcebreaker);
     bind('call:twotake', onTwoTake);
     bind('favorite:online', onFavoriteOnline);
+    bind('follow:request', onFollowRequest);
+    bind('follow:accepted', onFollowAccepted);
     if (onHostsChanged != null) {
       socket.on('hosts:changed', (_) => onHostsChanged());
+    }
+    if (onSparksChanged != null) {
+      socket.on('sparks:changed', (_) => onSparksChanged());
     }
 
     _socket = socket;

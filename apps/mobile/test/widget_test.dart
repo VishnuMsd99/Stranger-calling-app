@@ -11,6 +11,7 @@ import 'package:webtooliner_mobile/app/app_state.dart';
 import 'package:webtooliner_mobile/app/theme.dart';
 import 'package:webtooliner_mobile/l10n/app_localizations.dart';
 import 'package:webtooliner_mobile/data/models/call_models.dart';
+import 'package:webtooliner_mobile/data/models/profile_social_models.dart';
 import 'package:webtooliner_mobile/data/models/user_profile.dart';
 import 'package:webtooliner_mobile/data/models/wallet_models.dart';
 import 'package:webtooliner_mobile/data/repositories/call_repository.dart';
@@ -23,6 +24,7 @@ import 'package:webtooliner_mobile/ui/features/call/pre_call_screen.dart';
 import 'package:webtooliner_mobile/ui/features/home/home_shell.dart';
 import 'package:webtooliner_mobile/ui/features/home/host_kyc_page.dart';
 import 'package:webtooliner_mobile/ui/features/home/legal_safety_page.dart';
+import 'package:webtooliner_mobile/ui/features/home/meet_tab.dart';
 import 'package:webtooliner_mobile/ui/features/home/notifications_page.dart';
 import 'package:webtooliner_mobile/ui/features/home/pin_favorites_tab.dart';
 import 'package:webtooliner_mobile/ui/features/home/profile_tab.dart';
@@ -1942,5 +1944,169 @@ void main() {
     expect(postedVoice, 'https://carenlove.in/sample.m4a');
     expect(postedUpi, '');
     girlState.dispose();
+  });
+
+  testWidgets('MeetTab displays scrollable Private Sparks strip above Host Live and UserProfilePage handles Follow lock/unlock & stats', (tester) async {
+    String followStatus = 'NONE';
+    final mockHttp = MockClient((req) async {
+      if (req.url.path == '/api/profiles/f-spark-1' && req.method == 'GET') {
+        final unlocked = followStatus == 'ACCEPTED';
+        return http.Response(
+          jsonEncode(<String, dynamic>{
+            'profile': <String, dynamic>{
+              'id': 'f-spark-1',
+              'publicHandle': 'KD-FSPK',
+              'nickname': 'Diya_S',
+              'gender': 'FEMALE',
+              'role': 'HOST',
+              'languages': const ['ml', 'en'],
+              'moods': const ['Films'],
+              'avatarId': 'av-2',
+              'bio': 'Movie chats and late evening vibes',
+              'isVerifiedHost': true,
+              'trustScore': 99,
+              'isOnline': true,
+              'isBusy': false,
+              'acceptsAudio': true,
+              'acceptsVideo': true,
+            },
+            'follow': <String, dynamic>{'status': followStatus, 'incomingStatus': 'NONE'},
+            'stats': <String, dynamic>{
+              'followersCount': unlocked ? 13 : 12,
+              'followingCount': 2,
+              'audioSeconds': 325,
+              'videoSeconds': 95,
+              'totalCalls': 9,
+              'ratingAvg': 4.9,
+              'ratingCount': 7,
+            },
+            'followers': const [
+              <String, dynamic>{
+                'id': 'm-fan-1',
+                'publicHandle': 'KD-MFAN',
+                'nickname': 'Arjun_K',
+                'avatarId': 'av-1',
+                'gender': 'MALE',
+                'isOnline': true,
+                'acceptedAt': '2026-12-30T08:00:00.000Z',
+              }
+            ],
+            'reviews': const [
+              <String, dynamic>{
+                'id': 'rev-1',
+                'stars': 5,
+                'vibeTag': 'Warm Voice',
+                'createdAt': '2026-12-30T07:00:00.000Z',
+                'rater': <String, dynamic>{
+                  'id': 'm-fan-1',
+                  'publicHandle': 'KD-MFAN',
+                  'nickname': 'Arjun_K',
+                  'avatarId': 'av-1',
+                  'gender': 'MALE',
+                  'isOnline': true,
+                  'acceptedAt': '2026-12-30T08:00:00.000Z',
+                },
+              }
+            ],
+            'sparks': <String, dynamic>{
+              'isPrivate': true,
+              'isUnlocked': unlocked,
+              'count': 1,
+              'items': unlocked
+                  ? const [
+                      <String, dynamic>{
+                        'id': 'sp-1',
+                        'mediaType': 'TEXT',
+                        'caption': 'Ready for tea break movie talks!',
+                        'bgTone': 'plum',
+                        'expiresAt': '2026-12-31T08:00:00.000Z',
+                        'createdAt': '2026-12-30T08:00:00.000Z',
+                        'viewedByMe': false,
+                      }
+                    ]
+                  : const <dynamic>[],
+            },
+          }),
+          200,
+        );
+      }
+      if (req.url.path == '/api/profiles/f-spark-1/follow' && req.method == 'POST') {
+        followStatus = 'PENDING';
+        return http.Response(jsonEncode(<String, dynamic>{'status': 'PENDING'}), 200);
+      }
+      if (req.url.path == '/api/profiles/sparks/feed') {
+        return http.Response(
+          jsonEncode(<String, dynamic>{
+            'feed': const <dynamic>[],
+            'pendingFollowRequestsCount': 0,
+          }),
+          200,
+        );
+      }
+      return http.Response(jsonEncode(<String, dynamic>{}), 200);
+    });
+
+    final hostPeer = _makePeer(id: 'f-spark-1', gender: 'FEMALE', nickname: 'Diya_S');
+    final boyState = AppState(apiClient: ApiClient(baseUrl: 'http://127.0.0.1:0', client: mockHttp))
+      ..initialized = true
+      ..token = 'tok-boy-sparks'
+      ..me = _makeSelf(id: 'm-caller-1', gender: 'MALE', nickname: 'Kiran_V')
+      ..hosts = [hostPeer]
+      ..sparksFeed = [
+        SparkFeedEntry(
+          host: hostPeer,
+          followStatus: 'NONE',
+          isUnlocked: false,
+          activeCount: 1,
+          hasUnseen: true,
+        ),
+      ];
+
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: buildWebtoolinerTheme(),
+        home: Scaffold(
+          body: MeetTab(appState: boyState, onOpenWalletTab: () {}),
+        ),
+      ),
+    );
+    await tester.pump();
+
+    // Private Sparks strip sits above Host Live with Locked badge
+    expect(find.text('Private Sparks'), findsOneWidget);
+    expect(find.text('Locked'), findsOneWidget);
+    expect(find.text('Follow to unlock'), findsOneWidget);
+
+    // Tap Locked Spark -> opens Diya_S's Profile Page with stats, reviews, followers & Follow button
+    await tester.tap(find.text('Locked'));
+    await tester.pumpAndSettle();
+
+    // Tap Follow -> transitions to Requested while Sparks remain locked until host accepts
+    await tester.tap(find.text('Follow').first);
+    await tester.pumpAndSettle();
+
+    expect(find.text('Requested'), findsWidgets);
+
+    // Scroll down to inspect Private Sparks lock card, Reviews & Followers
+    final profileList = find.byType(Scrollable).first;
+    await tester.scrollUntilVisible(find.text('Follow Request Sent'), 200, scrollable: profileList);
+    await tester.pumpAndSettle();
+    expect(find.text('Follow Request Sent'), findsOneWidget);
+
+    await tester.scrollUntilVisible(find.text('Warm Voice'), 200, scrollable: profileList);
+    await tester.pumpAndSettle();
+    expect(find.text('Warm Voice'), findsOneWidget);
+
+    // Verify 4 stats exist on the page (scroll back up briefly)
+    await tester.scrollUntilVisible(find.text('5m 25s'), -200, scrollable: profileList);
+    await tester.pumpAndSettle();
+    expect(find.text('5m 25s'), findsOneWidget);
+    expect(find.text('1m 35s'), findsOneWidget);
+    expect(find.text('4.9 (7)'), findsOneWidget);
+
+    // Dispose cleanly before exiting test so timers cancel without assertion errors
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pump();
+    boyState.dispose();
   });
 }
