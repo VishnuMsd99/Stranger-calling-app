@@ -6,6 +6,7 @@ import '../../../app/app_state.dart';
 import '../../../app/theme.dart';
 import '../../../data/models/profile_social_models.dart';
 import '../../core/avatar_art.dart';
+import '../../core/widgets.dart';
 import 'sparks_composer_sheet.dart';
 import 'sparks_viewer_page.dart';
 
@@ -232,12 +233,13 @@ class _UserProfilePageState extends State<UserProfilePage> {
     final data = _data;
     final isSelf = me?.id == widget.userId;
     final showCallFooter = data != null &&
+        me?.isFemale != true &&
         !isSelf &&
         data.profile.gender == 'FEMALE' &&
         (data.profile.acceptsAudio || data.profile.acceptsVideo);
     final isFav = widget.appState.favorites.any((f) => f.id == widget.userId);
     final audioPerSec =
-        ((widget.appState.rates.audioCoinsPerMin > 0 ? widget.appState.rates.audioCoinsPerMin : 120) / 60).round();
+        ((widget.appState.rates.audioCoinsPerMin > 0 ? widget.appState.rates.audioCoinsPerMin : 60) / 60).round();
     final videoPerSec =
         ((widget.appState.rates.videoCoinsPerMin > 0 ? widget.appState.rates.videoCoinsPerMin : 300) / 60).round();
 
@@ -252,97 +254,17 @@ class _UserProfilePageState extends State<UserProfilePage> {
                   color: Colors.white,
                   border: Border(top: BorderSide(color: AppColors.border)),
                 ),
-                child: Row(
-                  children: [
-                    if (data.profile.acceptsAudio)
-                      Expanded(
-                        child: ElevatedButton(
-                          onPressed: data.profile.isBusy
-                              ? null
-                              : () => widget.appState.startDirectCall(data.profile.id, 'AUDIO'),
-                          style: ElevatedButton.styleFrom(
-                            minimumSize: const Size(0, 48),
-                            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-                          ),
-                          child: Row(
-                            mainAxisAlignment: MainAxisAlignment.center,
-                            children: [
-                              const Icon(Icons.call_rounded, size: 17),
-                              const SizedBox(width: 6),
-                              Column(
-                                mainAxisSize: MainAxisSize.min,
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  const Text(
-                                    'Audio',
-                                    style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w800, height: 1.1),
-                                  ),
-                                  Text(
-                                    '$audioPerSec hearts/sec',
-                                    style: const TextStyle(
-                                      fontSize: 9.5,
-                                      fontWeight: FontWeight.w600,
-                                      color: Color(0xFFE9D5FF),
-                                      height: 1.15,
-                                      fontFeatures: AppColors.tabularFigures,
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ],
-                          ),
-                        ),
-                      ),
-                    if (data.profile.acceptsAudio && data.profile.acceptsVideo) const SizedBox(width: 8),
-                    if (data.profile.acceptsVideo)
-                      Expanded(
-                        child: OutlinedButton(
-                          onPressed: data.profile.isBusy
-                              ? null
-                              : () => widget.appState.startDirectCall(data.profile.id, 'VIDEO'),
-                          style: OutlinedButton.styleFrom(
-                            minimumSize: const Size(0, 48),
-                            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-                            backgroundColor: AppColors.softViolet,
-                            foregroundColor: AppColors.accentViolet,
-                            side: const BorderSide(color: AppColors.accentViolet, width: 1),
-                          ),
-                          child: Row(
-                            mainAxisAlignment: MainAxisAlignment.center,
-                            children: [
-                              const Icon(Icons.videocam_rounded, size: 18),
-                              const SizedBox(width: 6),
-                              Flexible(
-                                child: Column(
-                                  mainAxisSize: MainAxisSize.min,
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    const Text(
-                                      'Video Call',
-                                      maxLines: 1,
-                                      overflow: TextOverflow.ellipsis,
-                                      style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w800, height: 1.1),
-                                    ),
-                                    Text(
-                                      '$videoPerSec hearts/sec',
-                                      maxLines: 1,
-                                      overflow: TextOverflow.ellipsis,
-                                      style: const TextStyle(
-                                        fontSize: 9.5,
-                                        fontWeight: FontWeight.w700,
-                                        color: AppColors.accentVioletDark,
-                                        height: 1.15,
-                                        fontFeatures: AppColors.tabularFigures,
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                      ),
-                  ],
+                child: CallModeActionRow(
+                  acceptsAudio: data.profile.acceptsAudio,
+                  acceptsVideo: data.profile.acceptsVideo,
+                  audioPerSec: audioPerSec,
+                  videoPerSec: videoPerSec,
+                  onAudioTap: data.profile.isBusy
+                      ? null
+                      : () => widget.appState.startDirectCall(data.profile.id, 'AUDIO'),
+                  onVideoTap: data.profile.isBusy
+                      ? null
+                      : () => widget.appState.startDirectCall(data.profile.id, 'VIDEO'),
                 ),
               ),
             )

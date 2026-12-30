@@ -312,8 +312,8 @@ export default function CareNloveClient({ seoLanding }: { seoLanding?: React.Rea
   const [languages, setLanguages] = useState<LanguageMeta[]>(DEFAULT_INDIAN_LANGUAGES);
   const [moods, setMoods] = useState<string[]>(['Chill Talk', 'Films', 'Football', 'Music', 'English practice']);
   const [rates, setRates] = useState({
-    audioCoinsPerMin: 120,
-    videoCoinsPerMin: 120,
+    audioCoinsPerMin: 60,
+    videoCoinsPerMin: 300,
     genderFilterCoins: 5,
     freeVibeCheckSeconds: 15,
   });
@@ -3637,7 +3637,7 @@ export default function CareNloveClient({ seoLanding }: { seoLanding?: React.Rea
                     <button
                       key={f.id}
                       type="button"
-                      onClick={() => startDirectCall(f.id, 'AUDIO', f.moods?.[0])}
+                      onClick={() => setProfileModalUserId(f.id)}
                       className="btn-press inline-flex items-center gap-2 rounded-2xl border border-[#e9e5f2] bg-[#f9f8fc] px-3 py-2 text-xs font-bold text-[#161224] hover:border-[#6d28d9]/40"
                     >
                       <AvatarArt avatarId={f.avatarId} nickname={f.nickname} size={28} />
@@ -4089,31 +4089,33 @@ export default function CareNloveClient({ seoLanding }: { seoLanding?: React.Rea
                         </button>
                       </div>
 
-                      {/* Voice & Video Stage Actions (filtered by host's enabled call modes) */}
-                      <div
-                        className={`grid gap-2 ${
-                          host.acceptsAudio !== false && host.acceptsVideo !== false ? 'grid-cols-2' : 'grid-cols-1'
-                        }`}
-                      >
-                        {host.acceptsAudio !== false && (
-                          <button
-                            onClick={() => startDirectCall(host.id, 'AUDIO', host.moods[0])}
-                            className="btn-press inline-flex min-h-[44px] items-center justify-center gap-1.5 whitespace-nowrap rounded-2xl bg-[#6845d7] px-3 py-2.5 text-xs font-bold text-white"
-                          >
-                            <PhoneCall className="h-3.5 w-3.5 shrink-0" />
-                            <span>Audio {me.gender === 'MALE' ? `(${rates.audioCoinsPerMin}♥)` : ''}</span>
-                          </button>
-                        )}
-                        {host.acceptsVideo !== false && (
-                          <button
-                            onClick={() => startDirectCall(host.id, 'VIDEO', host.moods[0])}
-                            className="btn-press inline-flex min-h-[44px] items-center justify-center gap-1.5 whitespace-nowrap rounded-2xl bg-[#f0edff] px-3 py-2.5 text-xs font-bold text-[#5833c6]"
-                          >
-                            <Video className="h-3.5 w-3.5 shrink-0" />
-                            <span>Video</span>
-                          </button>
-                        )}
-                      </div>
+                      {/* Voice & Video Stage Actions (Callers only — Hosts receive calls only) */}
+                      {!isFemaleUser && (
+                        <div
+                          className={`grid items-stretch gap-2 ${
+                            host.acceptsAudio !== false && host.acceptsVideo !== false ? 'grid-cols-2' : 'grid-cols-1'
+                          }`}
+                        >
+                          {host.acceptsAudio !== false && (
+                            <button
+                              onClick={() => startDirectCall(host.id, 'AUDIO', host.moods[0])}
+                              className="btn-press inline-flex min-h-[46px] items-center justify-center gap-1.5 whitespace-nowrap rounded-2xl bg-[#6845d7] px-3 py-2 text-xs font-bold text-white"
+                            >
+                              <PhoneCall className="h-3.5 w-3.5 shrink-0" />
+                              <span>Audio ({Math.max(1, Math.round(rates.audioCoinsPerMin / 60))}♥/s)</span>
+                            </button>
+                          )}
+                          {host.acceptsVideo !== false && (
+                            <button
+                              onClick={() => startDirectCall(host.id, 'VIDEO', host.moods[0])}
+                              className="btn-press inline-flex min-h-[46px] items-center justify-center gap-1.5 whitespace-nowrap rounded-2xl border border-[#6845d7] bg-[#f0edff] px-3 py-2 text-xs font-bold text-[#5833c6]"
+                            >
+                              <Video className="h-3.5 w-3.5 shrink-0" />
+                              <span>Video Call ({Math.max(1, Math.round(rates.videoCoinsPerMin / 60))}♥/s)</span>
+                            </button>
+                          )}
+                        </div>
+                      )}
                     </article>
                   );
                 })}
@@ -4283,7 +4285,7 @@ export default function CareNloveClient({ seoLanding }: { seoLanding?: React.Rea
                         </div>
                       </div>
 
-                      {entry.isBusy ? (
+                      {!isFemaleUser && entry.isBusy ? (
                         <button
                           type="button"
                           onClick={() => toggleWatchFree(entry.id, entry.nickname)}
@@ -4291,7 +4293,7 @@ export default function CareNloveClient({ seoLanding }: { seoLanding?: React.Rea
                         >
                           {watchingFreeIds.includes(entry.id) ? 'Alert set' : 'Notify'}
                         </button>
-                      ) : entry.isOnline ? (
+                      ) : !isFemaleUser && entry.isOnline ? (
                         <button
                           type="button"
                           onClick={() => startDirectCall(entry.id, 'AUDIO')}
@@ -4300,7 +4302,9 @@ export default function CareNloveClient({ seoLanding }: { seoLanding?: React.Rea
                           Call
                         </button>
                       ) : (
-                        <span className="shrink-0 text-[10px] font-semibold text-[#6e6782]">Offline</span>
+                        <span className="shrink-0 text-[10px] font-semibold text-[#6e6782]">
+                          {entry.isOnline ? 'Online' : 'Offline'}
+                        </span>
                       )}
                     </div>
                   ))}
@@ -4388,7 +4392,7 @@ export default function CareNloveClient({ seoLanding }: { seoLanding?: React.Rea
                       </div>
                     </div>
                     <div className="flex flex-wrap gap-2">
-                      {item.status === 'MUTUAL' && (
+                      {!isFemaleUser && item.status === 'MUTUAL' && (
                         <>
                           <button
                             onClick={() => startDirectCall(item.peer.id, 'AUDIO', item.topic)}
@@ -4511,7 +4515,7 @@ export default function CareNloveClient({ seoLanding }: { seoLanding?: React.Rea
                             <Heart className={`h-4 w-4 ${isFav ? 'fill-current' : ''}`} />
                           )}
                         </button>
-                        {(isFemaleUser || item.peer.acceptsAudio !== false) && (
+                        {!isFemaleUser && item.peer.acceptsAudio !== false && (
                           <button
                             onClick={() => startDirectCall(item.peer.id, 'AUDIO', item.peer.moods?.[0])}
                             className="btn-press inline-flex flex-1 items-center justify-center gap-1.5 rounded-xl bg-[#6845d7] px-3.5 py-2 text-xs font-bold text-white sm:flex-initial"
@@ -4520,7 +4524,7 @@ export default function CareNloveClient({ seoLanding }: { seoLanding?: React.Rea
                             Audio
                           </button>
                         )}
-                        {(isFemaleUser || item.peer.acceptsVideo !== false) && (
+                        {!isFemaleUser && item.peer.acceptsVideo !== false && (
                           <button
                             onClick={() => startDirectCall(item.peer.id, 'VIDEO', item.peer.moods?.[0])}
                             className="btn-press inline-flex flex-1 items-center justify-center gap-1.5 rounded-xl bg-[#f0edff] px-3.5 py-2 text-xs font-bold text-[#5833c6] sm:flex-initial"
@@ -4655,35 +4659,36 @@ export default function CareNloveClient({ seoLanding }: { seoLanding?: React.Rea
                             </button>
                           </div>
 
-                          <div
-                            className={`grid gap-2 ${
-                              (isFemaleUser || fav.acceptsAudio !== false) &&
-                              (isFemaleUser || fav.acceptsVideo !== false)
-                                ? 'grid-cols-2'
-                                : 'grid-cols-1'
-                            }`}
-                          >
-                            {(isFemaleUser || fav.acceptsAudio !== false) && (
-                              <button
-                                disabled={fav.isBusy}
-                                onClick={() => startDirectCall(fav.id, 'AUDIO', fav.moods?.[0])}
-                                className="btn-press inline-flex min-h-[42px] items-center justify-center gap-1.5 rounded-2xl bg-[#6845d7] px-3 py-2 text-xs font-bold text-white disabled:opacity-50"
-                              >
-                                <PhoneCall className="h-3.5 w-3.5" />
-                                Audio
-                              </button>
-                            )}
-                            {(isFemaleUser || fav.acceptsVideo !== false) && (
-                              <button
-                                disabled={fav.isBusy}
-                                onClick={() => startDirectCall(fav.id, 'VIDEO', fav.moods?.[0])}
-                                className="btn-press inline-flex min-h-[42px] items-center justify-center gap-1.5 rounded-2xl bg-[#f0edff] px-3 py-2 text-xs font-bold text-[#5833c6] disabled:opacity-50"
-                              >
-                                <Video className="h-3.5 w-3.5" />
-                                Video
-                              </button>
-                            )}
-                          </div>
+                          {!isFemaleUser && (
+                            <div
+                              className={`grid gap-2 ${
+                                fav.acceptsAudio !== false && fav.acceptsVideo !== false
+                                  ? 'grid-cols-2'
+                                  : 'grid-cols-1'
+                              }`}
+                            >
+                              {fav.acceptsAudio !== false && (
+                                <button
+                                  disabled={fav.isBusy}
+                                  onClick={() => startDirectCall(fav.id, 'AUDIO', fav.moods?.[0])}
+                                  className="btn-press inline-flex min-h-[42px] items-center justify-center gap-1.5 rounded-2xl bg-[#6845d7] px-3 py-2 text-xs font-bold text-white disabled:opacity-50"
+                                >
+                                  <PhoneCall className="h-3.5 w-3.5" />
+                                  Audio
+                                </button>
+                              )}
+                              {fav.acceptsVideo !== false && (
+                                <button
+                                  disabled={fav.isBusy}
+                                  onClick={() => startDirectCall(fav.id, 'VIDEO', fav.moods?.[0])}
+                                  className="btn-press inline-flex min-h-[42px] items-center justify-center gap-1.5 rounded-2xl bg-[#f0edff] px-3 py-2 text-xs font-bold text-[#5833c6] disabled:opacity-50"
+                                >
+                                  <Video className="h-3.5 w-3.5" />
+                                  Video
+                                </button>
+                              )}
+                            </div>
+                          )}
 
                           {/* Private Pin Note (Girls only) */}
                           {isFemaleUser &&
@@ -4791,18 +4796,20 @@ export default function CareNloveClient({ seoLanding }: { seoLanding?: React.Rea
                                   <Heart className="h-3.5 w-3.5 fill-current" />
                                 )}
                               </button>
-                              <button
-                                onClick={() =>
-                                  startDirectCall(
-                                    fav.id,
-                                    !isFemaleUser && fav.acceptsAudio === false ? 'VIDEO' : 'AUDIO',
-                                    fav.moods?.[0]
-                                  )
-                                }
-                                className="btn-press rounded-xl bg-[#f0edff] px-3 py-2 text-xs font-bold text-[#5833c6]"
-                              >
-                                {!isFemaleUser && fav.acceptsAudio === false ? 'Ring Video' : 'Ring'}
-                              </button>
+                              {!isFemaleUser && (
+                                <button
+                                  onClick={() =>
+                                    startDirectCall(
+                                      fav.id,
+                                      fav.acceptsAudio === false ? 'VIDEO' : 'AUDIO',
+                                      fav.moods?.[0]
+                                    )
+                                  }
+                                  className="btn-press rounded-xl bg-[#f0edff] px-3 py-2 text-xs font-bold text-[#5833c6]"
+                                >
+                                  {fav.acceptsAudio === false ? 'Ring Video' : 'Ring'}
+                                </button>
+                              )}
                             </div>
                           </div>
 
@@ -6159,6 +6166,7 @@ export default function CareNloveClient({ seoLanding }: { seoLanding?: React.Rea
         <UserProfileModal
           token={token}
           meId={me.id}
+          viewerGender={me.gender}
           userId={profileModalUserId}
           onClose={() => setProfileModalUserId(null)}
           onOpenProfile={(uid) => setProfileModalUserId(uid)}

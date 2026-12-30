@@ -210,16 +210,17 @@ class _PinFavoritesTabState extends State<PinFavoritesTab> {
                     color: isFemale ? AppColors.accentViolet : AppColors.coral,
                   ),
                 ),
-                ElevatedButton(
-                  onPressed: fav.isBusy
-                      ? null
-                      : () => widget.appState.startDirectCall(
-                            fav.id,
-                            (isFemale || fav.acceptsAudio) ? 'AUDIO' : 'VIDEO',
-                          ),
-                  style: ElevatedButton.styleFrom(minimumSize: const Size(68, 44)),
-                  child: Text((isFemale || fav.acceptsAudio) ? 'Call' : 'Video'),
-                ),
+                if (!isFemale)
+                  ElevatedButton(
+                    onPressed: fav.isBusy
+                        ? null
+                        : () => widget.appState.startDirectCall(
+                              fav.id,
+                              fav.acceptsAudio ? 'AUDIO' : 'VIDEO',
+                            ),
+                    style: ElevatedButton.styleFrom(minimumSize: const Size(68, 44)),
+                    child: Text(fav.acceptsAudio ? 'Call' : 'Video'),
+                  ),
               ],
             ),
 

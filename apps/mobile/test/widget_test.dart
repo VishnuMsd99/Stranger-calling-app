@@ -16,6 +16,7 @@ import 'package:webtooliner_mobile/data/models/user_profile.dart';
 import 'package:webtooliner_mobile/data/models/wallet_models.dart';
 import 'package:webtooliner_mobile/data/repositories/call_repository.dart';
 import 'package:webtooliner_mobile/data/services/api_client.dart';
+import 'package:webtooliner_mobile/ui/core/widgets.dart';
 import 'package:webtooliner_mobile/ui/features/auth/auth_screen.dart';
 import 'package:webtooliner_mobile/ui/features/auth/language_onboarding_screen.dart';
 import 'package:webtooliner_mobile/ui/features/call/active_call_screen.dart';
@@ -685,7 +686,7 @@ void main() {
 
     await tester.drag(find.byType(PageView), const Offset(-350, 0));
     await tester.pumpAndSettle();
-    expect(find.text('Audio 2 · Video 5 hearts/sec'), findsOneWidget);
+    expect(find.text('Audio 1 · Video 5 hearts/sec'), findsOneWidget);
     expect(find.text('1400 ♥'), findsOneWidget);
     expect(find.text('Calls'), findsOneWidget);
     expect(find.text('Again'), findsNothing);
@@ -1337,7 +1338,7 @@ void main() {
     expect(find.text('02:15'), findsWidgets);
     expect(find.text('Pin+Note'), findsOneWidget);
     expect(find.text('Back to Go Live'), findsOneWidget);
-    expect(find.text('Call Back Caller'), findsOneWidget);
+    expect(find.text('Call Back Caller'), findsNothing);
     expect(find.text('Coins Used'), findsNothing);
     expect(find.text('Hearts Used'), findsNothing);
 
@@ -2114,5 +2115,104 @@ void main() {
     await tester.pumpWidget(const SizedBox.shrink());
     await tester.pump();
     boyState.dispose();
+  });
+
+  testWidgets('New coin rates (1/s audio, 5/s video), Girl outgoing call buttons removed, and ActiveCallScreen safety ticker', (tester) async {
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.reset);
+
+    // 1) MeetTab renders 1 heart/sec Audio & 5 hearts/sec Video Call aligned side-by-side
+    final diyaHost = _makePeer(id: 'h-diya', gender: 'FEMALE', nickname: 'Diya_Kochi');
+    final boyState = AppState()
+      ..initialized = true
+      ..token = 'preview-demo-token'
+      ..me = _makeSelf(id: 'm-rate-1', gender: 'MALE', nickname: 'Arjun_99')
+      ..hosts = [diyaHost];
+
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: buildWebtoolinerTheme(),
+        home: Scaffold(body: MeetTab(appState: boyState, onOpenWalletTab: () {})),
+      ),
+    );
+    await tester.pump();
+
+    expect(find.text('1 heart/sec'), findsOneWidget);
+    expect(find.text('5 hearts/sec'), findsOneWidget);
+    expect(find.text('Audio'), findsOneWidget);
+    expect(find.text('Video Call'), findsOneWidget);
+
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pump();
+
+    // 2) Female PinFavoritesTab has NO Call/Video button
+    const pinnedCaller = FavoriteProfile(
+      id: 'm-pinned-1',
+      publicHandle: 'KD-7741',
+      nickname: 'Arjun_99',
+      gender: 'MALE',
+      role: 'CALLER',
+      languages: ['ml'],
+      moods: ['Chill Talk'],
+      avatarId: 'av-1',
+      bio: '',
+      isVerifiedHost: false,
+      trustScore: 98,
+      isOnline: true,
+      isBusy: false,
+      favoritedAt: '2026-12-30T10:00:00Z',
+      note: 'Good talk',
+    );
+    final girlState = AppState()
+      ..initialized = true
+      ..token = 'preview-demo-token'
+      ..me = _makeSelf(id: 'f-host-1', gender: 'FEMALE', nickname: 'Diya_Kochi')
+      ..favorites = [pinnedCaller];
+
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: buildWebtoolinerTheme(),
+        home: Scaffold(body: PinFavoritesTab(appState: girlState)),
+      ),
+    );
+    expect(find.text('Call'), findsNothing);
+    expect(find.text('Video'), findsNothing);
+    expect(find.text('Arjun_99'), findsOneWidget);
+
+    // 3) ActiveCallScreen shows Safety Notice scrolling ticker for both Male & Female and handles backgrounding
+    final boySession = _makeSession(diyaHost, callType: 'AUDIO');
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: buildWebtoolinerTheme(),
+        home: ActiveCallScreen(appState: boyState, session: boySession),
+      ),
+    );
+    await tester.pump();
+    expect(find.byType(SafetyMarqueeTicker), findsOneWidget);
+    expect(find.textContaining('Never share personal details'), findsWidgets);
+
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
+    await tester.pump();
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    await tester.pump();
+
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pump();
+
+    final girlSession = _makeSession(_makePeer(id: 'm-10', gender: 'MALE', nickname: 'Arjun_99'), callType: 'AUDIO');
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: buildWebtoolinerTheme(),
+        home: ActiveCallScreen(appState: girlState, session: girlSession),
+      ),
+    );
+    await tester.pump();
+    expect(find.byType(SafetyMarqueeTicker), findsOneWidget);
+
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pump();
+    boyState.dispose();
+    girlState.dispose();
   });
 }

@@ -311,3 +311,19 @@ button, a, input, select, textarea):focus-visible {
     display: none !important;
   }
 }
+
+@keyframes carenlove-marquee-scroll {
+  0% {
+    transform: translateX(0%);
+  }
+  100% {
+    transform: translateX(-50%);
+  }
+}
+
+.carenlove-marquee-track {
+  display: inline-flex;
+  width: max-content;
+  white-space: nowrap;
+  animation: carenlove-marquee-scroll 22s linear infinite;
+}

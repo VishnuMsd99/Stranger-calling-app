@@ -475,7 +475,7 @@ class _PostCallScreenState extends State<PostCallScreen> {
         ),
         const SizedBox(height: 14),
 
-        // Host Primary Next Actions
+        // Host Primary Next Action (Hosts receive calls; no outgoing dial back)
         ElevatedButton.icon(
           onPressed: widget.appState.dismissReceipt,
           style: ElevatedButton.styleFrom(
@@ -485,16 +485,6 @@ class _PostCallScreenState extends State<PostCallScreen> {
           ),
           icon: const Icon(Icons.podcasts_rounded, size: 19),
           label: const Text('Back to Go Live'),
-        ),
-        const SizedBox(height: 8),
-        OutlinedButton.icon(
-          onPressed: () {
-            final peer = widget.summary.peer;
-            widget.appState.dismissReceipt();
-            widget.appState.startDirectCall(peer.id, widget.summary.callType);
-          },
-          icon: const Icon(Icons.call_rounded, size: 17),
-          label: const Text('Call Back Caller'),
         ),
         const SizedBox(height: 4),
       ],

@@ -47,20 +47,22 @@ test('OTP login creates masked handle without exposing phone in PublicProfile', 
   await database.close();
 });
 
-test('15s Free Vibe Check, Dark-Screen Auto-Pause, and Per-Second Coin Billing (2c/sec)', async () => {
+test('15s Free Vibe Check, Dark-Screen Auto-Pause, 1c/s Audio (₹4 day / ₹5 night IST) & 5c/s Video (₹16 24h)', async () => {
   const database = await setupMemoryDb();
-  const callId = crypto.randomUUID();
   const now = new Date().toISOString();
 
+  // 1) Daytime Video call (14:00 IST -> 08:30 UTC): 5 coins/sec caller, ₹16/min (1600 paise/min) host
+  const videoCallId = crypto.randomUUID();
+  const dayTimeMs = Date.UTC(2026, 11, 30, 8, 30, 0); // 14:00 IST
   await database.execute(
     `INSERT INTO calls (id, caller_id, callee_id, call_type, match_mode, language, room_name, status, started_at)
-     VALUES ($1, 'user-caller-1', 'user-host-ml-1', 'VIDEO', 'DIRECT', 'ml', 'room_test', 'ACTIVE', $2)`,
-    [callId, now]
+     VALUES ($1, 'user-caller-1', 'user-host-ml-1', 'VIDEO', 'DIRECT', 'ml', 'room_video_test', 'ACTIVE', $2)`,
+    [videoCallId, now]
   );
 
   // First 15 seconds: Free Vibe Check -> 0 coins charged!
   const tick1 = await processCallHeartbeat(
-    { callId, actorUserId: 'user-caller-1', deltaSeconds: 15, isDarkScreenPaused: false },
+    { callId: videoCallId, actorUserId: 'user-caller-1', deltaSeconds: 15, isDarkScreenPaused: false, nowMs: dayTimeMs },
     database
   );
   assert.equal(tick1.inFreeVibeCheck, true);
@@ -69,38 +71,88 @@ test('15s Free Vibe Check, Dark-Screen Auto-Pause, and Per-Second Coin Billing (
 
   // Next 15 seconds with Dark Screen Pause active -> still 0 coins charged!
   const tickDark = await processCallHeartbeat(
-    { callId, actorUserId: 'user-caller-1', deltaSeconds: 15, isDarkScreenPaused: true },
+    { callId: videoCallId, actorUserId: 'user-caller-1', deltaSeconds: 15, isDarkScreenPaused: true, nowMs: dayTimeMs },
     database
   );
   assert.equal(tickDark.darkScreenPaused, true);
   assert.equal(tickDark.coinsChargedThisTick, 0);
   assert.equal(tickDark.callerCoinBalance, 120);
 
-  // Next 15 seconds active video -> 15s * 2 coins/sec = 30 coins deducted -> 90 remaining!
+  // Next 15 seconds active video -> 15s * 5 coins/sec = 75 coins deducted -> 45 remaining, 15/60 * 1600 = 400 paise!
   const tick2 = await processCallHeartbeat(
-    { callId, actorUserId: 'user-caller-1', deltaSeconds: 15, isDarkScreenPaused: false },
+    { callId: videoCallId, actorUserId: 'user-caller-1', deltaSeconds: 15, isDarkScreenPaused: false, nowMs: dayTimeMs },
     database
   );
   assert.equal(tick2.inFreeVibeCheck, false);
-  assert.equal(tick2.coinsChargedThisTick, 30);
-  assert.equal(tick2.callerCoinBalance, 90);
-  assert.equal(tick2.hostEarnedPaiseTotal, 149); // round(30 * 11 * 45 / 100) = 149 paise
+  assert.equal(tick2.coinsChargedThisTick, 75);
+  assert.equal(tick2.callerCoinBalance, 45);
+  assert.equal(tick2.hostEarnedPaiseTotal, 400);
 
-  // Next 45 seconds -> 45s * 2 coins/sec = 90 coins -> 0 remaining!
+  // Next 15 seconds -> 75 coins due, 45 available (9s paid) -> partial host earn = 9/60 * 1600 = 240 paise, terminates!
   const tick3 = await processCallHeartbeat(
-    { callId, actorUserId: 'user-caller-1', deltaSeconds: 45, isDarkScreenPaused: false },
+    { callId: videoCallId, actorUserId: 'user-caller-1', deltaSeconds: 15, isDarkScreenPaused: false, nowMs: dayTimeMs },
     database
   );
-  assert.equal(tick3.coinsChargedThisTick, 90);
+  assert.equal(tick3.coinsChargedThisTick, 45);
   assert.equal(tick3.callerCoinBalance, 0);
+  assert.equal(tick3.hostEarnedPaiseTotal, 640);
+  assert.equal(tick3.shouldTerminate, true);
+  assert.equal(tick3.terminateReason, 'INSUFFICIENT_COINS');
 
-  // Next 5 seconds -> insufficient coins -> terminates call!
-  const tick4 = await processCallHeartbeat(
-    { callId, actorUserId: 'user-caller-1', deltaSeconds: 5, isDarkScreenPaused: false },
+  // 2) Audio call: 1 coin/sec caller (60 c/m), ₹4/min daytime IST, ₹5/min midnight 12 AM - 6 AM IST
+  await database.execute('UPDATE users SET coin_balance = 300 WHERE id = $1', ['user-caller-1']);
+  const audioDayCallId = crypto.randomUUID();
+  await database.execute(
+    `INSERT INTO calls (id, caller_id, callee_id, call_type, match_mode, language, room_name, status, started_at)
+     VALUES ($1, 'user-caller-1', 'user-host-ta-1', 'AUDIO', 'DIRECT', 'ml', 'room_audio_day', 'ACTIVE', $2)`,
+    [audioDayCallId, now]
+  );
+  await processCallHeartbeat(
+    { callId: audioDayCallId, actorUserId: 'user-caller-1', deltaSeconds: 15, isDarkScreenPaused: false, nowMs: dayTimeMs },
     database
   );
-  assert.equal(tick4.shouldTerminate, true);
-  assert.equal(tick4.terminateReason, 'INSUFFICIENT_COINS');
+  const audioDayTick = await processCallHeartbeat(
+    { callId: audioDayCallId, actorUserId: 'user-caller-1', deltaSeconds: 60, isDarkScreenPaused: false, nowMs: dayTimeMs },
+    database
+  );
+  assert.equal(audioDayTick.coinsChargedThisTick, 60);
+  assert.equal(audioDayTick.hostEarnedPaiseTotal, 400); // ₹4/min
+
+  // Night window (02:00 IST -> 20:30 UTC previous day): Audio = ₹5/min, Video = ₹16/min
+  const nightTimeMs = Date.UTC(2026, 11, 29, 20, 30, 0); // 02:00 IST on Dec 30
+  const audioNightCallId = crypto.randomUUID();
+  await database.execute(
+    `INSERT INTO calls (id, caller_id, callee_id, call_type, match_mode, language, room_name, status, started_at)
+     VALUES ($1, 'user-caller-1', 'user-host-hi-1', 'AUDIO', 'DIRECT', 'ml', 'room_audio_night', 'ACTIVE', $2)`,
+    [audioNightCallId, now]
+  );
+  await processCallHeartbeat(
+    { callId: audioNightCallId, actorUserId: 'user-caller-1', deltaSeconds: 15, isDarkScreenPaused: false, nowMs: nightTimeMs },
+    database
+  );
+  const audioNightTick = await processCallHeartbeat(
+    { callId: audioNightCallId, actorUserId: 'user-caller-1', deltaSeconds: 60, isDarkScreenPaused: false, nowMs: nightTimeMs },
+    database
+  );
+  assert.equal(audioNightTick.coinsChargedThisTick, 60);
+  assert.equal(audioNightTick.hostEarnedPaiseTotal, 500); // ₹5/min during 12 AM - 6 AM IST
+
+  const videoNightCallId = crypto.randomUUID();
+  await database.execute(
+    `INSERT INTO calls (id, caller_id, callee_id, call_type, match_mode, language, room_name, status, started_at)
+     VALUES ($1, 'user-caller-1', 'user-host-hi-1', 'VIDEO', 'DIRECT', 'ml', 'room_video_night', 'ACTIVE', $2)`,
+    [videoNightCallId, now]
+  );
+  await processCallHeartbeat(
+    { callId: videoNightCallId, actorUserId: 'user-caller-1', deltaSeconds: 15, isDarkScreenPaused: false, nowMs: nightTimeMs },
+    database
+  );
+  const videoNightTick = await processCallHeartbeat(
+    { callId: videoNightCallId, actorUserId: 'user-caller-1', deltaSeconds: 30, isDarkScreenPaused: false, nowMs: nightTimeMs },
+    database
+  );
+  assert.equal(videoNightTick.coinsChargedThisTick, 150);
+  assert.equal(videoNightTick.hostEarnedPaiseTotal, 800); // 30s * ₹16/min = ₹8 = 800 paise (same at night)
 
   await database.close();
 });

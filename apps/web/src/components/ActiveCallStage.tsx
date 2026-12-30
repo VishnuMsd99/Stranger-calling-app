@@ -554,11 +554,16 @@ export default function ActiveCallStage({
     const handleVisibility = () => {
       if (!active) return;
       if (document.hidden) {
-        // Keep voice alive immediately when phone screen locks or browser backgrounds!
-        ensureBackgroundAudioKeepAlive();
+        // Mute microphone & pause audio playback when screen turns off or browser backgrounds; withdraw reveal video too.
+        lkRoomRef.current?.localParticipant.setMicrophoneEnabled(false).catch(() => undefined);
         localStreamRef.current?.getAudioTracks().forEach((t) => {
-          t.enabled = !mutedRef.current;
+          t.enabled = false;
         });
+        if (remoteAudioRef.current) {
+          remoteAudioRef.current.muted = true;
+          remoteAudioRef.current.pause();
+        }
+        keepAliveCtxRef.current?.suspend().catch(() => undefined);
         if (callTypeRef.current === 'VIDEO' && myRevealRef.current) {
           myRevealRef.current = false;
           setMyRevealConsent(false);
@@ -573,7 +578,17 @@ export default function ActiveCallStage({
         }
       } else if (document.visibilityState === 'visible') {
         requestWakeLock();
-        ensureBackgroundAudioKeepAlive();
+        keepAliveCtxRef.current?.resume().catch(() => undefined);
+        lkRoomRef.current?.startAudio().catch(() => undefined);
+        lkRoomRef.current?.localParticipant.setMicrophoneEnabled(!mutedRef.current).catch(() => undefined);
+        localStreamRef.current?.getAudioTracks().forEach((t) => {
+          t.enabled = !mutedRef.current;
+        });
+        if (remoteAudioRef.current) {
+          remoteAudioRef.current.muted = false;
+          remoteAudioRef.current.volume = 1;
+          remoteAudioRef.current.play().catch(() => undefined);
+        }
         remoteVideoRef.current?.play().catch(() => undefined);
       }
     };
@@ -1842,6 +1857,21 @@ export default function ActiveCallStage({
             <span className="rounded-full bg-white/80 px-2.5 py-0.5 text-[11px] font-bold text-[#242035] tabular-nums">
               {mm}:{ss}
             </span>
+          </div>
+
+          {/* Scrolling In-Call Safety Notice (Both Male Callers & Female Hosts) */}
+          <div className="flex items-center gap-2 overflow-hidden rounded-full border border-amber-300/60 bg-[#2b1c3d] px-3 py-1.5 text-[11px] font-bold text-amber-200">
+            <AlertTriangle className="h-3.5 w-3.5 shrink-0 text-amber-400" />
+            <div className="min-w-0 flex-1 overflow-hidden">
+              <div className="carenlove-marquee-track">
+                <span className="pr-12">
+                  Safety Notice: Never share personal details (phone, Instagram, UPI, address). Screen recording &amp; screenshots are strictly prohibited. All calls are at your own risk — tap Report anytime.
+                </span>
+                <span className="pr-12" aria-hidden="true">
+                  Safety Notice: Never share personal details (phone, Instagram, UPI, address). Screen recording &amp; screenshots are strictly prohibited. All calls are at your own risk — tap Report anytime.
+                </span>
+              </div>
+            </div>
           </div>
 
           {needsPlayTap && (

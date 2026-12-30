@@ -422,6 +422,10 @@ callsRouter.post('/start', requireUser, async (req: AuthenticatedRequest, res) =
       .parse(req.body);
 
     const caller = req.user!;
+    if (caller.gender === 'FEMALE') {
+      res.status(403).json({ error: 'Hosts receive calls from callers and cannot initiate outgoing calls.' });
+      return;
+    }
     if (caller.id === body.targetUserId) {
       res.status(400).json({ error: 'Cannot call yourself' });
       return;

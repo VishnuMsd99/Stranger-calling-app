@@ -342,6 +342,7 @@ export function HostSparksManagerCard({
 export function UserProfileModal({
   token,
   meId,
+  viewerGender,
   userId,
   onClose,
   onOpenProfile,
@@ -353,6 +354,7 @@ export function UserProfileModal({
 }: {
   token: string;
   meId: string;
+  viewerGender?: 'MALE' | 'FEMALE';
   userId: string;
   onClose: () => void;
   onOpenProfile: (uid: string) => void;
@@ -721,11 +723,12 @@ export function UserProfileModal({
               )}
             </div>
 
-            {/* Bottom Call Actions (Same CareNlove Violet + Soft Violet styling as Home page) */}
+            {/* Bottom Call Actions (Callers only — Girls receive calls only) */}
             {!isSelf &&
+              viewerGender !== 'FEMALE' &&
               data.profile.gender === 'FEMALE' &&
               (data.profile.acceptsAudio || data.profile.acceptsVideo) && (
-                <div className="flex gap-2.5 pt-1">
+                <div className="flex items-stretch gap-2.5 pt-1">
                   {data.profile.acceptsAudio && (
                     <button
                       type="button"
@@ -734,9 +737,10 @@ export function UserProfileModal({
                         onClose();
                         onStartCall(data.profile.id, 'AUDIO');
                       }}
-                      className="btn-press flex flex-1 items-center justify-center gap-2 rounded-2xl bg-[#6d28d9] py-3 text-xs font-extrabold text-white disabled:opacity-45"
+                      className="btn-press flex min-h-[48px] flex-1 items-center justify-center gap-2 rounded-2xl border border-[#6d28d9] bg-[#6d28d9] py-3 text-xs font-extrabold text-white disabled:opacity-45"
                     >
-                      <PhoneCall className="h-4 w-4" /> Audio
+                      <PhoneCall className="h-4 w-4 shrink-0" />
+                      <span>Audio</span>
                     </button>
                   )}
                   {data.profile.acceptsVideo && (
@@ -747,9 +751,10 @@ export function UserProfileModal({
                         onClose();
                         onStartCall(data.profile.id, 'VIDEO');
                       }}
-                      className="btn-press flex flex-1 items-center justify-center gap-2 rounded-2xl border border-[#6d28d9] bg-[#f3eeff] py-3 text-xs font-extrabold text-[#6d28d9] disabled:opacity-45"
+                      className="btn-press flex min-h-[48px] flex-1 items-center justify-center gap-2 rounded-2xl border border-[#6d28d9] bg-[#f3eeff] py-3 text-xs font-extrabold text-[#6d28d9] disabled:opacity-45"
                     >
-                      <Video className="h-4 w-4" /> Video Call
+                      <Video className="h-4 w-4 shrink-0" />
+                      <span>Video Call</span>
                     </button>
                   )}
                 </div>

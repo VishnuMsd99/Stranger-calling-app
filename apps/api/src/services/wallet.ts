@@ -42,10 +42,23 @@ export interface HeartbeatBillingResult {
 }
 
 /**
+ * Verified female host payout rate in integer paise per billed minute:
+ * - Video call: ₹16/min (1600 paise/min) across all 24 hours (including night).
+ * - Audio call: ₹5/min (500 paise/min) during 00:00–05:59 IST; ₹4/min (400 paise/min) otherwise.
+ */
+export function getHostPayoutPaisePerMin(callType: string, nowMs: number = Date.now()): number {
+  if (callType === 'VIDEO') {
+    return 1600;
+  }
+  const istHour = new Date(nowMs + 330 * 60_000).getUTCHours();
+  return istHour >= 0 && istHour < 6 ? 500 : 400;
+}
+
+/**
  * Processes a 15-second (or arbitrary delta) call heartbeat with:
  * - Free 15s Vibe Check grace period (no coin deducted in first 15s)
  * - Anti-Dark-Screen auto-pause (no billing while callee's camera is dark/covered)
- * - Atomic whole-minute coin debit + host INR reward credit inside DB transaction
+ * - Atomic coin debit + host INR reward credit inside DB transaction
  */
 export async function processCallHeartbeat(
   params: {
@@ -53,12 +66,14 @@ export async function processCallHeartbeat(
     actorUserId: string;
     deltaSeconds: number;
     isDarkScreenPaused?: boolean;
+    nowMs?: number;
   },
   database: AppDatabase = db
 ): Promise<HeartbeatBillingResult> {
   const settings = await getPlatformSettings(database);
   const delta = Math.max(1, Math.min(60, Math.round(params.deltaSeconds)));
-  const now = new Date().toISOString();
+  const effectiveNowMs = params.nowMs ?? Date.now();
+  const now = new Date(effectiveNowMs).toISOString();
 
   return database.withTransaction(async (tx) => {
     const call = await tx.queryOne<CallRow>('SELECT * FROM calls WHERE id = $1', [params.callId]);
@@ -115,11 +130,14 @@ export async function processCallHeartbeat(
     const newDarkPausedSeconds = call.dark_screen_paused_seconds + (isDarkPaused ? delta : 0);
 
     // Effective active seconds excluding dark-screen pauses
+    const prevEffectiveActive = Math.max(0, call.duration_seconds - call.dark_screen_paused_seconds);
+    const prevBillableSeconds = Math.max(0, prevEffectiveActive - settings.freeVibeCheckSeconds);
     const effectiveActiveSeconds = Math.max(0, newDuration - newDarkPausedSeconds);
     const inFreeVibeCheck = effectiveActiveSeconds <= settings.freeVibeCheckSeconds;
     const newBillableSeconds = Math.max(0, effectiveActiveSeconds - settings.freeVibeCheckSeconds);
+    const billableDelta = Math.max(0, newBillableSeconds - prevBillableSeconds);
 
-    // Male pays regardless of who dialed (supports Female host callbacks from Pin); verified female host earns!
+    // Male pays regardless of who dialed; verified female host earns INR payout!
     const payer = caller.gender === 'MALE' ? caller : callee.gender === 'MALE' ? callee : null;
     const earner =
       callee.gender === 'FEMALE' && callee.is_verified_host
@@ -130,9 +148,10 @@ export async function processCallHeartbeat(
     const callerPays = Boolean(payer);
     const ratePerMin = call.call_type === 'VIDEO' ? settings.videoCoinsPerMin : settings.audioCoinsPerMin;
 
-    // Exact per-second billing past the free vibe check window (e.g., 120 coins/min = 2 coins/sec)
+    // Exact per-second billing past the free vibe check window (Audio: 60 c/m = 1c/s, Video: 300 c/m = 5c/s)
     const expectedTotalCoins = callerPays ? Math.floor((newBillableSeconds * ratePerMin) / 60) : 0;
     const coinsDueThisTick = Math.max(0, expectedTotalCoins - call.coins_charged);
+    const hostPaisePerMin = getHostPayoutPaisePerMin(call.call_type, effectiveNowMs);
 
     let coinsChargedThisTick = 0;
     let hostPaiseThisTick = 0;
@@ -161,25 +180,30 @@ export async function processCallHeartbeat(
           );
 
           if (earner) {
-            hostPaiseThisTick = Math.round(
-              (coinsChargedThisTick * settings.coinToPaiseRate * settings.hostSharePercent) / 100
+            const paidBillableEnd = prevBillableSeconds + (billableDelta * coinsChargedThisTick) / coinsDueThisTick;
+            hostPaiseThisTick = Math.max(
+              0,
+              Math.floor((paidBillableEnd * hostPaisePerMin) / 60) -
+                Math.floor((prevBillableSeconds * hostPaisePerMin) / 60)
             );
-            await tx.execute('UPDATE users SET host_earnings_paise = host_earnings_paise + $1 WHERE id = $2', [
-              hostPaiseThisTick,
-              earner.id,
-            ]);
-            await tx.execute(
-              `INSERT INTO wallet_transactions (id, user_id, ledger_type, tx_type, amount, reference_id, description, created_at)
-               VALUES ($1, $2, 'HOST_EARNING', 'HOST_CALL_CREDIT', $3, $4, $5, $6)`,
-              [
-                crypto.randomUUID(),
-                earner.id,
+            if (hostPaiseThisTick > 0) {
+              await tx.execute('UPDATE users SET host_earnings_paise = host_earnings_paise + $1 WHERE id = $2', [
                 hostPaiseThisTick,
-                call.id,
-                `Listener reward for ${call.call_type.toLowerCase()} call`,
-                now,
-              ]
-            );
+                earner.id,
+              ]);
+              await tx.execute(
+                `INSERT INTO wallet_transactions (id, user_id, ledger_type, tx_type, amount, reference_id, description, created_at)
+                 VALUES ($1, $2, 'HOST_EARNING', 'HOST_CALL_CREDIT', $3, $4, $5, $6)`,
+                [
+                  crypto.randomUUID(),
+                  earner.id,
+                  hostPaiseThisTick,
+                  call.id,
+                  `Listener reward for ${call.call_type.toLowerCase()} call`,
+                  now,
+                ]
+              );
+            }
           }
         }
         shouldTerminate = true;
@@ -202,27 +226,31 @@ export async function processCallHeartbeat(
           ]
         );
 
-        // Verified female hosts earn INR service reward share (never raw withdrawable coins!)
+        // Verified female hosts earn INR service reward per billed second (₹4/₹5 Audio, ₹16 Video)
         if (earner) {
-          hostPaiseThisTick = Math.round(
-            (coinsChargedThisTick * settings.coinToPaiseRate * settings.hostSharePercent) / 100
+          hostPaiseThisTick = Math.max(
+            0,
+            Math.floor((newBillableSeconds * hostPaisePerMin) / 60) -
+              Math.floor((prevBillableSeconds * hostPaisePerMin) / 60)
           );
-          await tx.execute('UPDATE users SET host_earnings_paise = host_earnings_paise + $1 WHERE id = $2', [
-            hostPaiseThisTick,
-            earner.id,
-          ]);
-          await tx.execute(
-            `INSERT INTO wallet_transactions (id, user_id, ledger_type, tx_type, amount, reference_id, description, created_at)
-             VALUES ($1, $2, 'HOST_EARNING', 'HOST_CALL_CREDIT', $3, $4, $5, $6)`,
-            [
-              crypto.randomUUID(),
-              earner.id,
+          if (hostPaiseThisTick > 0) {
+            await tx.execute('UPDATE users SET host_earnings_paise = host_earnings_paise + $1 WHERE id = $2', [
               hostPaiseThisTick,
-              call.id,
-              `Listener reward for ${call.call_type.toLowerCase()} call`,
-              now,
-            ]
-          );
+              earner.id,
+            ]);
+            await tx.execute(
+              `INSERT INTO wallet_transactions (id, user_id, ledger_type, tx_type, amount, reference_id, description, created_at)
+               VALUES ($1, $2, 'HOST_EARNING', 'HOST_CALL_CREDIT', $3, $4, $5, $6)`,
+              [
+                crypto.randomUUID(),
+                earner.id,
+                hostPaiseThisTick,
+                call.id,
+                `Listener reward for ${call.call_type.toLowerCase()} call`,
+                now,
+              ]
+            );
+          }
         }
       }
     }

@@ -25,7 +25,7 @@ class RateConfig {
   final int freeVibeCheckSeconds;
 
   const RateConfig({
-    this.audioCoinsPerMin = 120,
+    this.audioCoinsPerMin = 60,
     this.videoCoinsPerMin = 300,
     this.genderFilterCoins = 0,
     this.freeVibeCheckSeconds = 15,
@@ -36,7 +36,7 @@ class RateConfig {
 
   factory RateConfig.fromJson(Map<String, dynamic> json) {
     return RateConfig(
-      audioCoinsPerMin: _toInt(json['audioCoinsPerMin'], 120),
+      audioCoinsPerMin: _toInt(json['audioCoinsPerMin'], 60),
       videoCoinsPerMin: _toInt(json['videoCoinsPerMin'], 300),
       genderFilterCoins: _toInt(json['genderFilterCoins'], 0),
       freeVibeCheckSeconds: _toInt(json['freeVibeCheckSeconds'], 15),

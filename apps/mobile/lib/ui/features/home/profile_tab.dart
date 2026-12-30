@@ -799,7 +799,17 @@ class _ProfileTabState extends State<ProfileTab> {
                         final f = favs[idx];
                         return InkWell(
                           borderRadius: BorderRadius.circular(16),
-                          onTap: () => appState.startDirectCall(f.id, 'AUDIO'),
+                          onTap: () {
+                            if (isFemale) {
+                              Navigator.of(context).push<void>(
+                                MaterialPageRoute<void>(
+                                  builder: (_) => UserProfilePage(appState: appState, userId: f.id),
+                                ),
+                              );
+                            } else {
+                              appState.startDirectCall(f.id, 'AUDIO');
+                            }
+                          },
                           child: Container(
                             width: 78,
                             padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 8),

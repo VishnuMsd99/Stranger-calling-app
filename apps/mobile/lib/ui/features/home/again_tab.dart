@@ -34,7 +34,7 @@ class AgainTab extends StatelessWidget {
                     const SizedBox(height: 3),
                     Text(
                       isFemale
-                          ? 'Call back recent callers, pin profiles, or accept 24h invites.'
+                          ? 'Recent calls, 24h mutual invites, and pinned callers.'
                           : 'Recent calls & 24-hour mutual alias reconnects.',
                       style: const TextStyle(fontSize: 12.5, color: AppColors.textMuted),
                     ),
@@ -102,7 +102,7 @@ class AgainTab extends StatelessWidget {
                       ),
                     ),
                     const SizedBox(width: 8),
-                    if (inv.status == 'MUTUAL') ...[
+                    if (!isFemale && inv.status == 'MUTUAL') ...[
                       ElevatedButton(
                         onPressed: () => appState.startDirectCall(inv.peer.id, 'AUDIO', topic: inv.topic),
                         style: ElevatedButton.styleFrom(
@@ -256,45 +256,66 @@ class AgainTab extends StatelessWidget {
           const SizedBox(height: 12),
           Row(
             children: [
-              SizedBox(
-                width: 48,
-                height: 44,
-                child: OutlinedButton(
-                  onPressed: () => appState.toggleFavorite(item.peer.id),
-                  style: OutlinedButton.styleFrom(
-                    padding: EdgeInsets.zero,
-                    backgroundColor: isFav ? AppColors.softViolet : Colors.white,
-                    side: BorderSide(color: isFav ? AppColors.accentViolet : AppColors.border),
-                  ),
-                  child: Icon(
-                    isFemale
-                        ? (isFav ? Icons.push_pin_rounded : Icons.push_pin_outlined)
-                        : (isFav ? Icons.favorite_rounded : Icons.favorite_border_rounded),
-                    size: 18,
-                    color: isFav ? (isFemale ? AppColors.accentViolet : AppColors.coral) : AppColors.textMuted,
-                  ),
-                ),
-              ),
-              const SizedBox(width: 8),
-              if (isFemale || item.peer.acceptsAudio)
-                Expanded(
-                  child: ElevatedButton.icon(
-                    onPressed: () => appState.startDirectCall(item.peer.id, 'AUDIO'),
-                    icon: const Icon(Icons.call_rounded, size: 16),
-                    label: const Text('Audio'),
-                    style: ElevatedButton.styleFrom(minimumSize: const Size(0, 44)),
-                  ),
-                ),
-              if ((isFemale || item.peer.acceptsAudio) && (isFemale || item.peer.acceptsVideo)) const SizedBox(width: 8),
-              if (isFemale || item.peer.acceptsVideo)
+              if (isFemale)
                 Expanded(
                   child: OutlinedButton.icon(
-                    onPressed: () => appState.startDirectCall(item.peer.id, 'VIDEO'),
-                    icon: const Icon(Icons.videocam_outlined, size: 17),
-                    label: const Text('Video'),
-                    style: OutlinedButton.styleFrom(minimumSize: const Size(0, 44)),
+                    onPressed: () => appState.toggleFavorite(item.peer.id),
+                    style: OutlinedButton.styleFrom(
+                      minimumSize: const Size(0, 44),
+                      backgroundColor: isFav ? AppColors.softViolet : Colors.white,
+                      foregroundColor: isFav ? AppColors.accentVioletDark : AppColors.primaryPlum,
+                      side: BorderSide(color: isFav ? AppColors.accentViolet : AppColors.border),
+                    ),
+                    icon: Icon(
+                      isFav ? Icons.push_pin_rounded : Icons.push_pin_outlined,
+                      size: 17,
+                      color: isFav ? AppColors.accentViolet : AppColors.textMuted,
+                    ),
+                    label: Text(
+                      isFav ? 'Pinned Caller' : 'Pin Caller',
+                      style: const TextStyle(fontWeight: FontWeight.w800),
+                    ),
+                  ),
+                )
+              else ...[
+                SizedBox(
+                  width: 48,
+                  height: 44,
+                  child: OutlinedButton(
+                    onPressed: () => appState.toggleFavorite(item.peer.id),
+                    style: OutlinedButton.styleFrom(
+                      padding: EdgeInsets.zero,
+                      backgroundColor: isFav ? AppColors.softViolet : Colors.white,
+                      side: BorderSide(color: isFav ? AppColors.accentViolet : AppColors.border),
+                    ),
+                    child: Icon(
+                      isFav ? Icons.favorite_rounded : Icons.favorite_border_rounded,
+                      size: 18,
+                      color: isFav ? AppColors.coral : AppColors.textMuted,
+                    ),
                   ),
                 ),
+                const SizedBox(width: 8),
+                if (item.peer.acceptsAudio)
+                  Expanded(
+                    child: ElevatedButton.icon(
+                      onPressed: () => appState.startDirectCall(item.peer.id, 'AUDIO'),
+                      icon: const Icon(Icons.call_rounded, size: 16),
+                      label: const Text('Audio'),
+                      style: ElevatedButton.styleFrom(minimumSize: const Size(0, 44)),
+                    ),
+                  ),
+                if (item.peer.acceptsAudio && item.peer.acceptsVideo) const SizedBox(width: 8),
+                if (item.peer.acceptsVideo)
+                  Expanded(
+                    child: OutlinedButton.icon(
+                      onPressed: () => appState.startDirectCall(item.peer.id, 'VIDEO'),
+                      icon: const Icon(Icons.videocam_outlined, size: 17),
+                      label: const Text('Video'),
+                      style: OutlinedButton.styleFrom(minimumSize: const Size(0, 44)),
+                    ),
+                  ),
+              ],
             ],
           ),
         ],

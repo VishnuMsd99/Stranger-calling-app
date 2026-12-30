@@ -2,7 +2,7 @@ import crypto from 'node:crypto';
 import { AppDatabase } from './adapter';
 
 export const DEFAULT_SETTINGS: Record<string, string> = {
-  audio_coins_per_min: '120', // 2 coins/sec
+  audio_coins_per_min: '60', // 1 coin/sec
   video_coins_per_min: '300', // 5 coins/sec
   gender_filter_coins: '5',
   free_vibe_check_seconds: '15',
@@ -31,13 +31,13 @@ export async function seedDatabase(
     );
   }
 
-  // Upgrade legacy initial rates (10/40/100) cleanly to the new 120 coins/min (2c/sec) & ₹98/900c model
+  // Upgrade legacy initial rates (10/40/120) cleanly to 60 audio coins/min (1c/sec) & 300 video coins/min (5c/sec)
   await database.execute(
-    "UPDATE app_settings SET value = '120', updated_at = $1 WHERE key = 'audio_coins_per_min' AND value = '10'",
+    "UPDATE app_settings SET value = '60', updated_at = $1 WHERE key = 'audio_coins_per_min' AND value IN ('10', '120')",
     [now]
   );
   await database.execute(
-    "UPDATE app_settings SET value = '120', updated_at = $1 WHERE key = 'video_coins_per_min' AND value = '40'",
+    "UPDATE app_settings SET value = '300', updated_at = $1 WHERE key = 'video_coins_per_min' AND value IN ('40', '120')",
     [now]
   );
   await database.execute(

@@ -13,6 +13,7 @@ import '../../../data/models/call_models.dart';
 import '../../../data/models/wallet_models.dart';
 import '../../../data/services/security_bridge.dart';
 import '../../core/avatar_art.dart';
+import '../../core/widgets.dart';
 
 class ActiveCallScreen extends StatefulWidget {
   const ActiveCallScreen({
@@ -229,8 +230,18 @@ class _ActiveCallScreenState extends State<ActiveCallScreen>
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    // Immediate camera withdrawal on backgrounding while keeping audio connected
-    if (state == AppLifecycleState.paused || state == AppLifecycleState.inactive) {
+    // Mute microphone & pause remote audio when screen turns off or app backgrounds; withdraw reveal video too.
+    if (state == AppLifecycleState.paused ||
+        state == AppLifecycleState.inactive ||
+        state == AppLifecycleState.hidden) {
+      _room?.localParticipant?.setMicrophoneEnabled(false).catchError((_) => null);
+      for (final p in _room?.remoteParticipants.values ?? const <RemoteParticipant>[]) {
+        for (final pub in p.audioTrackPublications) {
+          try {
+            pub.track?.mediaStreamTrack.enabled = false;
+          } catch (_) {}
+        }
+      }
       if (_activeCallType == 'VIDEO' && _myRevealConsent) {
         setState(() {
           _myRevealConsent = false;
@@ -246,6 +257,13 @@ class _ActiveCallScreenState extends State<ActiveCallScreen>
     } else if (state == AppLifecycleState.resumed) {
       SecurityBridge.setSecureScreen(true);
       _room?.localParticipant?.setMicrophoneEnabled(!_muted).catchError((_) => null);
+      for (final p in _room?.remoteParticipants.values ?? const <RemoteParticipant>[]) {
+        for (final pub in p.audioTrackPublications) {
+          try {
+            pub.track?.mediaStreamTrack.enabled = true;
+          } catch (_) {}
+        }
+      }
     }
   }
 
@@ -1664,6 +1682,8 @@ class _ActiveCallScreenState extends State<ActiveCallScreen>
                       ),
                     ],
                   ),
+                  const SizedBox(height: 10),
+                  const SafetyMarqueeTicker(),
 
                   // Notifications when triggered
                   if (_incomingGift != null) ...[
