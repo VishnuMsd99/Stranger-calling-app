@@ -46,6 +46,9 @@ export interface SparkItem {
   createdAt: string;
   viewedByMe: boolean;
   viewCount?: number;
+  myReaction?: string | null;
+  reactionCount?: number;
+  reactions?: Array<{ emoji: string; count: number }>;
 }
 
 export interface ProfileFollowerEntry {
@@ -1143,13 +1146,36 @@ export function SparksViewerModal({
   const [idx, setIdx] = useState(initialIndex);
   const spark = sparks[idx];
   const isMine = meId === host.id;
+  const [myReaction, setMyReaction] = useState<string | null>(spark?.myReaction ?? null);
+  const [reactions, setReactions] = useState<Array<{ emoji: string; count: number }>>(spark?.reactions ?? []);
+  const [reactionCount, setReactionCount] = useState<number>(spark?.reactionCount ?? 0);
 
   useEffect(() => {
     if (!spark) return;
+    setMyReaction(spark.myReaction ?? null);
+    setReactions(spark.reactions ?? []);
+    setReactionCount(spark.reactionCount ?? 0);
     apiFetch(`/api/profiles/sparks/${spark.id}/view`, { method: 'POST' }, token).catch(() => undefined);
   }, [spark, token]);
 
   if (!spark) return null;
+
+  const handleReact = async (emoji: string) => {
+    const res = await apiFetch<{
+      myReaction: string | null;
+      reactionCount: number;
+      reactions: Array<{ emoji: string; count: number }>;
+    }>(
+      `/api/profiles/sparks/${spark.id}/react`,
+      { method: 'POST', body: JSON.stringify({ emoji }) },
+      token
+    ).catch(() => null);
+    if (res) {
+      setMyReaction(res.myReaction);
+      setReactionCount(res.reactionCount);
+      setReactions(res.reactions);
+    }
+  };
 
   const toneClass =
     spark.bgTone === 'rose'
@@ -1231,31 +1257,65 @@ export function SparksViewerModal({
           )}
         </div>
 
-        <div className="flex items-center justify-between">
-          <button
-            type="button"
-            disabled={idx === 0}
-            onClick={() => setIdx((i) => Math.max(0, i - 1))}
-            className="rounded-full bg-white/15 p-2 disabled:opacity-30"
-          >
-            <ChevronLeft className="h-5 w-5" />
-          </button>
-          {isMine ? (
-            <span className="inline-flex items-center gap-1 rounded-full bg-white/15 px-3 py-1 text-xs font-bold">
-              <Eye className="h-3.5 w-3.5" /> Seen by {spark.viewCount ?? 0}
-            </span>
-          ) : (
-            <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-white/80">
-              <Heart className="h-3 w-3" /> Private 24h Vibe
-            </span>
-          )}
-          <button
-            type="button"
-            onClick={() => (idx + 1 < sparks.length ? setIdx((i) => i + 1) : onClose())}
-            className="rounded-full bg-white/15 p-2"
-          >
-            <ChevronRight className="h-5 w-5" />
-          </button>
+        <div className="space-y-3">
+          {!isMine ? (
+            <div className="flex justify-center">
+              <div className="inline-flex items-center gap-1 rounded-full border border-white/25 bg-white/15 px-2.5 py-1.5 backdrop-blur-sm">
+                {(['❤️', '🔥', '😍', '👏', '😂', '✨'] as const).map((emoji) => {
+                  const selected = myReaction === emoji;
+                  const count = reactions.find((r) => r.emoji === emoji)?.count ?? 0;
+                  return (
+                    <button
+                      key={emoji}
+                      type="button"
+                      onClick={() => handleReact(emoji)}
+                      className={`btn-press inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-base transition ${
+                        selected ? 'bg-white text-[#161224]' : 'hover:bg-white/20'
+                      }`}
+                    >
+                      <span>{emoji}</span>
+                      {count > 0 && <span className="text-[11px] font-extrabold">{count}</span>}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          ) : reactions.length > 0 ? (
+            <div className="flex flex-wrap justify-center gap-1.5">
+              {reactions.map((r) => (
+                <span key={r.emoji} className="rounded-full bg-white/15 px-2.5 py-1 text-xs font-extrabold">
+                  {r.emoji} {r.count}
+                </span>
+              ))}
+            </div>
+          ) : null}
+
+          <div className="flex items-center justify-between">
+            <button
+              type="button"
+              disabled={idx === 0}
+              onClick={() => setIdx((i) => Math.max(0, i - 1))}
+              className="rounded-full bg-white/15 p-2 disabled:opacity-30"
+            >
+              <ChevronLeft className="h-5 w-5" />
+            </button>
+            {isMine ? (
+              <span className="inline-flex items-center gap-1 rounded-full bg-white/15 px-3 py-1 text-xs font-bold">
+                <Eye className="h-3.5 w-3.5" /> Seen by {spark.viewCount ?? 0} · {reactionCount} reactions
+              </span>
+            ) : (
+              <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-white/80">
+                <Heart className="h-3 w-3" /> Private 24h Vibe
+              </span>
+            )}
+            <button
+              type="button"
+              onClick={() => (idx + 1 < sparks.length ? setIdx((i) => i + 1) : onClose())}
+              className="rounded-full bg-white/15 p-2"
+            >
+              <ChevronRight className="h-5 w-5" />
+            </button>
+          </div>
         </div>
       </div>
     </div>

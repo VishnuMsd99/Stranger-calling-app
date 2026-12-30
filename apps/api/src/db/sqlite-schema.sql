@@ -307,3 +307,11 @@ CREATE TABLE IF NOT EXISTS spark_views (
   viewed_at TEXT NOT NULL,
   PRIMARY KEY (spark_id, viewer_id)
 );
+
+CREATE TABLE IF NOT EXISTS spark_reactions (
+  spark_id TEXT NOT NULL REFERENCES host_sparks(id) ON DELETE CASCADE,
+  reactor_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  emoji TEXT NOT NULL,
+  reacted_at TEXT NOT NULL,
+  PRIMARY KEY (spark_id, reactor_id)
+);

@@ -1123,6 +1123,22 @@ class AppState extends ChangeNotifier {
     } catch (_) {}
   }
 
+  Future<Map<String, dynamic>> reactToSpark(String sparkId, String emoji) async {
+    final t = token;
+    if (t == null) throw const ApiException('Sign in required', 401);
+    if (t == 'preview-demo-token') {
+      return {
+        'reacted': true,
+        'myReaction': emoji,
+        'reactionCount': 1,
+        'reactions': [
+          {'emoji': emoji, 'count': 1},
+        ],
+      };
+    }
+    return profileRepo.reactToSpark(t, sparkId, emoji);
+  }
+
   Future<void> refreshHostLeaderboard({bool notify = true}) async {
     final t = token;
     if (t == null || t == 'preview-demo-token') return;

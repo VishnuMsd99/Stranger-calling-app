@@ -31,17 +31,88 @@ class SparksViewerPage extends StatefulWidget {
 }
 
 class _SparksViewerPageState extends State<SparksViewerPage> {
+  static const _reactionEmojis = ['❤️', '🔥', '😍', '👏', '😂', '✨'];
+
   late int _index;
   AudioPlayer? _audioPlayer;
   StreamSubscription<void>? _completeSub;
   bool _playingAudio = false;
   bool _deleting = false;
+  final Map<String, String?> _myReactions = {};
+  final Map<String, int> _reactionTotals = {};
+  final Map<String, List<SparkReactionCount>> _reactionBreakdowns = {};
+  String? _floatingReaction;
 
   @override
   void initState() {
     super.initState();
+    for (final s in widget.sparks) {
+      _myReactions[s.id] = s.myReaction;
+      _reactionTotals[s.id] = s.reactionCount;
+      _reactionBreakdowns[s.id] = s.reactions;
+    }
     _index = widget.initialIndex.clamp(0, widget.sparks.isEmpty ? 0 : widget.sparks.length - 1);
     _markCurrentViewed();
+  }
+
+  Future<void> _sendReaction(SparkItem spark, String emoji) async {
+    final prevMine = _myReactions[spark.id];
+    final prevTotal = _reactionTotals[spark.id] ?? 0;
+    final prevBreakdown = List<SparkReactionCount>.from(_reactionBreakdowns[spark.id] ?? const []);
+    final nextMine = prevMine == emoji ? null : emoji;
+
+    // Optimistic update
+    final map = <String, int>{for (final r in prevBreakdown) r.emoji: r.count};
+    if (prevMine != null && map.containsKey(prevMine)) {
+      map[prevMine] = (map[prevMine]! - 1).clamp(0, 999999);
+      if (map[prevMine] == 0) map.remove(prevMine);
+    }
+    if (nextMine != null) {
+      map[nextMine] = (map[nextMine] ?? 0) + 1;
+    }
+    final nextBreakdown = map.entries
+        .map((e) => SparkReactionCount(emoji: e.key, count: e.value))
+        .toList()
+      ..sort((a, b) => b.count.compareTo(a.count));
+    final nextTotal = nextBreakdown.fold<int>(0, (sum, r) => sum + r.count);
+
+    setState(() {
+      _myReactions[spark.id] = nextMine;
+      _reactionTotals[spark.id] = nextTotal;
+      _reactionBreakdowns[spark.id] = nextBreakdown;
+      if (nextMine != null) _floatingReaction = nextMine;
+    });
+    if (nextMine != null) {
+      Future<void>.delayed(const Duration(milliseconds: 900), () {
+        if (mounted && _floatingReaction == nextMine) {
+          setState(() => _floatingReaction = null);
+        }
+      });
+    }
+
+    try {
+      final res = await widget.appState.reactToSpark(spark.id, emoji);
+      if (!mounted) return;
+      final serverBreakdown = (res['reactions'] as List<dynamic>? ?? [])
+          .whereType<Map<String, dynamic>>()
+          .map(SparkReactionCount.fromJson)
+          .toList();
+      setState(() {
+        _myReactions[spark.id] = res['myReaction'] as String?;
+        _reactionTotals[spark.id] = (res['reactionCount'] as num?)?.toInt() ?? nextTotal;
+        if (serverBreakdown.isNotEmpty || _reactionTotals[spark.id] == 0) {
+          _reactionBreakdowns[spark.id] = serverBreakdown;
+        }
+      });
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _myReactions[spark.id] = prevMine;
+        _reactionTotals[spark.id] = prevTotal;
+        _reactionBreakdowns[spark.id] = prevBreakdown;
+      });
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(e.toString())));
+    }
   }
 
   @override
@@ -164,30 +235,23 @@ class _SparksViewerPageState extends State<SparksViewerPage> {
 
     final spark = widget.sparks[_index];
     final isMine = widget.appState.me?.id == widget.host.id;
+    final myReaction = _myReactions[spark.id];
+    final reactionTotal = _reactionTotals[spark.id] ?? spark.reactionCount;
+    final reactionBreakdown = _reactionBreakdowns[spark.id] ?? spark.reactions;
 
     return Scaffold(
       backgroundColor: AppColors.darkCallBg,
       body: SafeArea(
-        child: GestureDetector(
-          behavior: HitTestBehavior.opaque,
-          onTapUp: (details) {
-            final width = MediaQuery.of(context).size.width;
-            if (details.globalPosition.dx < width * 0.3) {
-              _prev();
-            } else {
-              _next();
-            }
-          },
-          child: Container(
-            decoration: BoxDecoration(
-              gradient: LinearGradient(
-                begin: Alignment.topLeft,
-                end: Alignment.bottomRight,
-                colors: _bgGradient(spark.bgTone),
-              ),
+        child: Container(
+          decoration: BoxDecoration(
+            gradient: LinearGradient(
+              begin: Alignment.topLeft,
+              end: Alignment.bottomRight,
+              colors: _bgGradient(spark.bgTone),
             ),
-            child: Column(
-              children: [
+          ),
+          child: Column(
+            children: [
                 // Top segment progress bars
                 Padding(
                   padding: const EdgeInsets.fromLTRB(12, 10, 12, 8),
@@ -285,83 +349,196 @@ class _SparksViewerPageState extends State<SparksViewerPage> {
                   ),
                 ),
 
-                // Main Content Stage
+                // Main Content Stage (tap left/right to navigate Vibes)
                 Expanded(
-                  child: Center(
-                    child: Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 22),
-                      child: Column(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          if (spark.mediaType == 'IMAGE' && spark.mediaUrl != null && spark.mediaUrl!.isNotEmpty) ...[
-                            ClipRRect(
-                              borderRadius: BorderRadius.circular(24),
-                              child: ConstrainedBox(
-                                constraints: BoxConstraints(
-                                  maxHeight: MediaQuery.of(context).size.height * 0.52,
-                                ),
-                                child: spark.mediaUrl!.startsWith('data:image/')
-                                    ? Image.memory(
-                                        base64Decode(spark.mediaUrl!.split(',').last),
-                                        fit: BoxFit.contain,
-                                      )
-                                    : Image.network(spark.mediaUrl!, fit: BoxFit.contain),
-                              ),
-                            ),
-                            if (spark.caption.isNotEmpty) const SizedBox(height: 16),
-                          ],
-                          if (spark.mediaType == 'AUDIO' && spark.mediaUrl != null) ...[
-                            GestureDetector(
-                              onTap: () => _playAudio(spark.mediaUrl!),
-                              child: Container(
-                                padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 20),
-                                decoration: BoxDecoration(
-                                  color: Colors.white.withValues(alpha: 0.14),
-                                  borderRadius: BorderRadius.circular(28),
-                                  border: Border.all(color: Colors.white.withValues(alpha: 0.3)),
-                                ),
-                                child: Column(
-                                  children: [
-                                    Icon(
-                                      _playingAudio ? Icons.pause_circle_filled_rounded : Icons.play_circle_filled_rounded,
-                                      size: 62,
-                                      color: Colors.white,
+                  child: GestureDetector(
+                    behavior: HitTestBehavior.opaque,
+                    onTapUp: (details) {
+                      final width = MediaQuery.of(context).size.width;
+                      if (details.globalPosition.dx < width * 0.3) {
+                        _prev();
+                      } else {
+                        _next();
+                      }
+                    },
+                    child: Stack(
+                      alignment: Alignment.center,
+                      children: [
+                        Center(
+                          child: Padding(
+                            padding: const EdgeInsets.symmetric(horizontal: 22),
+                            child: Column(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                if (spark.mediaType == 'IMAGE' && spark.mediaUrl != null && spark.mediaUrl!.isNotEmpty) ...[
+                                  ClipRRect(
+                                    borderRadius: BorderRadius.circular(24),
+                                    child: ConstrainedBox(
+                                      constraints: BoxConstraints(
+                                        maxHeight: MediaQuery.of(context).size.height * 0.52,
+                                      ),
+                                      child: spark.mediaUrl!.startsWith('data:image/')
+                                          ? Image.memory(
+                                              base64Decode(spark.mediaUrl!.split(',').last),
+                                              fit: BoxFit.contain,
+                                            )
+                                          : Image.network(spark.mediaUrl!, fit: BoxFit.contain),
                                     ),
-                                    const SizedBox(height: 10),
-                                    Text(
-                                      _playingAudio ? 'Playing Voice Vibe...' : 'Tap to hear Voice Vibe',
-                                      style: const TextStyle(
-                                        color: Colors.white,
-                                        fontSize: 15,
-                                        fontWeight: FontWeight.w800,
+                                  ),
+                                  if (spark.caption.isNotEmpty) const SizedBox(height: 16),
+                                ],
+                                if (spark.mediaType == 'AUDIO' && spark.mediaUrl != null) ...[
+                                  GestureDetector(
+                                    onTap: () => _playAudio(spark.mediaUrl!),
+                                    child: Container(
+                                      padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 20),
+                                      decoration: BoxDecoration(
+                                        color: Colors.white.withValues(alpha: 0.14),
+                                        borderRadius: BorderRadius.circular(28),
+                                        border: Border.all(color: Colors.white.withValues(alpha: 0.3)),
+                                      ),
+                                      child: Column(
+                                        children: [
+                                          Icon(
+                                            _playingAudio ? Icons.pause_circle_filled_rounded : Icons.play_circle_filled_rounded,
+                                            size: 62,
+                                            color: Colors.white,
+                                          ),
+                                          const SizedBox(height: 10),
+                                          Text(
+                                            _playingAudio ? 'Playing Voice Vibe...' : 'Tap to hear Voice Vibe',
+                                            style: const TextStyle(
+                                              color: Colors.white,
+                                              fontSize: 15,
+                                              fontWeight: FontWeight.w800,
+                                            ),
+                                          ),
+                                        ],
                                       ),
                                     ),
-                                  ],
+                                  ),
+                                  if (spark.caption.isNotEmpty) const SizedBox(height: 16),
+                                ],
+                                if (spark.caption.isNotEmpty)
+                                  Text(
+                                    spark.caption,
+                                    textAlign: TextAlign.center,
+                                    style: TextStyle(
+                                      color: Colors.white,
+                                      fontSize: spark.mediaType == 'TEXT' ? 24 : 16,
+                                      fontWeight: spark.mediaType == 'TEXT' ? FontWeight.w800 : FontWeight.w600,
+                                      height: 1.38,
+                                    ),
+                                  ),
+                              ],
+                            ),
+                          ),
+                        ),
+                        if (_floatingReaction != null)
+                          IgnorePointer(
+                            child: TweenAnimationBuilder<double>(
+                              key: ValueKey('pop-${spark.id}-$_floatingReaction'),
+                              tween: Tween(begin: 0.7, end: 1.3),
+                              duration: const Duration(milliseconds: 350),
+                              curve: Curves.elasticOut,
+                              builder: (_, scale, child) => Transform.scale(scale: scale, child: child),
+                              child: Container(
+                                padding: const EdgeInsets.all(18),
+                                decoration: BoxDecoration(
+                                  color: Colors.black.withValues(alpha: 0.35),
+                                  shape: BoxShape.circle,
                                 ),
+                                child: Text(_floatingReaction!, style: const TextStyle(fontSize: 56)),
                               ),
                             ),
-                            if (spark.caption.isNotEmpty) const SizedBox(height: 16),
-                          ],
-                          if (spark.caption.isNotEmpty)
-                            Text(
-                              spark.caption,
-                              textAlign: TextAlign.center,
-                              style: TextStyle(
-                                color: Colors.white,
-                                fontSize: spark.mediaType == 'TEXT' ? 24 : 16,
-                                fontWeight: spark.mediaType == 'TEXT' ? FontWeight.w800 : FontWeight.w600,
-                                height: 1.38,
-                              ),
-                            ),
-                        ],
-                      ),
+                          ),
+                      ],
                     ),
+                  ),
+                ),
+
+                // Emoji Reaction Strip (No comments — quick 1-tap emoji reactions)
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      if (!isMine)
+                        Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                          decoration: BoxDecoration(
+                            color: Colors.white.withValues(alpha: 0.14),
+                            borderRadius: BorderRadius.circular(999),
+                            border: Border.all(color: Colors.white.withValues(alpha: 0.22)),
+                          ),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: _reactionEmojis.map((emoji) {
+                              final selected = myReaction == emoji;
+                              final count = reactionBreakdown
+                                  .where((r) => r.emoji == emoji)
+                                  .fold<int>(0, (s, r) => s + r.count);
+                              return Padding(
+                                padding: const EdgeInsets.symmetric(horizontal: 2),
+                                child: InkWell(
+                                  borderRadius: BorderRadius.circular(999),
+                                  onTap: () => _sendReaction(spark, emoji),
+                                  child: AnimatedContainer(
+                                    duration: const Duration(milliseconds: 160),
+                                    padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 5),
+                                    decoration: BoxDecoration(
+                                      color: selected ? Colors.white : Colors.transparent,
+                                      borderRadius: BorderRadius.circular(999),
+                                    ),
+                                    child: Row(
+                                      mainAxisSize: MainAxisSize.min,
+                                      children: [
+                                        Text(emoji, style: const TextStyle(fontSize: 18)),
+                                        if (count > 0) ...[
+                                          const SizedBox(width: 3),
+                                          Text(
+                                            '$count',
+                                            style: TextStyle(
+                                              fontSize: 11,
+                                              fontWeight: FontWeight.w800,
+                                              color: selected ? AppColors.primaryPlum : Colors.white,
+                                            ),
+                                          ),
+                                        ],
+                                      ],
+                                    ),
+                                  ),
+                                ),
+                              );
+                            }).toList(),
+                          ),
+                        )
+                      else if (reactionBreakdown.isNotEmpty)
+                        Wrap(
+                          spacing: 6,
+                          runSpacing: 6,
+                          alignment: WrapAlignment.center,
+                          children: reactionBreakdown.map((r) {
+                            return Container(
+                              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                              decoration: BoxDecoration(
+                                color: Colors.white.withValues(alpha: 0.16),
+                                borderRadius: BorderRadius.circular(999),
+                              ),
+                              child: Text(
+                                '${r.emoji} ${r.count}',
+                                style: const TextStyle(color: Colors.white, fontSize: 12, fontWeight: FontWeight.w800),
+                              ),
+                            );
+                          }).toList(),
+                        ),
+                    ],
                   ),
                 ),
 
                 // Footer Action Bar
                 Padding(
-                  padding: const EdgeInsets.fromLTRB(16, 8, 16, 18),
+                  padding: const EdgeInsets.fromLTRB(16, 4, 16, 18),
                   child: (isMine || (widget.appState.me?.isFemale ?? false))
                       ? Container(
                           padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
@@ -375,7 +552,9 @@ class _SparksViewerPageState extends State<SparksViewerPage> {
                               const Icon(Icons.visibility_outlined, size: 16, color: Colors.white),
                               const SizedBox(width: 6),
                               Text(
-                                'Seen by ${spark.viewCount ?? 0} approved followers · 24h Private Vibe',
+                                isMine
+                                    ? 'Seen by ${spark.viewCount ?? 0} · $reactionTotal reactions'
+                                    : 'Private 24h Vibe',
                                 style: const TextStyle(color: Colors.white, fontSize: 12, fontWeight: FontWeight.w700),
                               ),
                             ],
@@ -429,7 +608,6 @@ class _SparksViewerPageState extends State<SparksViewerPage> {
             ),
           ),
         ),
-      ),
     );
   }
 }

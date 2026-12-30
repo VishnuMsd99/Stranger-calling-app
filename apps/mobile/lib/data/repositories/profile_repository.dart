@@ -93,4 +93,12 @@ class ProfileRepository {
   Future<void> markSparkViewed(String token, String sparkId) async {
     await _api.postJson('/api/profiles/sparks/$sparkId/view', token: token);
   }
+
+  Future<Map<String, dynamic>> reactToSpark(String token, String sparkId, String emoji) {
+    return _api.postJson(
+      '/api/profiles/sparks/$sparkId/react',
+      token: token,
+      body: {'emoji': emoji},
+    );
+  }
 }

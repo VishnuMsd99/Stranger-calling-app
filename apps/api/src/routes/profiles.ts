@@ -246,6 +246,86 @@ profilesRouter.post('/sparks/:sparkId/view', requireUser, async (req: Authentica
   res.json({ viewed: true });
 });
 
+const ALLOWED_SPARK_REACTIONS = ['❤️', '🔥', '😍', '👏', '😂', '✨'] as const;
+
+// React with an emoji on an unlocked Vibe (no comments; toggle off if tapping same emoji)
+profilesRouter.post('/sparks/:sparkId/react', requireUser, async (req: AuthenticatedRequest, res) => {
+  try {
+    const body = z
+      .object({
+        emoji: z.enum(ALLOWED_SPARK_REACTIONS),
+      })
+      .parse(req.body);
+
+    const me = req.user!;
+    const sparkId = String(req.params.sparkId);
+    const spark = await db.queryOne<{ id: string; host_id: string; expires_at: string }>(
+      'SELECT id, host_id, expires_at FROM host_sparks WHERE id = $1',
+      [sparkId]
+    );
+    if (!spark || spark.expires_at <= new Date().toISOString()) {
+      res.status(404).json({ error: 'Vibe not found or expired' });
+      return;
+    }
+
+    if (spark.host_id !== me.id) {
+      const follow = await db.queryOne<{ status: string }>(
+        "SELECT status FROM user_follows WHERE follower_id = $1 AND following_id = $2 AND status = 'ACCEPTED'",
+        [me.id, spark.host_id]
+      );
+      if (!follow || (await isBlockedBetween(me.id, spark.host_id))) {
+        res.status(403).json({ error: 'Follow request must be accepted before reacting to this Vibe.' });
+        return;
+      }
+    }
+
+    const existing = await db.queryOne<{ emoji: string }>(
+      'SELECT emoji FROM spark_reactions WHERE spark_id = $1 AND reactor_id = $2',
+      [sparkId, me.id]
+    );
+
+    let myReaction: string | null = body.emoji;
+    if (existing?.emoji === body.emoji) {
+      await db.execute('DELETE FROM spark_reactions WHERE spark_id = $1 AND reactor_id = $2', [sparkId, me.id]);
+      myReaction = null;
+    } else {
+      await db.execute(
+        `INSERT INTO spark_reactions (spark_id, reactor_id, emoji, reacted_at)
+         VALUES ($1, $2, $3, $4)
+         ON CONFLICT (spark_id, reactor_id) DO UPDATE SET emoji = EXCLUDED.emoji, reacted_at = EXCLUDED.reacted_at`,
+        [sparkId, me.id, body.emoji, new Date().toISOString()]
+      );
+    }
+
+    const aggRows = await db.query<{ emoji: string; cnt: number | string }>(
+      'SELECT emoji, COUNT(*) AS cnt FROM spark_reactions WHERE spark_id = $1 GROUP BY emoji',
+      [sparkId]
+    );
+    const reactions = aggRows
+      .map((r) => ({ emoji: r.emoji, count: Number(r.cnt ?? 0) }))
+      .sort((a, b) => b.count - a.count);
+    const reactionCount = reactions.reduce((sum, r) => sum + r.count, 0);
+
+    if (myReaction && spark.host_id !== me.id) {
+      emitToUser(spark.host_id, 'push:notice', {
+        type: 'VIBE_REACTION',
+        title: 'New Vibe Reaction',
+        body: `${me.nickname} reacted ${myReaction} to your Vibe`,
+        targetTab: 0,
+      });
+    }
+
+    res.json({
+      reacted: Boolean(myReaction),
+      myReaction,
+      reactionCount,
+      reactions,
+    });
+  } catch (err) {
+    res.status(400).json({ error: err instanceof Error ? err.message : 'Failed to react to Vibe' });
+  }
+});
+
 // Manage Incoming Follow Requests, Accepted Followers & Following
 profilesRouter.get('/me/follow-requests', requireUser, async (req: AuthenticatedRequest, res) => {
   const me = req.user!;
@@ -590,11 +670,15 @@ profilesRouter.get('/:userId', requireUser, async (req: AuthenticatedRequest, re
     createdAt: string;
     viewedByMe: boolean;
     viewCount?: number;
+    myReaction: string | null;
+    reactionCount: number;
+    reactions: Array<{ emoji: string; count: number }>;
   }> = [];
 
   if (target.gender === 'FEMALE' && isUnlocked && activeSparks.length > 0) {
     const sparkIds = activeSparks.map((s) => s.id);
-    const [myViews, viewCounts] = await Promise.all([
+    const inClause = sparkIds.map((_, i) => `$${i + 1}`).join(', ');
+    const [myViews, viewCounts, myReactions, reactionAggs] = await Promise.all([
       db.query<{ spark_id: string }>(
         `SELECT spark_id FROM spark_views WHERE viewer_id = $1 AND spark_id IN (${sparkIds
           .map((_, i) => `$${i + 2}`)
@@ -603,27 +687,49 @@ profilesRouter.get('/:userId', requireUser, async (req: AuthenticatedRequest, re
       ),
       target.id === me.id
         ? db.query<{ spark_id: string; cnt: number | string }>(
-            `SELECT spark_id, COUNT(*) AS cnt FROM spark_views WHERE spark_id IN (${sparkIds
-              .map((_, i) => `$${i + 1}`)
-              .join(', ')}) GROUP BY spark_id`,
+            `SELECT spark_id, COUNT(*) AS cnt FROM spark_views WHERE spark_id IN (${inClause}) GROUP BY spark_id`,
             sparkIds
           )
         : Promise.resolve([] as Array<{ spark_id: string; cnt: number | string }>),
+      db.query<{ spark_id: string; emoji: string }>(
+        `SELECT spark_id, emoji FROM spark_reactions WHERE reactor_id = $1 AND spark_id IN (${sparkIds
+          .map((_, i) => `$${i + 2}`)
+          .join(', ')})`,
+        [me.id, ...sparkIds]
+      ),
+      db.query<{ spark_id: string; emoji: string; cnt: number | string }>(
+        `SELECT spark_id, emoji, COUNT(*) AS cnt FROM spark_reactions WHERE spark_id IN (${inClause}) GROUP BY spark_id, emoji`,
+        sparkIds
+      ),
     ]);
     const myViewSet = new Set(myViews.map((v) => v.spark_id));
     const countMap = new Map(viewCounts.map((c) => [c.spark_id, Number(c.cnt ?? 0)]));
+    const myReactionMap = new Map(myReactions.map((r) => [r.spark_id, r.emoji]));
+    const reactionGroupMap = new Map<string, Array<{ emoji: string; count: number }>>();
+    for (const r of reactionAggs) {
+      const list = reactionGroupMap.get(r.spark_id) ?? [];
+      list.push({ emoji: r.emoji, count: Number(r.cnt ?? 0) });
+      reactionGroupMap.set(r.spark_id, list);
+    }
 
-    sparkItems = activeSparks.map((s) => ({
-      id: s.id,
-      mediaType: s.media_type,
-      caption: s.caption,
-      mediaUrl: s.media_url,
-      bgTone: s.bg_tone,
-      expiresAt: s.expires_at,
-      createdAt: s.created_at,
-      viewedByMe: target.id === me.id || myViewSet.has(s.id),
-      ...(target.id === me.id ? { viewCount: countMap.get(s.id) ?? 0 } : {}),
-    }));
+    sparkItems = activeSparks.map((s) => {
+      const reactions = (reactionGroupMap.get(s.id) ?? []).sort((a, b) => b.count - a.count);
+      const reactionCount = reactions.reduce((sum, r) => sum + r.count, 0);
+      return {
+        id: s.id,
+        mediaType: s.media_type,
+        caption: s.caption,
+        mediaUrl: s.media_url,
+        bgTone: s.bg_tone,
+        expiresAt: s.expires_at,
+        createdAt: s.created_at,
+        viewedByMe: target.id === me.id || myViewSet.has(s.id),
+        ...(target.id === me.id ? { viewCount: countMap.get(s.id) ?? 0 } : {}),
+        myReaction: myReactionMap.get(s.id) ?? null,
+        reactionCount,
+        reactions,
+      };
+    });
   }
 
   const ratingCount = Number(ratingAggRow?.rating_count ?? 0);

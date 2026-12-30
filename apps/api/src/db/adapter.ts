@@ -108,6 +108,15 @@ export class AppDatabase implements DbRunner {
       await this.pgPool.query(
         "UPDATE users SET is_busy = 0 WHERE is_busy = 1 AND id NOT IN (SELECT caller_id FROM calls WHERE status IN ('RINGING', 'ACTIVE') UNION SELECT callee_id FROM calls WHERE status IN ('RINGING', 'ACTIVE'))"
       );
+      await this.pgPool.query(
+        `CREATE TABLE IF NOT EXISTS spark_reactions (
+          spark_id TEXT NOT NULL REFERENCES host_sparks(id) ON DELETE CASCADE,
+          reactor_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+          emoji TEXT NOT NULL,
+          reacted_at TEXT NOT NULL,
+          PRIMARY KEY (spark_id, reactor_id)
+        )`
+      );
       this.runner = new PostgresRunner(this.pgPool);
       return;
     }
@@ -164,6 +173,15 @@ export class AppDatabase implements DbRunner {
         "UPDATE users SET is_busy = 0 WHERE is_busy = 1 AND id NOT IN (SELECT caller_id FROM calls WHERE status IN ('RINGING', 'ACTIVE') UNION SELECT callee_id FROM calls WHERE status IN ('RINGING', 'ACTIVE'))"
       )
       .run();
+    this.sqliteDb.exec(
+      `CREATE TABLE IF NOT EXISTS spark_reactions (
+        spark_id TEXT NOT NULL REFERENCES host_sparks(id) ON DELETE CASCADE,
+        reactor_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        emoji TEXT NOT NULL,
+        reacted_at TEXT NOT NULL,
+        PRIMARY KEY (spark_id, reactor_id)
+      )`
+    );
     this.runner = new SqliteRunner(this.sqliteDb);
   }
 

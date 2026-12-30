@@ -33,6 +33,7 @@ import 'package:webtooliner_mobile/ui/features/home/notifications_page.dart';
 import 'package:webtooliner_mobile/ui/features/home/pin_favorites_tab.dart';
 import 'package:webtooliner_mobile/ui/features/home/profile_tab.dart';
 import 'package:webtooliner_mobile/ui/features/home/wallet_studio_tab.dart';
+import 'package:webtooliner_mobile/ui/features/profile/sparks_viewer_page.dart';
 
 SelfProfile _makeSelf({required String id, required String gender, required String nickname}) {
   return SelfProfile(
@@ -2744,6 +2745,78 @@ void main() {
     expect(find.text('01:15'), findsOneWidget);
     expect(find.text('60 ♥'), findsOneWidget);
     expect(find.text('440 ♥'), findsOneWidget);
+
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pump();
+    state.dispose();
+  });
+
+  testWidgets('SparksViewerPage opens full screen with X close and sends emoji reaction without comments',
+      (tester) async {
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.reset);
+
+    String? capturedEmoji;
+    final mockClient = MockClient((req) async {
+      if (req.url.path.endsWith('/react')) {
+        final decoded = jsonDecode(req.body) as Map<String, dynamic>;
+        capturedEmoji = decoded['emoji'] as String?;
+        return http.Response(
+          jsonEncode({
+            'reacted': true,
+            'myReaction': capturedEmoji,
+            'reactionCount': 1,
+            'reactions': [
+              {'emoji': capturedEmoji, 'count': 1},
+            ],
+          }),
+          200,
+          headers: {'content-type': 'application/json'},
+        );
+      }
+      return http.Response(jsonEncode({'viewed': true}), 200);
+    });
+
+    final state = AppState(apiClient: ApiClient(baseUrl: 'http://127.0.0.1:0', client: mockClient))
+      ..initialized = true
+      ..token = 'jwt-vibe-react'
+      ..me = _makeSelf(id: 'm-viewer-1', gender: 'MALE', nickname: 'Arjun_99');
+
+    final host = _makePeer(id: 'f-vibe-host', gender: 'FEMALE', nickname: 'Nila_M');
+    const spark = SparkItem(
+      id: 'spark-react-1',
+      mediaType: 'TEXT',
+      caption: 'Evening tea & music!',
+      bgTone: 'plum',
+      expiresAt: '2026-12-31T22:00:00.000Z',
+      createdAt: '2026-12-30T21:00:00.000Z',
+      viewedByMe: false,
+    );
+
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: buildWebtoolinerTheme(),
+        home: SparksViewerPage(
+          appState: state,
+          host: host,
+          sparks: const [spark],
+        ),
+      ),
+    );
+    await tester.pump();
+
+    expect(find.byIcon(Icons.close_rounded), findsOneWidget);
+    expect(find.byType(TextField), findsNothing);
+    expect(find.text('❤️'), findsOneWidget);
+    expect(find.text('🔥'), findsOneWidget);
+
+    await tester.tap(find.text('🔥'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 950));
+
+    expect(capturedEmoji, '🔥');
+    expect(find.text('1'), findsOneWidget);
 
     await tester.pumpWidget(const SizedBox.shrink());
     await tester.pump();

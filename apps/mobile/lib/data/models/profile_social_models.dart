@@ -61,6 +61,23 @@ class SparkFeedEntry {
   }
 }
 
+class SparkReactionCount {
+  final String emoji;
+  final int count;
+
+  const SparkReactionCount({
+    required this.emoji,
+    required this.count,
+  });
+
+  factory SparkReactionCount.fromJson(Map<String, dynamic> json) {
+    return SparkReactionCount(
+      emoji: (json['emoji'] as String?) ?? '❤️',
+      count: _toIntVal(json['count']),
+    );
+  }
+}
+
 class SparkItem {
   final String id;
   final String mediaType; // 'TEXT' | 'AUDIO' | 'IMAGE'
@@ -71,6 +88,9 @@ class SparkItem {
   final String createdAt;
   final bool viewedByMe;
   final int? viewCount;
+  final String? myReaction;
+  final int reactionCount;
+  final List<SparkReactionCount> reactions;
 
   const SparkItem({
     required this.id,
@@ -82,6 +102,9 @@ class SparkItem {
     required this.createdAt,
     required this.viewedByMe,
     this.viewCount,
+    this.myReaction,
+    this.reactionCount = 0,
+    this.reactions = const [],
   });
 
   factory SparkItem.fromJson(Map<String, dynamic> json) {
@@ -95,6 +118,12 @@ class SparkItem {
       createdAt: (json['createdAt'] as String?) ?? '',
       viewedByMe: _toBoolVal(json['viewedByMe']),
       viewCount: json['viewCount'] == null ? null : _toIntVal(json['viewCount']),
+      myReaction: json['myReaction'] as String?,
+      reactionCount: _toIntVal(json['reactionCount']),
+      reactions: (json['reactions'] as List<dynamic>? ?? [])
+          .whereType<Map<String, dynamic>>()
+          .map(SparkReactionCount.fromJson)
+          .toList(),
     );
   }
 }
