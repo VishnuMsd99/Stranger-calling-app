@@ -315,8 +315,8 @@ class _AuthScreenState extends State<AuthScreen> with TickerProviderStateMixin {
                         const SizedBox(width: 10),
                         Expanded(
                           child: _GenderChoiceCard(
-                            title: 'Girl / Free',
-                            subtitle: 'Host · Earn per minute',
+                            title: 'Girl / Female',
+                            subtitle: 'Host · Verified voice profile',
                             icon: Icons.mic_rounded,
                             selected: pickedGender == 'FEMALE',
                             accent: AppColors.coral,
@@ -368,7 +368,7 @@ class _AuthScreenState extends State<AuthScreen> with TickerProviderStateMixin {
                                     ),
                                   ),
                                   Text(
-                                    'Adults-only community · Hosts complete KYC before earning',
+                                    'Adults-only community · Voice verification for hosts',
                                     style: TextStyle(fontSize: 11, color: AppColors.textMuted),
                                   ),
                                 ],
@@ -1195,8 +1195,8 @@ class _AuthScreenState extends State<AuthScreen> with TickerProviderStateMixin {
                               icon: Icons.verified_outlined,
                               iconBg: AppColors.coralBg,
                               iconColor: AppColors.coral,
-                              title: 'Hosts Earn Safely',
-                              description: 'Women join free & verified hosts earn INR rewards per call.',
+                              title: 'Safe & Private Community',
+                              description: 'Anonymous handles, instant block & 24/7 safety protection.',
                             ),
                           ],
                         ),

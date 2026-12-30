@@ -2899,7 +2899,7 @@ export default function CareNloveClient({ seoLanding }: { seoLanding?: React.Rea
                                 gender === 'FEMALE' ? 'bg-white text-[#f43f5e] shadow-sm' : 'text-[#6b657d]'
                               }`}
                             >
-                              Girl / Free
+                              Girl / Female
                             </button>
                           </div>
                         </div>

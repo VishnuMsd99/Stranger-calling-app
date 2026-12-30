@@ -420,7 +420,9 @@ void main() {
     expect(find.text('Enter your phone number'), findsOneWidget);
     expect(find.text('Joining as'), findsNothing);
     expect(find.text('Boy / Male'), findsNothing);
-    expect(find.text('Girl / Free'), findsNothing);
+    expect(find.text('Girl / Female'), findsNothing);
+    expect(find.text('Hosts Earn Safely'), findsNothing);
+    expect(find.textContaining('Women join free'), findsNothing);
 
     // Enter synthetic phone & request OTP
     await tester.enterText(find.byType(TextField).first, '9900011223');
@@ -443,7 +445,7 @@ void main() {
     expect(find.text('Are you 18+? Choose your profile'), findsOneWidget);
     expect(find.text('Select Boy or Girl to continue'), findsOneWidget);
 
-    await tester.tap(find.text('Girl / Free'));
+    await tester.tap(find.text('Girl / Female'));
     await tester.pump(const Duration(milliseconds: 200));
     expect(find.text('Confirm you are 18+ to continue'), findsOneWidget);
 
@@ -741,7 +743,7 @@ void main() {
     expect(find.text('15s Voice Intro (Host Live)'), findsOneWidget);
     expect(find.text('Record 15s Intro'), findsOneWidget);
     expect(find.text('Boy / Male'), findsNothing);
-    expect(find.text('Girl / Free'), findsNothing);
+    expect(find.text('Girl / Female'), findsNothing);
 
     // Enter under-18 DOB (year = current year - 15) and confirm rejection
     final under18Year = DateTime.now().year - 15;
