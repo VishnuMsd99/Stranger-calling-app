@@ -2,13 +2,21 @@ import 'package:flutter/material.dart';
 
 import '../../../app/app_state.dart';
 import '../../../app/theme.dart';
+import '../../../data/models/profile_social_models.dart';
+import '../../../data/models/user_profile.dart';
 import '../../../l10n/app_localizations.dart';
 import '../../core/avatar_art.dart';
 import '../../core/widgets.dart';
 import '../call/incoming_call_screen.dart';
+import '../call/pre_call_screen.dart';
+import '../profile/follow_requests_page.dart';
+import '../profile/sparks_composer_sheet.dart';
+import '../profile/sparks_viewer_page.dart';
+import '../profile/user_profile_page.dart';
 import 'again_tab.dart';
 import 'host_home_tab.dart';
 import 'host_kyc_page.dart';
+import 'legal_safety_page.dart';
 import 'meet_tab.dart';
 import 'notifications_page.dart';
 import 'pin_favorites_tab.dart';
@@ -35,6 +43,12 @@ class _HomeShellState extends State<HomeShell> {
     if (initialTab != null) {
       _tabIndex = initialTab;
     }
+    final initialAction = widget.appState.consumePendingPreviewAction();
+    if (initialAction != null) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _runPreviewAction(initialAction);
+      });
+    }
   }
 
   @override
@@ -48,6 +62,168 @@ class _HomeShellState extends State<HomeShell> {
     final next = widget.appState.consumePendingTab();
     if (next != null && next != _tabIndex) {
       setState(() => _tabIndex = next);
+    }
+    final action = widget.appState.consumePendingPreviewAction();
+    if (action != null) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _runPreviewAction(action);
+      });
+    }
+  }
+
+  Future<void> _runPreviewAction(String action) async {
+    if (!mounted) return;
+    Navigator.of(context).popUntil((route) => route.isFirst);
+    final appState = widget.appState;
+    final me = appState.me;
+    if (me == null) return;
+
+    switch (action) {
+      case 'pop_to_root':
+        return;
+      case 'girl_kyc_form':
+        await Navigator.of(context).push<void>(
+          MaterialPageRoute<void>(builder: (_) => HostKycPage(appState: appState)),
+        );
+        return;
+      case 'boy_precall':
+        await Navigator.of(context).push<void>(
+          MaterialPageRoute<void>(
+            builder: (_) => PreCallMatchingScreen(appState: appState, callType: 'AUDIO'),
+          ),
+        );
+        return;
+      case 'boy_host_profile':
+        final targetId = appState.hosts.isNotEmpty ? appState.hosts.first.id : 'h-1';
+        await Navigator.of(context).push<void>(
+          MaterialPageRoute<void>(builder: (_) => UserProfilePage(appState: appState, userId: targetId)),
+        );
+        return;
+      case 'boy_vibe_viewer':
+        final host = appState.hosts.isNotEmpty
+            ? appState.hosts.first
+            : const PublicProfile(
+                id: 'h-1',
+                publicHandle: 'KD-2048',
+                nickname: 'Nila_M',
+                gender: 'FEMALE',
+                role: 'HOST',
+                languages: ['ml', 'en'],
+                moods: ['Chill Talk', 'Films'],
+                avatarId: 'av-2',
+                bio: 'Friendly listener · Malayalam & English film talks',
+                isVerifiedHost: true,
+                trustScore: 100,
+                isOnline: true,
+                isBusy: false,
+              );
+        final sampleSparks = [
+          SparkItem(
+            id: 'preview-vibe-1',
+            mediaType: 'TEXT',
+            caption: 'Evening chaya & Malayalam classic hits! Call me for chill talks ☕🎶',
+            bgTone: 'plum',
+            expiresAt: DateTime.now().add(const Duration(hours: 20)).toIso8601String(),
+            createdAt: DateTime.now().subtract(const Duration(minutes: 25)).toIso8601String(),
+            viewedByMe: false,
+            reactionCount: 5,
+            reactions: const [
+              SparkReactionCount(emoji: '❤️', count: 3),
+              SparkReactionCount(emoji: '🔥', count: 2),
+            ],
+          ),
+          SparkItem(
+            id: 'preview-vibe-2',
+            mediaType: 'TEXT',
+            caption: 'Free tonight till 11 PM IST — let’s talk cinema!',
+            bgTone: 'rose',
+            expiresAt: DateTime.now().add(const Duration(hours: 18)).toIso8601String(),
+            createdAt: DateTime.now().subtract(const Duration(hours: 2)).toIso8601String(),
+            viewedByMe: false,
+            reactionCount: 2,
+            reactions: const [
+              SparkReactionCount(emoji: '😍', count: 2),
+            ],
+          ),
+        ];
+        await Navigator.of(context).push<void>(
+          MaterialPageRoute<void>(
+            builder: (_) => SparksViewerPage(
+              appState: appState,
+              host: host,
+              sparks: sampleSparks,
+            ),
+          ),
+        );
+        return;
+      case 'girl_follow_reqs':
+        await Navigator.of(context).push<void>(
+          MaterialPageRoute<void>(builder: (_) => FollowRequestsPage(appState: appState)),
+        );
+        return;
+      case 'girl_vibe_composer':
+        await showSparksComposerSheet(context, appState);
+        return;
+      case 'girl_vibe_viewer':
+        final selfHost = PublicProfile(
+          id: me.id,
+          publicHandle: me.publicHandle,
+          nickname: me.nickname,
+          gender: me.gender,
+          role: me.role,
+          languages: me.languages,
+          moods: me.moods,
+          avatarId: me.avatarId,
+          bio: me.bio,
+          isVerifiedHost: me.isVerifiedHost,
+          trustScore: me.trustScore,
+          isOnline: me.isOnline,
+          isBusy: me.isBusy,
+        );
+        final mySparks = [
+          SparkItem(
+            id: 'preview-self-vibe-1',
+            mediaType: 'TEXT',
+            caption: 'Chaya & Malayalam film music vibes tonight!',
+            bgTone: 'plum',
+            expiresAt: DateTime.now().add(const Duration(hours: 20)).toIso8601String(),
+            createdAt: DateTime.now().subtract(const Duration(hours: 1)).toIso8601String(),
+            viewedByMe: true,
+            viewCount: 14,
+            reactionCount: 6,
+            reactions: const [
+              SparkReactionCount(emoji: '❤️', count: 4),
+              SparkReactionCount(emoji: '🔥', count: 2),
+            ],
+          ),
+        ];
+        await Navigator.of(context).push<void>(
+          MaterialPageRoute<void>(
+            builder: (_) => SparksViewerPage(
+              appState: appState,
+              host: selfHost,
+              sparks: mySparks,
+            ),
+          ),
+        );
+        return;
+      case 'notifications':
+        await Navigator.of(context).push<void>(
+          MaterialPageRoute<void>(
+            builder: (_) => NotificationsPage(
+              appState: appState,
+              onOpenTab: (idx) {
+                if (mounted) setState(() => _tabIndex = idx);
+              },
+            ),
+          ),
+        );
+        return;
+      case 'legal_safety':
+        await Navigator.of(context).push<void>(
+          MaterialPageRoute<void>(builder: (_) => const LegalSafetyPage()),
+        );
+        return;
     }
   }
 

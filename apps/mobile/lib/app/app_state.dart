@@ -154,6 +154,8 @@ class AppState extends ChangeNotifier {
     return false;
   }
 
+  String? pendingPreviewAction;
+
   void requestHomeTab(int index) {
     pendingTabIndex = index;
     notifyListeners();
@@ -163,6 +165,17 @@ class AppState extends ChangeNotifier {
     final idx = pendingTabIndex;
     pendingTabIndex = null;
     return idx;
+  }
+
+  void requestPreviewAction(String action) {
+    pendingPreviewAction = action;
+    notifyListeners();
+  }
+
+  String? consumePendingPreviewAction() {
+    final act = pendingPreviewAction;
+    pendingPreviewAction = null;
+    return act;
   }
 
   bool hasSufficientCoinsForCall(String callType) {
