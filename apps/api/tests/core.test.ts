@@ -155,6 +155,30 @@ test('15s Free Vibe Check, Dark-Screen Auto-Pause, 1c/s Audio (₹4 day / ₹5 n
   assert.equal(videoNightTick.coinsChargedThisTick, 150);
   assert.equal(videoNightTick.hostEarnedPaiseTotal, 800); // 30s * ₹16/min = ₹8 = 800 paise (same at night)
 
+  // Audio -> Video switch must NOT retroactively re-bill earlier Audio seconds at 5x Video rate
+  await database.execute('UPDATE users SET coin_balance = 500 WHERE id = $1', ['user-caller-1']);
+  const switchCallId = crypto.randomUUID();
+  await database.execute(
+    `INSERT INTO calls (id, caller_id, callee_id, call_type, match_mode, language, room_name, status, started_at)
+     VALUES ($1, 'user-caller-1', 'user-host-ml-1', 'AUDIO', 'DIRECT', 'ml', 'room_switch_test', 'ACTIVE', $2)`,
+    [switchCallId, now]
+  );
+  // 15s free + 45s paid Audio -> 45 coins, ₹3.00 (300 paise)
+  await processCallHeartbeat(
+    { callId: switchCallId, actorUserId: 'user-caller-1', deltaSeconds: 60, isDarkScreenPaused: false, nowMs: dayTimeMs },
+    database
+  );
+  await database.execute("UPDATE calls SET call_type = 'VIDEO' WHERE id = $1", [switchCallId]);
+  // 10s paid Video -> ONLY +50 coins (95 total, NOT 275!) and +266 paise (566 total)
+  const switchTick = await processCallHeartbeat(
+    { callId: switchCallId, actorUserId: 'user-caller-1', deltaSeconds: 10, isDarkScreenPaused: false, nowMs: dayTimeMs },
+    database
+  );
+  assert.equal(switchTick.coinsChargedThisTick, 50);
+  assert.equal(switchTick.totalCoinsCharged, 95);
+  assert.equal(switchTick.callerCoinBalance, 405);
+  assert.equal(switchTick.hostEarnedPaiseTotal, 566);
+
   await database.close();
 });
 

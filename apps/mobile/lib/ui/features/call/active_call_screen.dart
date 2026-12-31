@@ -654,6 +654,11 @@ class _ActiveCallScreenState extends State<ActiveCallScreen>
             _remainingCoins = (st['callerCoinBalance'] as num?)?.toInt() ?? _remainingCoins;
             _hostEarnedPaise = (st['hostEarnedPaiseTotal'] as num?)?.toInt() ?? _hostEarnedPaise;
           });
+          if (widget.appState.me?.isFemale ?? false) {
+            widget.appState.applySettledCallBalances(
+              hostEarningsPaise: (st['hostEarningsPaise'] as num?)?.toInt(),
+            );
+          }
           if (st['status'] == 'ENDED' || st['status'] == 'KILLED') {
             _finishLocally(
               (st['endReason'] as String?) ?? 'ENDED',

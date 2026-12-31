@@ -924,8 +924,14 @@ callsRouter.post('/:callId/video-switch', requireUser, async (req: Authenticated
       return;
     }
 
-    // ACCEPT: upgrade call to VIDEO and start video immediately (consent was granted by accepting)
+    // ACCEPT: settle all elapsed AUDIO seconds at Audio rate before upgrading call to VIDEO
     pendingVideoSwitchRequests.delete(call.id);
+    await processCallHeartbeat({
+      callId: call.id,
+      actorUserId: me.id,
+      deltaSeconds: 1,
+      isDarkScreenPaused: false,
+    }).catch(() => undefined);
     await db.execute(
       "UPDATE calls SET call_type = 'VIDEO', caller_reveal_consent = 1, callee_reveal_consent = 1 WHERE id = $1",
       [call.id]

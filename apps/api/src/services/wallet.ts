@@ -156,19 +156,26 @@ export async function processCallHeartbeat(
     const callerPays = Boolean(payer);
     const ratePerMin = call.call_type === 'VIDEO' ? settings.videoCoinsPerMin : settings.audioCoinsPerMin;
 
-    // Exact per-second billing past the free vibe check window (Audio: 60 c/m = 1c/s, Video: 300 c/m = 5c/s)
-    const expectedTotalCoins = callerPays ? Math.floor((newBillableSeconds * ratePerMin) / 60) : 0;
-    const coinsDueThisTick = Math.max(0, expectedTotalCoins - call.coins_charged);
+    // Exact incremental per-second billing past the free vibe check window (no retroactive rate jump on Audio->Video switch)
+    const coinsDueThisTick = callerPays
+      ? Math.max(
+          0,
+          Math.floor((newBillableSeconds * ratePerMin) / 60) -
+            Math.floor((prevBillableSeconds * ratePerMin) / 60)
+        )
+      : 0;
     const hostPaisePerMin = getHostPayoutPaisePerMin(call.call_type, effectiveNowMs);
 
     let coinsChargedThisTick = 0;
     let hostPaiseThisTick = 0;
+    let paidBillableSecondsEnd = newBillableSeconds;
     let updatedBalance = Number(payer?.coin_balance ?? caller.coin_balance);
     let shouldTerminate = false;
     let terminateReason: string | undefined;
 
     if (coinsDueThisTick > 0 && payer) {
       if (updatedBalance < coinsDueThisTick) {
+        paidBillableSecondsEnd = prevBillableSeconds;
         if (updatedBalance > 0) {
           coinsChargedThisTick = updatedBalance;
           updatedBalance = 0;
@@ -187,11 +194,15 @@ export async function processCallHeartbeat(
             ]
           );
 
+          paidBillableSecondsEnd = Math.min(
+            newBillableSeconds,
+            prevBillableSeconds + Math.floor((billableDelta * coinsChargedThisTick) / coinsDueThisTick)
+          );
           if (earner) {
-            const paidBillableEnd = prevBillableSeconds + (billableDelta * coinsChargedThisTick) / coinsDueThisTick;
+            const paidBillableExact = prevBillableSeconds + (billableDelta * coinsChargedThisTick) / coinsDueThisTick;
             hostPaiseThisTick = Math.max(
               0,
-              Math.floor((paidBillableEnd * hostPaisePerMin) / 60) -
+              Math.floor((paidBillableExact * hostPaisePerMin) / 60) -
                 Math.floor((prevBillableSeconds * hostPaisePerMin) / 60)
             );
             if (hostPaiseThisTick > 0) {
@@ -284,7 +295,7 @@ export async function processCallHeartbeat(
         shouldTerminate ? 1 : 0,
         now,
         newDuration,
-        newBillableSeconds,
+        paidBillableSecondsEnd,
         newDarkPausedSeconds,
         totalCoinsCharged,
         totalHostPaise,
@@ -304,7 +315,7 @@ export async function processCallHeartbeat(
     return {
       callId: call.id,
       durationSeconds: newDuration,
-      billableSeconds: newBillableSeconds,
+      billableSeconds: paidBillableSecondsEnd,
       inFreeVibeCheck,
       darkScreenPaused: isDarkPaused,
       coinsChargedThisTick,
