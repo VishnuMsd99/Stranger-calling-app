@@ -10,6 +10,7 @@ export interface CoinPackRow {
   coins: number;
   bonus_coins: number;
   price_inr_paise: number;
+  original_price_inr_paise?: number;
   play_sku: string;
   is_active: number;
 }

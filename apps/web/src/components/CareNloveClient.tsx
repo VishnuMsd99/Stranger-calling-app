@@ -96,6 +96,8 @@ interface CoinPack {
   totalCoins: number;
   priceInrPaise: number;
   priceInr: number;
+  originalPriceInrPaise?: number;
+  originalPriceInr?: number | null;
 }
 
 interface WalletSummary {
@@ -4999,10 +5001,11 @@ export default function CareNloveClient({ seoLanding }: { seoLanding?: React.Rea
                       const perMinRs = mins > 0 ? p.priceInr / mins : p.priceInr;
                       const isWelcome = p.id === 'pack-welcome';
                       const isBestValue = idx === arr.length - 1 && arr.length > 2;
+                      const hasStrike = typeof p.originalPriceInr === 'number' && p.originalPriceInr > p.priceInr;
                       return (
                         <div
                           key={p.id}
-                          className={`card-interactive flex items-center justify-between rounded-[22px] border p-4 ${
+                          className={`card-interactive flex flex-col justify-between gap-3 rounded-[22px] border p-4 ${
                             isWelcome
                               ? 'border-[#ffc359] bg-[#fffaf0]'
                               : idx === 1
@@ -5012,40 +5015,71 @@ export default function CareNloveClient({ seoLanding }: { seoLanding?: React.Rea
                                   : 'border-[#e7e4ed] bg-white'
                           }`}
                         >
-                          <div>
-                            <div className="flex flex-wrap items-center gap-2">
-                              <p className="text-sm font-bold text-[#242035]">{p.title}</p>
-                              {isWelcome && (
-                                <span className="rounded-full bg-[#fc6149] px-2.5 py-0.5 text-[10px] font-bold text-white">
-                                  2x First Recharge
-                                </span>
-                              )}
-                              {!isWelcome && idx === 1 && (
-                                <span className="rounded-full bg-[#6845d7] px-2.5 py-0.5 text-[10px] font-bold text-white">
-                                  Popular
-                                </span>
-                              )}
-                              {!isWelcome && isBestValue && (
-                                <span className="rounded-full bg-[#ecf8f1] px-2.5 py-0.5 text-[10px] font-bold text-[#107758]">
-                                  Best value
-                                </span>
-                              )}
+                          <div className="space-y-2">
+                            <div className="flex flex-wrap items-center justify-between gap-2">
+                              <p className="text-xs font-bold text-[#6e6782]">{p.title}</p>
+                              <div className="flex flex-wrap items-center gap-1.5">
+                                {hasStrike && (
+                                  <span className="rounded-full bg-[#ecf8f1] px-2 py-0.5 text-[10px] font-extrabold text-[#107758]">
+                                    {Math.round(((p.originalPriceInr! - p.priceInr) / p.originalPriceInr!) * 100)}% OFF
+                                  </span>
+                                )}
+                                {isWelcome && (
+                                  <span className="rounded-full bg-[#fc6149] px-2.5 py-0.5 text-[10px] font-bold text-white">
+                                    2x First Recharge
+                                  </span>
+                                )}
+                                {!isWelcome && idx === 1 && (
+                                  <span className="rounded-full bg-[#6845d7] px-2.5 py-0.5 text-[10px] font-bold text-white">
+                                    Popular
+                                  </span>
+                                )}
+                                {!isWelcome && isBestValue && (
+                                  <span className="rounded-full bg-[#ecf8f1] px-2.5 py-0.5 text-[10px] font-bold text-[#107758]">
+                                    Best value
+                                  </span>
+                                )}
+                              </div>
                             </div>
-                            <p className="mt-1 text-xs font-bold text-[#6845d7] tabular-nums">
-                              {p.bonusCoins > 0
-                                ? `${p.coins} + ${p.bonusCoins} bonus = ${p.totalCoins} hearts`
-                                : `${p.totalCoins} hearts`}
-                            </p>
-                            <p className="text-[11px] text-[#6e6782] tabular-nums">
-                              ~{mins.toFixed(1)} paid mins · ₹{perMinRs.toFixed(1)}/min
-                            </p>
+
+                            <div className="flex items-center gap-2.5">
+                              <span className="flex h-10 w-10 items-center justify-center rounded-2xl bg-[#fc6149]/12 text-[#fc6149]">
+                                <Heart className="h-5 w-5 fill-current" />
+                              </span>
+                              <div>
+                                <p className="text-xl font-black tracking-tight text-[#242035] tabular-nums">
+                                  {p.totalCoins} Hearts
+                                </p>
+                                {p.bonusCoins > 0 && (
+                                  <p className="text-[11px] font-bold text-[#107758] tabular-nums">
+                                    {p.coins} + {p.bonusCoins} bonus
+                                  </p>
+                                )}
+                              </div>
+                            </div>
                           </div>
-                          <button
-                            onClick={() => handleBuyPack(p)}
-                            className="btn-press shrink-0 rounded-2xl bg-[#242035] px-4 py-2.5 text-xs font-bold text-white hover:opacity-90 tabular-nums"
-                          >
-                            Buy ₹{p.priceInr}
-                          </button>
+
+                          <div className="flex items-center justify-between gap-2 border-t border-[#e7e4ed]/80 pt-3">
+                            <div>
+                              <div className="flex items-baseline gap-1.5 tabular-nums">
+                                {hasStrike && (
+                                  <span className="text-xs font-semibold text-[#948da6] line-through">
+                                    ₹{p.originalPriceInr}
+                                  </span>
+                                )}
+                                <span className="text-sm font-extrabold text-[#242035]">₹{p.priceInr}</span>
+                              </div>
+                              <p className="text-[10.5px] text-[#6e6782] tabular-nums">
+                                ~{mins.toFixed(1)} mins · ₹{perMinRs.toFixed(1)}/m
+                              </p>
+                            </div>
+                            <button
+                              onClick={() => handleBuyPack(p)}
+                              className="btn-press shrink-0 rounded-2xl bg-[#242035] px-4 py-2 text-xs font-bold text-white hover:opacity-90 tabular-nums"
+                            >
+                              Buy ₹{p.priceInr}
+                            </button>
+                          </div>
                         </div>
                       );
                     })}

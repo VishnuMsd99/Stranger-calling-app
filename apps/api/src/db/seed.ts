@@ -50,24 +50,36 @@ export async function seedDatabase(
   );
 
   const packs = [
-    { id: 'pack-welcome', title: 'Welcome Offer', coins: 150, bonus_coins: 150, price_inr_paise: 1900, play_sku: 'stranger_coins_welcome' },
-    { id: 'pack-starter', title: 'Starter Pack', coins: 450, bonus_coins: 0, price_inr_paise: 4900, play_sku: 'stranger_coins_450' },
-    { id: 'pack-popular', title: 'Popular Pack', coins: 900, bonus_coins: 0, price_inr_paise: 9900, play_sku: 'stranger_coins_900' },
-    { id: 'pack-value', title: 'Super Talker', coins: 2250, bonus_coins: 150, price_inr_paise: 24900, play_sku: 'stranger_coins_2400' },
-    { id: 'pack-vip', title: 'Royal Club', coins: 4500, bonus_coins: 500, price_inr_paise: 49900, play_sku: 'stranger_coins_5000' },
+    { id: 'pack-welcome', title: 'Welcome Offer', coins: 150, bonus_coins: 150, price_inr_paise: 1900, original_price_inr_paise: 3900, play_sku: 'stranger_coins_welcome' },
+    { id: 'pack-starter', title: 'Starter Pack', coins: 450, bonus_coins: 0, price_inr_paise: 4900, original_price_inr_paise: 6900, play_sku: 'stranger_coins_450' },
+    { id: 'pack-popular', title: 'Popular Pack', coins: 900, bonus_coins: 0, price_inr_paise: 9900, original_price_inr_paise: 12900, play_sku: 'stranger_coins_900' },
+    { id: 'pack-value', title: 'Super Talker', coins: 2250, bonus_coins: 150, price_inr_paise: 24900, original_price_inr_paise: 29900, play_sku: 'stranger_coins_2400' },
+    { id: 'pack-vip', title: 'Royal Club', coins: 4500, bonus_coins: 500, price_inr_paise: 49900, original_price_inr_paise: 59900, play_sku: 'stranger_coins_5000' },
   ];
 
   for (const pack of packs) {
     await database.execute(
-      `INSERT INTO coin_packs (id, title, coins, bonus_coins, price_inr_paise, play_sku, is_active)
-       VALUES ($1, $2, $3, $4, $5, $6, 1)
+      `INSERT INTO coin_packs (id, title, coins, bonus_coins, price_inr_paise, original_price_inr_paise, play_sku, is_active)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, 1)
        ON CONFLICT (id) DO UPDATE SET
          title = EXCLUDED.title,
          coins = EXCLUDED.coins,
          bonus_coins = EXCLUDED.bonus_coins,
          price_inr_paise = EXCLUDED.price_inr_paise,
+         original_price_inr_paise = CASE
+           WHEN COALESCE(coin_packs.original_price_inr_paise, 0) <= 0 THEN EXCLUDED.original_price_inr_paise
+           ELSE coin_packs.original_price_inr_paise
+         END,
          play_sku = EXCLUDED.play_sku`,
-      [pack.id, pack.title, pack.coins, pack.bonus_coins, pack.price_inr_paise, pack.play_sku]
+      [
+        pack.id,
+        pack.title,
+        pack.coins,
+        pack.bonus_coins,
+        pack.price_inr_paise,
+        pack.original_price_inr_paise,
+        pack.play_sku,
+      ]
     );
   }
 

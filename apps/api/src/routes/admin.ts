@@ -1013,6 +1013,7 @@ adminRouter.post('/packs', requireAdmin, async (req, res) => {
         coins: z.number().int().min(10).max(500000),
         bonusCoins: z.number().int().min(0).max(500000),
         priceInrPaise: z.number().int().min(100).max(10000000),
+        originalPriceInrPaise: z.number().int().min(0).max(10000000).optional(),
         playSku: z.string().min(2).max(60),
         isActive: z.boolean().optional(),
       })
@@ -1020,9 +1021,18 @@ adminRouter.post('/packs', requireAdmin, async (req, res) => {
 
     const id = `pack-${crypto.randomBytes(4).toString('hex')}`;
     await db.execute(
-      `INSERT INTO coin_packs (id, title, coins, bonus_coins, price_inr_paise, play_sku, is_active)
-       VALUES ($1, $2, $3, $4, $5, $6, $7)`,
-      [id, body.title.trim(), body.coins, body.bonusCoins, body.priceInrPaise, body.playSku.trim(), body.isActive === false ? 0 : 1]
+      `INSERT INTO coin_packs (id, title, coins, bonus_coins, price_inr_paise, original_price_inr_paise, play_sku, is_active)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`,
+      [
+        id,
+        body.title.trim(),
+        body.coins,
+        body.bonusCoins,
+        body.priceInrPaise,
+        body.originalPriceInrPaise ?? 0,
+        body.playSku.trim(),
+        body.isActive === false ? 0 : 1,
+      ]
     );
     res.json({ created: true, id });
   } catch (err) {
@@ -1038,6 +1048,7 @@ adminRouter.put('/packs/:packId', requireAdmin, async (req, res) => {
         coins: z.number().int().min(10).max(500000),
         bonusCoins: z.number().int().min(0).max(500000),
         priceInrPaise: z.number().int().min(100).max(10000000),
+        originalPriceInrPaise: z.number().int().min(0).max(10000000).optional(),
         playSku: z.string().min(2).max(60),
         isActive: z.boolean(),
       })
@@ -1045,13 +1056,14 @@ adminRouter.put('/packs/:packId', requireAdmin, async (req, res) => {
 
     await db.execute(
       `UPDATE coin_packs
-       SET title = $1, coins = $2, bonus_coins = $3, price_inr_paise = $4, play_sku = $5, is_active = $6
-       WHERE id = $7`,
+       SET title = $1, coins = $2, bonus_coins = $3, price_inr_paise = $4, original_price_inr_paise = $5, play_sku = $6, is_active = $7
+       WHERE id = $8`,
       [
         body.title.trim(),
         body.coins,
         body.bonusCoins,
         body.priceInrPaise,
+        body.originalPriceInrPaise ?? 0,
         body.playSku.trim(),
         body.isActive ? 1 : 0,
         String(req.params.packId),

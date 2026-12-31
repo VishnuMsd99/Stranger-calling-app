@@ -75,6 +75,7 @@ interface CoinPackAdminRow {
   coins: number;
   bonus_coins: number;
   price_inr_paise: number;
+  original_price_inr_paise?: number;
   play_sku: string;
   is_active: number;
 }
@@ -313,12 +314,13 @@ export default function AdminDashboardPage() {
 
   // Coin Packs editable state
   const [packEdits, setPackEdits] = useState<
-    Record<string, { title: string; coins: string; bonusCoins: string; priceInr: string; playSku: string; isActive: boolean }>
+    Record<string, { title: string; coins: string; bonusCoins: string; priceInr: string; originalInr: string; playSku: string; isActive: boolean }>
   >({});
   const [newPackTitle, setNewPackTitle] = useState('');
   const [newPackCoins, setNewPackCoins] = useState('1000');
   const [newPackBonus, setNewPackBonus] = useState('100');
   const [newPackPriceInr, setNewPackPriceInr] = useState('149');
+  const [newPackOriginalInr, setNewPackOriginalInr] = useState('199');
   const [newPackSku, setNewPackSku] = useState('stranger_coins_1000');
 
   // Platform Settings (all 9 keys + announcement)
@@ -397,14 +399,16 @@ export default function AdminDashboardPage() {
 
     const nextPacks: Record<
       string,
-      { title: string; coins: string; bonusCoins: string; priceInr: string; playSku: string; isActive: boolean }
+      { title: string; coins: string; bonusCoins: string; priceInr: string; originalInr: string; playSku: string; isActive: boolean }
     > = {};
     for (const p of res.coinPacks || []) {
+      const origPaise = Number(p.original_price_inr_paise ?? 0);
       nextPacks[p.id] = {
         title: p.title,
         coins: String(p.coins),
         bonusCoins: String(p.bonus_coins),
         priceInr: String(Math.round(Number(p.price_inr_paise) / 100)),
+        originalInr: origPaise > 0 ? String(Math.round(origPaise / 100)) : '0',
         playSku: p.play_sku,
         isActive: Number(p.is_active) === 1,
       };
@@ -2475,6 +2479,7 @@ export default function AdminDashboardPage() {
                                       coins: Number(edit.coins),
                                       bonusCoins: Number(edit.bonusCoins),
                                       priceInrPaise: Math.round(Number(edit.priceInr) * 100),
+                                      originalPriceInrPaise: Math.max(0, Math.round(Number(edit.originalInr || 0) * 100)),
                                       playSku: edit.playSku,
                                       isActive: edit.isActive,
                                     }),
@@ -2521,7 +2526,7 @@ export default function AdminDashboardPage() {
                               />
                             </div>
                             <div>
-                              <label className="font-semibold text-[#6b657d]">Price (₹)</label>
+                              <label className="font-semibold text-[#6b657d]">Selling Price (₹)</label>
                               <input
                                 type="number"
                                 min={1}
@@ -2530,6 +2535,22 @@ export default function AdminDashboardPage() {
                                   setPackEdits((prev) => ({
                                     ...prev,
                                     [p.id]: { ...prev[p.id], priceInr: e.target.value },
+                                  }))
+                                }
+                                className="mt-1 w-full rounded-xl border border-[#dcd6ea] bg-white px-3 py-2 font-semibold text-[#161224] tabular-nums outline-none focus:border-[#6d28d9]"
+                              />
+                            </div>
+                            <div>
+                              <label className="font-semibold text-[#6b657d]">Cut / MRP Price (₹)</label>
+                              <input
+                                type="number"
+                                min={0}
+                                placeholder="0 = none"
+                                value={edit.originalInr}
+                                onChange={(e) =>
+                                  setPackEdits((prev) => ({
+                                    ...prev,
+                                    [p.id]: { ...prev[p.id], originalInr: e.target.value },
                                   }))
                                 }
                                 className="mt-1 w-full rounded-xl border border-[#dcd6ea] bg-white px-3 py-2 font-semibold text-[#161224] tabular-nums outline-none focus:border-[#6d28d9]"
@@ -2608,6 +2629,7 @@ export default function AdminDashboardPage() {
                                 coins: Number(newPackCoins),
                                 bonusCoins: Number(newPackBonus),
                                 priceInrPaise: Math.round(Number(newPackPriceInr) * 100),
+                                originalPriceInrPaise: Math.max(0, Math.round(Number(newPackOriginalInr || 0) * 100)),
                                 playSku: newPackSku,
                                 isActive: true,
                               }),
@@ -2631,13 +2653,23 @@ export default function AdminDashboardPage() {
                       />
                     </div>
                     <div>
-                      <label className="font-semibold text-[#6b657d]">Price (₹)</label>
+                      <label className="font-semibold text-[#6b657d]">Selling Price (₹)</label>
                       <input
                         type="number"
                         required
                         min={1}
                         value={newPackPriceInr}
                         onChange={(e) => setNewPackPriceInr(e.target.value)}
+                        className="mt-1 w-full rounded-xl border border-[#dcd6ea] bg-[#f8f9fc] px-3 py-2 text-[#161224] outline-none focus:border-[#6d28d9] focus:bg-white"
+                      />
+                    </div>
+                    <div>
+                      <label className="font-semibold text-[#6b657d]">Cut / MRP Price (₹)</label>
+                      <input
+                        type="number"
+                        min={0}
+                        value={newPackOriginalInr}
+                        onChange={(e) => setNewPackOriginalInr(e.target.value)}
                         className="mt-1 w-full rounded-xl border border-[#dcd6ea] bg-[#f8f9fc] px-3 py-2 text-[#161224] outline-none focus:border-[#6d28d9] focus:bg-white"
                       />
                     </div>

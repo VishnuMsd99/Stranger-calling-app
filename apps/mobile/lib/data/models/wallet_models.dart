@@ -6,6 +6,8 @@ class CoinPack {
   final int totalCoins;
   final int priceInrPaise;
   final num priceInr;
+  final int originalPriceInrPaise;
+  final num? originalPriceInr;
   final String playSku;
 
   const CoinPack({
@@ -16,18 +18,39 @@ class CoinPack {
     required this.totalCoins,
     required this.priceInrPaise,
     required this.priceInr,
+    this.originalPriceInrPaise = 0,
+    this.originalPriceInr,
     required this.playSku,
   });
 
+  bool get hasStrikePrice => originalPriceInr != null && originalPriceInr! > priceInr;
+
+  int get discountPercent =>
+      hasStrikePrice ? (((originalPriceInr! - priceInr) / originalPriceInr!) * 100).round().clamp(1, 99) : 0;
+
+  static String formatInr(num val) =>
+      val == val.roundToDouble() ? '₹${val.toInt()}' : '₹${val.toStringAsFixed(2)}';
+
+  String get priceLabel => formatInr(priceInr);
+
+  String? get originalPriceLabel => hasStrikePrice ? formatInr(originalPriceInr!) : null;
+
   factory CoinPack.fromJson(Map<String, dynamic> json) {
+    final pricePaise = (json['priceInrPaise'] as num?)?.toInt() ?? 0;
+    final priceInr = (json['priceInr'] as num?) ?? 0;
+    final origPaise = (json['originalPriceInrPaise'] as num?)?.toInt() ?? 0;
+    final rawOrig = json['originalPriceInr'] as num?;
+    final origInr = rawOrig ?? (origPaise > pricePaise ? origPaise / 100 : null);
     return CoinPack(
       id: (json['id'] as String?) ?? '',
       title: (json['title'] as String?) ?? 'Coin Pack',
       coins: (json['coins'] as num?)?.toInt() ?? 0,
       bonusCoins: (json['bonusCoins'] as num?)?.toInt() ?? 0,
       totalCoins: (json['totalCoins'] as num?)?.toInt() ?? 0,
-      priceInrPaise: (json['priceInrPaise'] as num?)?.toInt() ?? 0,
-      priceInr: (json['priceInr'] as num?) ?? 0,
+      priceInrPaise: pricePaise,
+      priceInr: priceInr,
+      originalPriceInrPaise: origPaise,
+      originalPriceInr: (origInr != null && origInr > priceInr) ? origInr : null,
       playSku: (json['playSku'] as String?) ?? '',
     );
   }

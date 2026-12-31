@@ -512,11 +512,11 @@ class _MobilePhoneFrameShellState extends State<MobilePhoneFrameShell> {
     s.needsLanguageOnboarding = false;
     s.token = 'preview-demo-token';
     s.packs = const [
-      CoinPack(id: 'pack-welcome', title: 'Welcome Offer', coins: 150, bonusCoins: 150, totalCoins: 300, priceInrPaise: 1900, priceInr: 19, playSku: 'stranger_coins_welcome'),
-      CoinPack(id: 'pack-starter', title: 'Starter Pack', coins: 450, bonusCoins: 0, totalCoins: 450, priceInrPaise: 4900, priceInr: 49, playSku: 'stranger_coins_450'),
-      CoinPack(id: 'pack-popular', title: 'Popular Pack', coins: 900, bonusCoins: 0, totalCoins: 900, priceInrPaise: 9900, priceInr: 99, playSku: 'stranger_coins_900'),
-      CoinPack(id: 'pack-value', title: 'Super Talker', coins: 2250, bonusCoins: 150, totalCoins: 2400, priceInrPaise: 24900, priceInr: 249, playSku: 'stranger_coins_2400'),
-      CoinPack(id: 'pack-vip', title: 'Royal Club', coins: 4500, bonusCoins: 500, totalCoins: 5000, priceInrPaise: 49900, priceInr: 499, playSku: 'stranger_coins_5000'),
+      CoinPack(id: 'pack-welcome', title: 'Welcome Offer', coins: 150, bonusCoins: 150, totalCoins: 300, priceInrPaise: 1900, priceInr: 19, originalPriceInrPaise: 3900, originalPriceInr: 39, playSku: 'stranger_coins_welcome'),
+      CoinPack(id: 'pack-starter', title: 'Starter Pack', coins: 450, bonusCoins: 0, totalCoins: 450, priceInrPaise: 4900, priceInr: 49, originalPriceInrPaise: 6900, originalPriceInr: 69, playSku: 'stranger_coins_450'),
+      CoinPack(id: 'pack-popular', title: 'Popular Pack', coins: 900, bonusCoins: 0, totalCoins: 900, priceInrPaise: 9900, priceInr: 99, originalPriceInrPaise: 12900, originalPriceInr: 129, playSku: 'stranger_coins_900'),
+      CoinPack(id: 'pack-value', title: 'Super Talker', coins: 2250, bonusCoins: 150, totalCoins: 2400, priceInrPaise: 24900, priceInr: 249, originalPriceInrPaise: 29900, originalPriceInr: 299, playSku: 'stranger_coins_2400'),
+      CoinPack(id: 'pack-vip', title: 'Royal Club', coins: 4500, bonusCoins: 500, totalCoins: 5000, priceInrPaise: 49900, priceInr: 499, originalPriceInrPaise: 59900, originalPriceInr: 599, playSku: 'stranger_coins_5000'),
     ];
     s.hosts = _demoHosts();
     s.favorites = const [

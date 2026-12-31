@@ -696,9 +696,9 @@ class _WalletStudioTabState extends State<WalletStudioTab> {
                 physics: const NeverScrollableScrollPhysics(),
                 gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
                   crossAxisCount: 2,
-                  mainAxisSpacing: 10,
-                  crossAxisSpacing: 10,
-                  childAspectRatio: 1.56,
+                  mainAxisSpacing: 11,
+                  crossAxisSpacing: 11,
+                  childAspectRatio: 1.24,
                 ),
                 itemCount: packs.length,
                 itemBuilder: (_, idx) {
@@ -706,56 +706,77 @@ class _WalletStudioTabState extends State<WalletStudioTab> {
                   final selected = selectedPack?.id == pack.id;
                   final isBestValue = pack.priceInr >= 299 || idx == 2;
                   final isPopular = !isBestValue && (idx == 1 || pack.bonusCoins > 0);
+                  final strikeLabel = pack.originalPriceLabel;
 
                   return InkWell(
-                    borderRadius: BorderRadius.circular(18),
+                    borderRadius: BorderRadius.circular(20),
                     onTap: () => setState(() => _selectedPackId = pack.id),
                     child: AnimatedContainer(
                       duration: const Duration(milliseconds: 160),
-                      padding: const EdgeInsets.all(12),
+                      padding: const EdgeInsets.fromLTRB(13, 11, 13, 11),
                       decoration: BoxDecoration(
-                        color: selected ? AppColors.softViolet : Colors.white,
-                        borderRadius: BorderRadius.circular(18),
+                        gradient: selected
+                            ? const LinearGradient(
+                                colors: [Color(0xFFF5F0FF), Color(0xFFFFFFFF)],
+                                begin: Alignment.topLeft,
+                                end: Alignment.bottomRight,
+                              )
+                            : null,
+                        color: selected ? null : Colors.white,
+                        borderRadius: BorderRadius.circular(20),
                         border: Border.all(
                           color: selected ? AppColors.accentViolet : AppColors.border,
                           width: selected ? 2 : 1,
                         ),
-                        boxShadow: selected
-                            ? [
-                                BoxShadow(
-                                  color: AppColors.accentViolet.withValues(alpha: 0.12),
-                                  blurRadius: 10,
-                                  offset: const Offset(0, 4),
-                                ),
-                              ]
-                            : null,
+                        boxShadow: [
+                          BoxShadow(
+                            color: selected
+                                ? AppColors.accentViolet.withValues(alpha: 0.14)
+                                : AppColors.primaryPlum.withValues(alpha: 0.04),
+                            blurRadius: selected ? 12 : 8,
+                            offset: const Offset(0, 4),
+                          ),
+                        ],
                       ),
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         mainAxisAlignment: MainAxisAlignment.spaceBetween,
                         children: [
+                          // Top Row: Badge / Pack Name + Checkmark
                           Row(
                             mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                            crossAxisAlignment: CrossAxisAlignment.center,
                             children: [
                               Expanded(
-                                child: FittedBox(
-                                  fit: BoxFit.scaleDown,
-                                  alignment: Alignment.centerLeft,
-                                  child: Text(
-                                    '₹${pack.priceInr}',
-                                    style: const TextStyle(
-                                      fontSize: 19,
-                                      fontWeight: FontWeight.w800,
-                                      color: AppColors.primaryPlum,
-                                      fontFeatures: AppColors.tabularFigures,
-                                    ),
+                                child: Text(
+                                  pack.title,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: const TextStyle(
+                                    fontSize: 11,
+                                    fontWeight: FontWeight.w700,
+                                    color: AppColors.textMuted,
                                   ),
                                 ),
                               ),
                               const SizedBox(width: 4),
                               if (selected)
-                                const Icon(Icons.check_circle_rounded, size: 19, color: AppColors.accentViolet)
+                                const Icon(Icons.check_circle_rounded, size: 18, color: AppColors.accentViolet)
+                              else if (pack.discountPercent >= 10)
+                                Container(
+                                  padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                                  decoration: BoxDecoration(
+                                    color: AppColors.mint.withValues(alpha: 0.14),
+                                    borderRadius: BorderRadius.circular(999),
+                                  ),
+                                  child: Text(
+                                    '${pack.discountPercent}% OFF',
+                                    style: const TextStyle(
+                                      color: AppColors.mintDark,
+                                      fontSize: 8.5,
+                                      fontWeight: FontWeight.w800,
+                                    ),
+                                  ),
+                                )
                               else if (isBestValue || isPopular)
                                 Container(
                                   padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
@@ -774,29 +795,93 @@ class _WalletStudioTabState extends State<WalletStudioTab> {
                                 ),
                             ],
                           ),
-                          Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
+
+                          // Hero Center: LARGE Heart Icon + Big Heart Count
+                          Row(
+                            crossAxisAlignment: CrossAxisAlignment.center,
                             children: [
-                              Text(
-                                '${pack.totalCoins} Hearts',
-                                style: const TextStyle(
-                                  fontSize: 13,
-                                  fontWeight: FontWeight.w800,
-                                  color: AppColors.accentVioletDark,
-                                  fontFeatures: AppColors.tabularFigures,
+                              Container(
+                                padding: const EdgeInsets.all(6),
+                                decoration: BoxDecoration(
+                                  color: AppColors.coral.withValues(alpha: 0.12),
+                                  borderRadius: BorderRadius.circular(11),
                                 ),
+                                child: const Icon(Icons.favorite_rounded, color: AppColors.coral, size: 22),
                               ),
-                              Text(
-                                pack.bonusCoins > 0 ? '+${pack.bonusCoins} Bonus' : pack.title,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: TextStyle(
-                                  fontSize: 10.5,
-                                  fontWeight: pack.bonusCoins > 0 ? FontWeight.w700 : FontWeight.w500,
-                                  color: pack.bonusCoins > 0 ? AppColors.mintDark : AppColors.textMuted,
+                              const SizedBox(width: 8),
+                              Expanded(
+                                child: FittedBox(
+                                  fit: BoxFit.scaleDown,
+                                  alignment: Alignment.centerLeft,
+                                  child: Column(
+                                    crossAxisAlignment: CrossAxisAlignment.start,
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      Text(
+                                        '${pack.totalCoins} Hearts',
+                                        style: const TextStyle(
+                                          fontSize: 19,
+                                          fontWeight: FontWeight.w900,
+                                          color: AppColors.primaryPlum,
+                                          letterSpacing: -0.3,
+                                          fontFeatures: AppColors.tabularFigures,
+                                        ),
+                                      ),
+                                      if (pack.bonusCoins > 0)
+                                        Text(
+                                          '+${pack.bonusCoins} free bonus',
+                                          style: const TextStyle(
+                                            fontSize: 10,
+                                            fontWeight: FontWeight.w700,
+                                            color: AppColors.mintDark,
+                                          ),
+                                        ),
+                                    ],
+                                  ),
                                 ),
                               ),
                             ],
+                          ),
+
+                          // Bottom Price Bar: Smaller Price + Grey Strikethrough MRP
+                          Container(
+                            padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 5),
+                            decoration: BoxDecoration(
+                              color: selected ? Colors.white : AppColors.background,
+                              borderRadius: BorderRadius.circular(10),
+                              border: Border.all(
+                                color: selected ? AppColors.accentViolet.withValues(alpha: 0.25) : AppColors.border,
+                              ),
+                            ),
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                if (strikeLabel != null) ...[
+                                  Text(
+                                    strikeLabel,
+                                    style: const TextStyle(
+                                      fontSize: 11.5,
+                                      fontWeight: FontWeight.w600,
+                                      color: Color(0xFF948DA6),
+                                      decoration: TextDecoration.lineThrough,
+                                      decorationColor: Color(0xFF948DA6),
+                                      decorationThickness: 1.8,
+                                      fontFeatures: AppColors.tabularFigures,
+                                    ),
+                                  ),
+                                  const SizedBox(width: 6),
+                                ],
+                                Text(
+                                  pack.priceLabel,
+                                  style: const TextStyle(
+                                    fontSize: 13.5,
+                                    fontWeight: FontWeight.w800,
+                                    color: AppColors.primaryPlum,
+                                    fontFeatures: AppColors.tabularFigures,
+                                  ),
+                                ),
+                              ],
+                            ),
                           ),
                         ],
                       ),
@@ -1820,16 +1905,37 @@ class _WalletStudioTabState extends State<WalletStudioTab> {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    Text(
-                      '${selectedPack.totalCoins} Hearts',
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
-                        fontSize: 14.5,
-                        fontWeight: FontWeight.w800,
-                        color: AppColors.primaryPlum,
-                        fontFeatures: AppColors.tabularFigures,
-                      ),
+                    Row(
+                      children: [
+                        const Icon(Icons.favorite_rounded, size: 16, color: AppColors.coral),
+                        const SizedBox(width: 5),
+                        Flexible(
+                          child: Text(
+                            '${selectedPack.totalCoins} Hearts',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(
+                              fontSize: 15,
+                              fontWeight: FontWeight.w900,
+                              color: AppColors.primaryPlum,
+                              fontFeatures: AppColors.tabularFigures,
+                            ),
+                          ),
+                        ),
+                        if (selectedPack.originalPriceLabel != null) ...[
+                          const SizedBox(width: 6),
+                          Text(
+                            selectedPack.originalPriceLabel!,
+                            style: const TextStyle(
+                              fontSize: 11,
+                              fontWeight: FontWeight.w600,
+                              color: Color(0xFF948DA6),
+                              decoration: TextDecoration.lineThrough,
+                              decorationColor: Color(0xFF948DA6),
+                            ),
+                          ),
+                        ],
+                      ],
                     ),
                     const Text(
                       kIsWeb ? 'Razorpay UPI · Instant credit' : 'Google Play Billing · Instant credit',
@@ -1851,7 +1957,7 @@ class _WalletStudioTabState extends State<WalletStudioTab> {
                 ),
                 icon: const Icon(Icons.bolt_rounded, size: 18),
                 label: Text(
-                  'Pay ₹${selectedPack.priceInr}',
+                  'Pay ${selectedPack.priceLabel}',
                   style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w800),
                 ),
               ),

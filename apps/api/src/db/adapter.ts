@@ -95,6 +95,7 @@ export class AppDatabase implements DbRunner {
       await this.pgPool.query("ALTER TABLE users ADD COLUMN IF NOT EXISTS accepts_audio INTEGER NOT NULL DEFAULT 1");
       await this.pgPool.query("ALTER TABLE users ADD COLUMN IF NOT EXISTS accepts_video INTEGER NOT NULL DEFAULT 1");
       await this.pgPool.query("ALTER TABLE user_favorites ADD COLUMN IF NOT EXISTS note TEXT NOT NULL DEFAULT ''");
+      await this.pgPool.query('ALTER TABLE coin_packs ADD COLUMN IF NOT EXISTS original_price_inr_paise INTEGER NOT NULL DEFAULT 0');
       await this.pgPool.query('ALTER TABLE calls DROP CONSTRAINT IF EXISTS calls_status_check');
       await this.pgPool.query(
         "ALTER TABLE calls ADD CONSTRAINT calls_status_check CHECK (status IN ('RINGING', 'ACTIVE', 'ENDED', 'KILLED', 'MISSED'))"
@@ -164,6 +165,10 @@ export class AppDatabase implements DbRunner {
     const favCols = this.sqliteDb.prepare('PRAGMA table_info(user_favorites)').all() as Array<{ name: string }>;
     if (!favCols.some((c) => c.name === 'note')) {
       this.sqliteDb.exec("ALTER TABLE user_favorites ADD COLUMN note TEXT NOT NULL DEFAULT ''");
+    }
+    const packCols = this.sqliteDb.prepare('PRAGMA table_info(coin_packs)').all() as Array<{ name: string }>;
+    if (!packCols.some((c) => c.name === 'original_price_inr_paise')) {
+      this.sqliteDb.exec('ALTER TABLE coin_packs ADD COLUMN original_price_inr_paise INTEGER NOT NULL DEFAULT 0');
     }
     const staleCutoff = new Date(Date.now() - 60_000).toISOString();
     const nowIso = new Date().toISOString();

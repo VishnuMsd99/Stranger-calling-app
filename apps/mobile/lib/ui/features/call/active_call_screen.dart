@@ -1401,23 +1401,51 @@ class _ActiveCallScreenState extends State<ActiveCallScreen>
                                 child: Column(
                                   crossAxisAlignment: CrossAxisAlignment.start,
                                   children: [
-                                    Text(
-                                      '${pack.title} · ${pack.totalCoins} ♥',
-                                      style: const TextStyle(
-                                        fontWeight: FontWeight.w800,
-                                        fontSize: 13.5,
-                                        color: AppColors.primaryPlum,
-                                      ),
-                                    ),
-                                    if (pack.bonusCoins > 0)
-                                      Text(
-                                        'Includes +${pack.bonusCoins} bonus Hearts',
-                                        style: const TextStyle(
-                                          fontSize: 11,
-                                          fontWeight: FontWeight.w700,
-                                          color: AppColors.mintDark,
+                                    Row(
+                                      children: [
+                                        const Icon(Icons.favorite_rounded, color: AppColors.coral, size: 17),
+                                        const SizedBox(width: 5),
+                                        Text(
+                                          '${pack.totalCoins} Hearts',
+                                          style: const TextStyle(
+                                            fontWeight: FontWeight.w900,
+                                            fontSize: 15,
+                                            color: AppColors.primaryPlum,
+                                          ),
                                         ),
-                                      ),
+                                        if (pack.bonusCoins > 0) ...[
+                                          const SizedBox(width: 6),
+                                          Text(
+                                            '+${pack.bonusCoins} bonus',
+                                            style: const TextStyle(
+                                              fontSize: 10.5,
+                                              fontWeight: FontWeight.w700,
+                                              color: AppColors.mintDark,
+                                            ),
+                                          ),
+                                        ],
+                                      ],
+                                    ),
+                                    const SizedBox(height: 2),
+                                    Row(
+                                      children: [
+                                        Text(
+                                          pack.title,
+                                          style: const TextStyle(fontSize: 11, color: AppColors.textMuted),
+                                        ),
+                                        if (pack.originalPriceLabel != null) ...[
+                                          const SizedBox(width: 6),
+                                          Text(
+                                            pack.originalPriceLabel!,
+                                            style: const TextStyle(
+                                              fontSize: 11,
+                                              color: Color(0xFF948DA6),
+                                              decoration: TextDecoration.lineThrough,
+                                            ),
+                                          ),
+                                        ],
+                                      ],
+                                    ),
                                   ],
                                 ),
                               ),
@@ -1427,7 +1455,7 @@ class _ActiveCallScreenState extends State<ActiveCallScreen>
                                   minimumSize: const Size(74, 38),
                                   padding: const EdgeInsets.symmetric(horizontal: 14),
                                 ),
-                                child: Text(_recharging ? '...' : '₹${pack.priceInr}'),
+                                child: Text(_recharging ? '...' : pack.priceLabel),
                               ),
                             ],
                           ),

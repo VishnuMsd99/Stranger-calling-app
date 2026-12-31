@@ -118,16 +118,22 @@ export async function getHostEarningsStats(userId: string, database: AppDatabase
 walletRouter.get('/packs', async (_req, res) => {
   const packs = await db.query<CoinPackRow>('SELECT * FROM coin_packs WHERE is_active = 1 ORDER BY price_inr_paise ASC');
   res.json({
-    packs: packs.map((p) => ({
-      id: p.id,
-      title: p.title,
-      coins: Number(p.coins),
-      bonusCoins: Number(p.bonus_coins),
-      totalCoins: Number(p.coins) + Number(p.bonus_coins),
-      priceInrPaise: Number(p.price_inr_paise),
-      priceInr: Number(p.price_inr_paise) / 100,
-      playSku: p.play_sku,
-    })),
+    packs: packs.map((p) => {
+      const pricePaise = Number(p.price_inr_paise);
+      const originalPaise = Number(p.original_price_inr_paise ?? 0);
+      return {
+        id: p.id,
+        title: p.title,
+        coins: Number(p.coins),
+        bonusCoins: Number(p.bonus_coins),
+        totalCoins: Number(p.coins) + Number(p.bonus_coins),
+        priceInrPaise: pricePaise,
+        priceInr: pricePaise / 100,
+        originalPriceInrPaise: originalPaise,
+        originalPriceInr: originalPaise > pricePaise ? originalPaise / 100 : null,
+        playSku: p.play_sku,
+      };
+    }),
   });
 });
 

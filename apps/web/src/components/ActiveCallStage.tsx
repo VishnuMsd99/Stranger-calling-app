@@ -146,6 +146,7 @@ interface QuickPack {
   title: string;
   totalCoins: number;
   priceInr: number;
+  originalPriceInr?: number | null;
 }
 
 export default function ActiveCallStage({
@@ -2584,8 +2585,13 @@ export default function ActiveCallStage({
                   className="flex items-center justify-between rounded-2xl border border-[#e7e4ed] bg-white px-4 py-3"
                 >
                   <div>
-                    <p className="text-sm font-bold text-[#242035]">{pack.title}</p>
-                    <p className="text-xs font-bold text-[#6845d7] tabular-nums">{pack.totalCoins} hearts</p>
+                    <p className="text-base font-extrabold text-[#242035] tabular-nums">❤️ {pack.totalCoins} Hearts</p>
+                    <p className="text-xs font-semibold text-[#6e6782]">
+                      {pack.title}
+                      {typeof pack.originalPriceInr === 'number' && pack.originalPriceInr > pack.priceInr && (
+                        <span className="ml-2 text-[#948da6] line-through tabular-nums">₹{pack.originalPriceInr}</span>
+                      )}
+                    </p>
                   </div>
                   <button
                     type="button"

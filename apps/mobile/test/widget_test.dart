@@ -3157,4 +3157,73 @@ void main() {
     await tester.pump();
     state.dispose();
   });
+
+  testWidgets('WalletStudioTab displays prominent Hearts hero and grey strikethrough original MRP pricing',
+      (tester) async {
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.reset);
+
+    final parsedWelcome = CoinPack.fromJson({
+      'id': 'pack-welcome',
+      'title': 'Welcome Offer',
+      'coins': 150,
+      'bonusCoins': 150,
+      'totalCoins': 300,
+      'priceInrPaise': 1900,
+      'priceInr': 19,
+      'originalPriceInrPaise': 3900,
+      'originalPriceInr': 39,
+      'playSku': 'stranger_coins_welcome',
+    });
+    expect(parsedWelcome.hasStrikePrice, isTrue);
+    expect(parsedWelcome.originalPriceLabel, '₹39');
+    expect(parsedWelcome.priceLabel, '₹19');
+    expect(parsedWelcome.discountPercent, 51);
+
+    final noStrikePack = CoinPack.fromJson({
+      'id': 'pack-flat',
+      'title': 'Flat Pack',
+      'coins': 450,
+      'bonusCoins': 0,
+      'totalCoins': 450,
+      'priceInrPaise': 4900,
+      'priceInr': 49,
+      'originalPriceInrPaise': 0,
+      'playSku': 'stranger_coins_450',
+    });
+    expect(noStrikePack.hasStrikePrice, isFalse);
+    expect(noStrikePack.originalPriceLabel, isNull);
+
+    final boyState = AppState()
+      ..initialized = true
+      ..token = 'preview-demo-token'
+      ..me = _makeSelf(id: 'm-mrp-1', gender: 'MALE', nickname: 'Arjun_99')
+      ..packs = [parsedWelcome, noStrikePack];
+
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: buildWebtoolinerTheme(),
+        home: Scaffold(body: WalletStudioTab(appState: boyState)),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('300 Hearts'), findsOneWidget);
+    expect(find.text('51% OFF'), findsOneWidget);
+    expect(find.text('₹39'), findsOneWidget);
+    expect(find.text('₹19'), findsOneWidget);
+
+    final strikeText = tester.widget<Text>(find.text('₹39'));
+    expect(strikeText.style?.decoration, TextDecoration.lineThrough);
+
+    final heartsText = tester.widget<Text>(find.text('300 Hearts'));
+    final priceText = tester.widget<Text>(find.text('₹19'));
+    expect((heartsText.style?.fontSize ?? 0) > (priceText.style?.fontSize ?? 0), isTrue);
+    expect(tester.takeException(), isNull);
+
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pump();
+    boyState.dispose();
+  });
 }

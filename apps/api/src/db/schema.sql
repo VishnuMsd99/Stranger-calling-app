@@ -103,6 +103,7 @@ CREATE TABLE IF NOT EXISTS coin_packs (
   coins INTEGER NOT NULL,
   bonus_coins INTEGER NOT NULL DEFAULT 0,
   price_inr_paise INTEGER NOT NULL,
+  original_price_inr_paise INTEGER NOT NULL DEFAULT 0,
   play_sku TEXT NOT NULL,
   is_active INTEGER NOT NULL DEFAULT 1
 );
