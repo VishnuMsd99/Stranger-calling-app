@@ -19,6 +19,7 @@ import {
   ShieldCheck,
   Users,
   Wallet,
+  X,
 } from 'lucide-react';
 import { ADMIN_COPY, AdminLang } from '@/lib/adminCopy';
 import { apiFetch, getApiUrl } from '@/lib/api';
