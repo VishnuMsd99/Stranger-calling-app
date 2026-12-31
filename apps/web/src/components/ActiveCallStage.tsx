@@ -172,10 +172,10 @@ export default function ActiveCallStage({
 
   const [muted, setMuted] = useState(false);
   const mutedRef = useRef(false);
-  const [camOff, setCamOff] = useState(true);
-  const [myRevealConsent, setMyRevealConsent] = useState(false);
-  const myRevealRef = useRef(false);
-  const [mutuallyRevealed, setMutuallyRevealed] = useState(false);
+  const [camOff, setCamOff] = useState(session.callType !== 'VIDEO');
+  const [myRevealConsent, setMyRevealConsent] = useState(session.callType === 'VIDEO');
+  const myRevealRef = useRef(session.callType === 'VIDEO');
+  const [mutuallyRevealed, setMutuallyRevealed] = useState(session.callType === 'VIDEO');
   const [mediaStatus, setMediaStatus] = useState('Connecting audio booth...');
   const [needsPlayTap, setNeedsPlayTap] = useState(false);
 
@@ -1090,13 +1090,14 @@ export default function ActiveCallStage({
         if (typeof data.ratePerMin === 'number') {
           setActiveRatePerMin(data.ratePerMin);
         }
-        setMyRevealConsent(false);
-        setMutuallyRevealed(false);
-        setCamOff(true);
+        myRevealRef.current = true;
+        setMyRevealConsent(true);
+        setMutuallyRevealed(true);
+        setCamOff(false);
         setVideoSwitchStatus('IDLE');
         setVideoSwitchFrom(null);
-        setMediaStatus('Video ready · Camera hidden');
-        setVideoSwitchNotice('Switched to Video Call. Camera stays off until both tap Request mutual reveal.');
+        setMediaStatus('HD Video active');
+        setVideoSwitchNotice('Video Call active!');
       } else {
         setVideoSwitchStatus(data.cancelled ? 'IDLE' : 'DECLINED');
         setVideoSwitchFrom(null);
@@ -1568,11 +1569,12 @@ export default function ActiveCallStage({
         callTypeRef.current = 'VIDEO';
         setActiveCallType('VIDEO');
         if (typeof res.ratePerMin === 'number') setActiveRatePerMin(res.ratePerMin);
-        setMyRevealConsent(false);
-        setMutuallyRevealed(false);
-        setCamOff(true);
-        setMediaStatus('Video ready · Camera hidden');
-        setVideoSwitchNotice('Switched to Video Call. Camera stays off until both tap Request mutual reveal.');
+        myRevealRef.current = true;
+        setMyRevealConsent(true);
+        setMutuallyRevealed(true);
+        setCamOff(false);
+        setMediaStatus('HD Video active');
+        setVideoSwitchNotice('Video Call active!');
       } else {
         setVideoSwitchNotice('Kept voice call active.');
       }

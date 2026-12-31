@@ -43,9 +43,9 @@ class _ActiveCallScreenState extends State<ActiveCallScreen>
 
   bool _muted = false;
   bool _speakerOn = false;
-  bool _camOff = true;
-  bool _myRevealConsent = false;
-  bool _mutuallyRevealed = false;
+  late bool _camOff = _activeCallType != 'VIDEO';
+  late bool _myRevealConsent = _activeCallType == 'VIDEO';
+  late bool _mutuallyRevealed = _activeCallType == 'VIDEO';
   bool _selfSpeaking = false;
   bool _peerSpeaking = false;
   late bool _favorited = widget.appState.favorites.any((f) => f.id == widget.session.peer.id);
@@ -158,6 +158,11 @@ class _ActiveCallScreenState extends State<ActiveCallScreen>
     }
   }
 
+  void _syncLocalCamera() {
+    final shouldPublish = _callAccepted && _activeCallType == 'VIDEO' && _mutuallyRevealed && !_camOff;
+    unawaited(_room?.localParticipant?.setCameraEnabled(shouldPublish).catchError((_) => null));
+  }
+
   void _onAppStateChanged() {
     if (!mounted || _ended) return;
     final liveSession = widget.appState.activeCall;
@@ -169,6 +174,7 @@ class _ActiveCallScreenState extends State<ActiveCallScreen>
         _callAccepted = true;
         _syncElapsedFromServer(liveSession.durationSeconds, allowReset: true);
       });
+      _syncLocalCamera();
     }
   }
 
@@ -341,6 +347,7 @@ class _ActiveCallScreenState extends State<ActiveCallScreen>
               _callAccepted = true;
               if (!wasAccepted) _syncElapsedFromServer(0, allowReset: true);
             });
+            _syncLocalCamera();
           }
         })
         ..on<ActiveSpeakersChangedEvent>((event) {
@@ -374,12 +381,12 @@ class _ActiveCallScreenState extends State<ActiveCallScreen>
 
       await room.connect(url, lkToken);
       await room.localParticipant?.setMicrophoneEnabled(true);
-      await room.localParticipant?.setCameraEnabled(false);
+      await room.localParticipant?.setCameraEnabled(_callAccepted && _activeCallType == 'VIDEO' && _mutuallyRevealed && !_camOff);
       await _applyAudioOutputRouting();
 
       if (mounted) {
         setState(() {
-          _mediaStatus = _activeCallType == 'VIDEO' ? 'Voice active · Camera hidden' : 'Voice connected (encrypted)';
+          _mediaStatus = _activeCallType == 'VIDEO' ? 'HD Video active' : 'Voice connected (encrypted)';
         });
       }
     } catch (_) {
@@ -401,6 +408,7 @@ class _ActiveCallScreenState extends State<ActiveCallScreen>
               _syncElapsedFromServer(0, allowReset: true);
             }
           });
+          _syncLocalCamera();
         }
       }),
       s.on('call:tick', (data) {
@@ -449,16 +457,17 @@ class _ActiveCallScreenState extends State<ActiveCallScreen>
             if (data['ratePerMin'] is num) {
               _activeRatePerMin = (data['ratePerMin'] as num).toInt();
             }
-            _myRevealConsent = false;
-            _mutuallyRevealed = false;
-            _camOff = true;
+            _myRevealConsent = true;
+            _mutuallyRevealed = true;
+            _camOff = false;
             _videoSwitchStatus = 'IDLE';
-            _videoSwitchNotice = 'Switched to Video! Tap Request mutual reveal when both are ready.';
+            _videoSwitchNotice = 'Video Call active!';
           } else {
             _videoSwitchStatus = (data['cancelled'] as bool? ?? false) ? 'IDLE' : 'DECLINED';
             _videoSwitchNotice = 'Kept voice call active.';
           }
         });
+        if (accepted) _syncLocalCamera();
       }),
       s.on('call:gift-received', (data) {
         if (data['callId'] != callId || !mounted) return;
@@ -515,11 +524,12 @@ class _ActiveCallScreenState extends State<ActiveCallScreen>
   void _syncVideoSwitchFromPayload(Map<String, dynamic> payload) {
     if (payload['callType'] == 'VIDEO' && _activeCallType != 'VIDEO') {
       _activeCallType = 'VIDEO';
-      _myRevealConsent = false;
-      _mutuallyRevealed = false;
-      _camOff = true;
+      _myRevealConsent = true;
+      _mutuallyRevealed = true;
+      _camOff = false;
       _videoSwitchStatus = 'IDLE';
-      _videoSwitchNotice = 'Switched to Video! Tap Request mutual reveal when ready.';
+      _videoSwitchNotice = 'Video Call active!';
+      _syncLocalCamera();
     }
     if (payload['ratePerMin'] is num) {
       _activeRatePerMin = (payload['ratePerMin'] as num).toInt();
@@ -795,11 +805,11 @@ class _ActiveCallScreenState extends State<ActiveCallScreen>
         setState(() {
           _activeCallType = 'VIDEO';
           _activeRatePerMin = videoRate;
-          _myRevealConsent = false;
-          _mutuallyRevealed = false;
-          _camOff = true;
+          _myRevealConsent = true;
+          _mutuallyRevealed = true;
+          _camOff = false;
           _videoSwitchStatus = 'IDLE';
-          _videoSwitchNotice = 'Switched to Video! Tap Request mutual reveal when ready.';
+          _videoSwitchNotice = 'Video Call active!';
         });
       });
       return;
@@ -814,9 +824,13 @@ class _ActiveCallScreenState extends State<ActiveCallScreen>
         setState(() {
           _activeCallType = 'VIDEO';
           if (res['ratePerMin'] is num) _activeRatePerMin = (res['ratePerMin'] as num).toInt();
+          _myRevealConsent = true;
+          _mutuallyRevealed = true;
+          _camOff = false;
           _videoSwitchStatus = 'IDLE';
-          _videoSwitchNotice = 'Switched to Video! Tap Request mutual reveal when ready.';
+          _videoSwitchNotice = 'Video Call active!';
         });
+        _syncLocalCamera();
       } else {
         setState(() {
           _videoSwitchStatus = action == 'REQUEST' ? 'REQUESTING' : 'IDLE';
@@ -849,15 +863,16 @@ class _ActiveCallScreenState extends State<ActiveCallScreen>
         if (accept) {
           _activeCallType = 'VIDEO';
           if (res['ratePerMin'] is num) _activeRatePerMin = (res['ratePerMin'] as num).toInt();
-          _myRevealConsent = false;
-          _mutuallyRevealed = false;
-          _camOff = true;
-          _videoSwitchNotice = 'Switched to Video! Tap Request mutual reveal.';
+          _myRevealConsent = true;
+          _mutuallyRevealed = true;
+          _camOff = false;
+          _videoSwitchNotice = 'Video Call active!';
         } else {
           _videoSwitchNotice = 'Kept audio call active.';
         }
         _videoSwitchStatus = 'IDLE';
       });
+      if (accept) _syncLocalCamera();
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(e.toString())));
@@ -1993,15 +2008,19 @@ class _ActiveCallScreenState extends State<ActiveCallScreen>
                                                   children: [
                                                     _buildVoiceAvatar(size: 88, ringing: false),
                                                     const SizedBox(height: 14),
-                                                    const Text(
-                                                      'Camera stays off',
-                                                      style: TextStyle(color: Colors.white, fontSize: 17, fontWeight: FontWeight.w800),
+                                                    Text(
+                                                      _mutuallyRevealed
+                                                          ? 'HD Video Connecting...'
+                                                          : 'Camera paused',
+                                                      style: const TextStyle(color: Colors.white, fontSize: 17, fontWeight: FontWeight.w800),
                                                     ),
                                                     const SizedBox(height: 4),
-                                                    const Text(
-                                                      'No video leaves your device until both people agree to reveal.',
+                                                    Text(
+                                                      _mutuallyRevealed
+                                                          ? 'Starting live video with ${widget.session.peer.nickname}...'
+                                                          : 'Tap Reveal when you want to turn video back on.',
                                                       textAlign: TextAlign.center,
-                                                      style: TextStyle(color: Color(0xFFE0D9EE), fontSize: 12),
+                                                      style: const TextStyle(color: Color(0xFFE0D9EE), fontSize: 12),
                                                     ),
                                                     const SizedBox(height: 12),
                                                     _buildVoiceIndicator(ringing: false),

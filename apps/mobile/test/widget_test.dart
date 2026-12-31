@@ -960,8 +960,9 @@ void main() {
     expect(find.text('Waiting… Tap to Cancel'), findsOneWidget);
 
     await tester.pump(const Duration(milliseconds: 950));
-    expect(find.text('Camera stays off'), findsOneWidget);
-    expect(find.text('Request mutual reveal'), findsOneWidget);
+    expect(find.text('Camera stays off'), findsNothing);
+    expect(find.text('Request mutual reveal'), findsNothing);
+    expect(find.text('Video Call active!'), findsOneWidget);
 
     await tester.pumpWidget(const SizedBox.shrink());
     await tester.pump();
@@ -1093,8 +1094,9 @@ void main() {
     await tester.pump();
 
     expect(acceptedCalled, isTrue);
-    expect(find.text('Camera stays off'), findsOneWidget);
-    expect(find.text('Request mutual reveal'), findsOneWidget);
+    expect(find.text('Camera stays off'), findsNothing);
+    expect(find.text('Request mutual reveal'), findsNothing);
+    expect(find.text('Video Call active!'), findsOneWidget);
 
     await tester.pumpWidget(const SizedBox.shrink());
     await tester.pump();
@@ -1211,7 +1213,11 @@ void main() {
     expect(find.text('Go Online Now'), findsOneWidget);
 
     // Scroll down on Go Live to verify Daily/Weekly Earnings & App Top Performers Leaderboard
-    await tester.scrollUntilVisible(find.text('App Top Performers'), 250);
+    await tester.scrollUntilVisible(
+      find.text('App Top Performers'),
+      250,
+      scrollable: find.byType(Scrollable).first,
+    );
     await tester.pumpAndSettle();
     expect(find.text('Your Earnings Progress'), findsOneWidget);
     expect(find.text('₹185.00'), findsOneWidget);
@@ -2553,7 +2559,7 @@ void main() {
 
     // Tapping a pinned caller on HostHomeTab opens UserProfilePage instead of dialing
     await tester.scrollUntilVisible(find.text('Arjun_99'), 300, scrollable: find.byType(Scrollable).first);
-    await tester.drag(find.byType(Scrollable).first, const Offset(0, -150));
+    await tester.ensureVisible(find.text('Arjun_99'));
     await tester.pump();
     await tester.tap(find.text('Arjun_99'));
     await tester.pump();
@@ -3287,6 +3293,77 @@ void main() {
 
     expect(find.text('Welcome Offer'), findsNothing);
     expect(find.text('Starter Pack'), findsOneWidget);
+
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pump();
+    state.dispose();
+  });
+
+  testWidgets('Girl HostHomeTab shows My Vibes & Requests section with active Vibe and inline delete',
+      (tester) async {
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.reset);
+
+    final girlState = AppState()
+      ..initialized = true
+      ..token = 'preview-demo-token'
+      ..me = _makeSelf(id: 'f-vibe-home', gender: 'FEMALE', nickname: 'Diya_K');
+
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: buildWebtoolinerTheme(),
+        home: HomeShell(appState: girlState),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.scrollUntilVisible(
+      find.text('My Vibes & Requests'),
+      250,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('My Vibes & Requests'), findsOneWidget);
+    expect(find.text('Chaya & Malayalam film music vibes tonight!'), findsOneWidget);
+    expect(find.byIcon(Icons.delete_outline_rounded), findsOneWidget);
+
+    await tester.ensureVisible(find.byIcon(Icons.delete_outline_rounded));
+    await tester.tap(find.byIcon(Icons.delete_outline_rounded));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Chaya & Malayalam film music vibes tonight!'), findsNothing);
+    expect(find.textContaining('No active Vibes yet'), findsOneWidget);
+
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pump();
+    girlState.dispose();
+  });
+
+  testWidgets('Direct and Random Video calls start directly without Request mutual reveal prompt', (tester) async {
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.reset);
+
+    final state = AppState()
+      ..initialized = true
+      ..token = 'preview-demo-token'
+      ..me = _makeSelf(id: 'm-vid-direct', gender: 'MALE', nickname: 'Arjun_99');
+
+    final peer = _makePeer(id: 'f-vid-direct', gender: 'FEMALE', nickname: 'Nila_M');
+    final videoSession = _makeSession(peer, callType: 'VIDEO');
+
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: buildWebtoolinerTheme(),
+        home: ActiveCallScreen(appState: state, session: videoSession),
+      ),
+    );
+    await tester.pump();
+
+    expect(find.text('Camera stays off'), findsNothing);
+    expect(find.text('Request mutual reveal'), findsNothing);
 
     await tester.pumpWidget(const SizedBox.shrink());
     await tester.pump();

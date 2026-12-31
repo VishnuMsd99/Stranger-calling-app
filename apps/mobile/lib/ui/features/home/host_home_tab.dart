@@ -1,12 +1,19 @@
+import 'dart:async';
+import 'dart:convert';
+import 'dart:typed_data';
+
 import 'package:flutter/material.dart';
 
 import '../../../app/app_state.dart';
 import '../../../app/theme.dart';
 import '../../../data/models/call_models.dart';
+import '../../../data/models/profile_social_models.dart';
+import '../../../data/models/user_profile.dart';
 import '../../../l10n/app_localizations.dart';
 import '../../core/avatar_art.dart';
 import '../profile/follow_requests_page.dart';
 import '../profile/sparks_composer_sheet.dart';
+import '../profile/sparks_viewer_page.dart';
 import '../profile/user_profile_page.dart';
 import 'host_kyc_page.dart';
 
@@ -615,126 +622,8 @@ class HostHomeTab extends StatelessWidget {
           ),
           const SizedBox(height: 14),
 
-          // Girls-Only Private Sparks & Incoming Follow Requests Card
-          Builder(
-            builder: (context) {
-              final mySparkEntry = appState.sparksFeed.where((e) => e.host.id == me.id).toList();
-              final activeSparksCount = mySparkEntry.isNotEmpty ? mySparkEntry.first.activeCount : 0;
-              final pendingReqs = appState.pendingFollowRequestsCount;
-              return Container(
-                padding: const EdgeInsets.all(16),
-                decoration: BoxDecoration(
-                  color: Colors.white,
-                  borderRadius: BorderRadius.circular(20),
-                  border: Border.all(color: AppColors.border),
-                ),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                      children: [
-                        const Expanded(
-                          child: Row(
-                            children: [
-                              Icon(Icons.auto_awesome_rounded, size: 18, color: AppColors.accentViolet),
-                              SizedBox(width: 6),
-                              Flexible(
-                                child: Text(
-                                  'Vibes & Requests',
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: TextStyle(
-                                    fontSize: 14.5,
-                                    fontWeight: FontWeight.w800,
-                                    color: AppColors.primaryPlum,
-                                  ),
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                        Container(
-                          padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 3.5),
-                          decoration: BoxDecoration(
-                            color: pendingReqs > 0 ? AppColors.coralBg : AppColors.softViolet,
-                            borderRadius: BorderRadius.circular(999),
-                          ),
-                          child: Text(
-                            pendingReqs > 0 ? '$pendingReqs Requests' : '$activeSparksCount Active',
-                            style: TextStyle(
-                              fontSize: 10.5,
-                              fontWeight: FontWeight.w800,
-                              color: pendingReqs > 0 ? AppColors.coral : AppColors.accentVioletDark,
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 4),
-                    const Text(
-                      'Post 24h private Vibes (mood, voice or photo). Boys must send a Follow Request and wait for your approval.',
-                      style: TextStyle(fontSize: 11.5, color: AppColors.textMuted, height: 1.35),
-                    ),
-                    const SizedBox(height: 12),
-                    Row(
-                      children: [
-                        Expanded(
-                          child: ElevatedButton.icon(
-                            onPressed: () => showSparksComposerSheet(context, appState),
-                            style: ElevatedButton.styleFrom(
-                              backgroundColor: AppColors.accentViolet,
-                              minimumSize: const Size(0, 42),
-                              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
-                            ),
-                            icon: const Icon(Icons.add_circle_outline_rounded, size: 17),
-                            label: const Text('Add Vibe', style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w800)),
-                          ),
-                        ),
-                        const SizedBox(width: 8),
-                        Expanded(
-                          child: OutlinedButton.icon(
-                            onPressed: () {
-                              Navigator.of(context).push<void>(
-                                MaterialPageRoute<void>(
-                                  builder: (_) => FollowRequestsPage(appState: appState),
-                                ),
-                              );
-                            },
-                            style: OutlinedButton.styleFrom(
-                              minimumSize: const Size(0, 42),
-                              side: BorderSide(
-                                color: pendingReqs > 0 ? AppColors.coral : AppColors.border,
-                              ),
-                              foregroundColor: pendingReqs > 0 ? AppColors.coral : AppColors.primaryPlum,
-                              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
-                            ),
-                            icon: const Icon(Icons.person_add_alt_1_rounded, size: 17),
-                            label: Text(
-                              pendingReqs > 0 ? 'Requests ($pendingReqs)' : 'Followers',
-                              style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w800),
-                            ),
-                          ),
-                        ),
-                        const SizedBox(width: 8),
-                        IconButton.filledTonal(
-                          onPressed: () {
-                            Navigator.of(context).push<void>(
-                              MaterialPageRoute<void>(
-                                builder: (_) => UserProfilePage(appState: appState, userId: me.id),
-                              ),
-                            );
-                          },
-                          tooltip: 'My Public Profile',
-                          icon: const Icon(Icons.account_circle_outlined, size: 20),
-                        ),
-                      ],
-                    ),
-                  ],
-                ),
-              );
-            },
-          ),
+          // Girls-Only Private Vibes & Incoming Follow Requests Section
+          _HostVibesSection(appState: appState, me: me),
           const SizedBox(height: 14),
 
           // Host Public Card Preview + Edit Shortcut
@@ -1628,6 +1517,383 @@ class _KycStepChip extends StatelessWidget {
               overflow: TextOverflow.ellipsis,
               style: const TextStyle(color: Colors.white, fontSize: 11, fontWeight: FontWeight.w700),
             ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _HostVibesSection extends StatefulWidget {
+  const _HostVibesSection({required this.appState, required this.me});
+
+  final AppState appState;
+  final SelfProfile me;
+
+  @override
+  State<_HostVibesSection> createState() => _HostVibesSectionState();
+}
+
+class _HostVibesSectionState extends State<_HostVibesSection> {
+  List<SparkItem> _mySparks = const [];
+  bool _loading = true;
+  String? _deletingId;
+
+  @override
+  void initState() {
+    super.initState();
+    unawaited(_loadMySparks());
+  }
+
+  Future<void> _loadMySparks() async {
+    try {
+      final profile = await widget.appState.fetchUserProfile(widget.me.id);
+      if (mounted) {
+        setState(() {
+          _mySparks = profile.sparks;
+          _loading = false;
+        });
+      }
+    } catch (_) {
+      if (mounted) setState(() => _loading = false);
+    }
+  }
+
+  Uint8List? _tryDecodeDataUri(String uri) {
+    try {
+      final idx = uri.indexOf(',');
+      if (idx <= 0) return null;
+      return base64Decode(uri.substring(idx + 1));
+    } catch (_) {
+      return null;
+    }
+  }
+
+  List<Color> _bgGradient(String tone) {
+    switch (tone) {
+      case 'rose':
+        return const [Color(0xFF881337), Color(0xFFE11D48)];
+      case 'emerald':
+        return const [Color(0xFF064E3B), Color(0xFF059669)];
+      case 'night':
+        return const [Color(0xFF0F0A1E), Color(0xFF312E81)];
+      default:
+        return const [Color(0xFF281A52), Color(0xFF6D28D9)];
+    }
+  }
+
+  Future<void> _deleteVibe(SparkItem sp) async {
+    setState(() => _deletingId = sp.id);
+    try {
+      await widget.appState.deleteSpark(sp.id);
+      if (mounted) {
+        setState(() {
+          _mySparks = _mySparks.where((s) => s.id != sp.id).toList();
+          _deletingId = null;
+        });
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Vibe deleted')),
+        );
+      }
+    } catch (e) {
+      if (mounted) {
+        setState(() => _deletingId = null);
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(e.toString())));
+      }
+    }
+  }
+
+  Future<void> _openViewer(int initialIndex) async {
+    final selfHost = PublicProfile(
+      id: widget.me.id,
+      publicHandle: widget.me.publicHandle,
+      nickname: widget.me.nickname,
+      gender: widget.me.gender,
+      role: widget.me.role,
+      languages: widget.me.languages,
+      moods: widget.me.moods,
+      avatarId: widget.me.avatarId,
+      bio: widget.me.bio,
+      isVerifiedHost: widget.me.isVerifiedHost,
+      trustScore: widget.me.trustScore,
+      isOnline: widget.me.isOnline,
+      isBusy: widget.me.isBusy,
+    );
+    await Navigator.of(context).push<bool>(
+      MaterialPageRoute<bool>(
+        builder: (_) => SparksViewerPage(
+          appState: widget.appState,
+          host: selfHost,
+          sparks: _mySparks,
+          initialIndex: initialIndex,
+        ),
+      ),
+    );
+    await _loadMySparks();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final mySparkEntry = widget.appState.sparksFeed.where((e) => e.host.id == widget.me.id).toList();
+    final activeSparksCount = _mySparks.isNotEmpty
+        ? _mySparks.length
+        : (mySparkEntry.isNotEmpty ? mySparkEntry.first.activeCount : 0);
+    final pendingReqs = widget.appState.pendingFollowRequestsCount;
+
+    return Container(
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(20),
+        border: Border.all(color: AppColors.border),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              const Expanded(
+                child: Row(
+                  children: [
+                    Icon(Icons.auto_awesome_rounded, size: 18, color: AppColors.accentViolet),
+                    SizedBox(width: 6),
+                    Flexible(
+                      child: Text(
+                        'My Vibes & Requests',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: 14.5,
+                          fontWeight: FontWeight.w800,
+                          color: AppColors.primaryPlum,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 3.5),
+                decoration: BoxDecoration(
+                  color: pendingReqs > 0 ? AppColors.coralBg : AppColors.softViolet,
+                  borderRadius: BorderRadius.circular(999),
+                ),
+                child: Text(
+                  pendingReqs > 0 ? '$pendingReqs Requests' : '$activeSparksCount Active',
+                  style: TextStyle(
+                    fontSize: 10.5,
+                    fontWeight: FontWeight.w800,
+                    color: pendingReqs > 0 ? AppColors.coral : AppColors.accentVioletDark,
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 4),
+          const Text(
+            'Post 24h private Vibes (mood, voice, photo or 60s video). Tap a Vibe to view or delete it anytime.',
+            style: TextStyle(fontSize: 11.5, color: AppColors.textMuted, height: 1.35),
+          ),
+          const SizedBox(height: 12),
+
+          if (_loading)
+            const Padding(
+              padding: EdgeInsets.symmetric(vertical: 12),
+              child: LinearProgressIndicator(minHeight: 3),
+            )
+          else if (_mySparks.isEmpty)
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
+              decoration: BoxDecoration(
+                color: AppColors.background,
+                borderRadius: BorderRadius.circular(14),
+                border: Border.all(color: AppColors.border),
+              ),
+              child: const Row(
+                children: [
+                  Icon(Icons.auto_awesome_outlined, size: 18, color: AppColors.accentViolet),
+                  SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      'No active Vibes yet — tap Add Vibe to share one with approved followers.',
+                      style: TextStyle(fontSize: 11.5, color: AppColors.textMuted, fontWeight: FontWeight.w600),
+                    ),
+                  ),
+                ],
+              ),
+            )
+          else
+            SizedBox(
+              height: 124,
+              child: ListView.separated(
+                scrollDirection: Axis.horizontal,
+                itemCount: _mySparks.length,
+                separatorBuilder: (_, _) => const SizedBox(width: 10),
+                itemBuilder: (_, idx) {
+                  final sp = _mySparks[idx];
+                  final imgBytes = (sp.mediaType == 'IMAGE' && sp.mediaUrl != null)
+                      ? _tryDecodeDataUri(sp.mediaUrl!)
+                      : null;
+                  final deleting = _deletingId == sp.id;
+                  return InkWell(
+                    borderRadius: BorderRadius.circular(16),
+                    onTap: () => _openViewer(idx),
+                    child: Container(
+                      width: 124,
+                      decoration: BoxDecoration(
+                        gradient: LinearGradient(
+                          colors: _bgGradient(sp.bgTone),
+                          begin: Alignment.topLeft,
+                          end: Alignment.bottomRight,
+                        ),
+                        borderRadius: BorderRadius.circular(16),
+                      ),
+                      clipBehavior: Clip.antiAlias,
+                      child: Stack(
+                        fit: StackFit.expand,
+                        children: [
+                          if (imgBytes != null)
+                            Opacity(
+                              opacity: 0.48,
+                              child: Image.memory(imgBytes, fit: BoxFit.cover),
+                            ),
+                          Padding(
+                            padding: const EdgeInsets.all(10),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Row(
+                                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                                  children: [
+                                    Icon(
+                                      sp.mediaType == 'AUDIO'
+                                          ? Icons.mic_rounded
+                                          : sp.mediaType == 'VIDEO'
+                                              ? Icons.videocam_rounded
+                                              : sp.mediaType == 'IMAGE'
+                                                  ? Icons.photo_rounded
+                                                  : Icons.auto_awesome_rounded,
+                                      size: 16,
+                                      color: Colors.white,
+                                    ),
+                                    InkWell(
+                                      onTap: deleting ? null : () => _deleteVibe(sp),
+                                      borderRadius: BorderRadius.circular(999),
+                                      child: Container(
+                                        padding: const EdgeInsets.all(4),
+                                        decoration: BoxDecoration(
+                                          color: Colors.black.withValues(alpha: 0.35),
+                                          shape: BoxShape.circle,
+                                        ),
+                                        child: deleting
+                                            ? const SizedBox(
+                                                width: 13,
+                                                height: 13,
+                                                child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
+                                              )
+                                            : const Icon(Icons.delete_outline_rounded, size: 14, color: Colors.white),
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                                const Spacer(),
+                                Text(
+                                  sp.caption.isNotEmpty
+                                      ? sp.caption
+                                      : (sp.mediaType == 'AUDIO'
+                                          ? 'Voice Vibe'
+                                          : sp.mediaType == 'VIDEO'
+                                              ? '60s Video'
+                                              : sp.mediaType == 'IMAGE'
+                                                  ? 'Photo Vibe'
+                                                  : 'Mood Vibe'),
+                                  maxLines: 2,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: const TextStyle(
+                                    color: Colors.white,
+                                    fontSize: 11.5,
+                                    fontWeight: FontWeight.w800,
+                                  ),
+                                ),
+                                const SizedBox(height: 4),
+                                Text(
+                                  '👁 ${sp.viewCount ?? 0} · ❤️ ${sp.reactionCount}',
+                                  style: TextStyle(
+                                    color: Colors.white.withValues(alpha: 0.9),
+                                    fontSize: 10,
+                                    fontWeight: FontWeight.w700,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  );
+                },
+              ),
+            ),
+
+          const SizedBox(height: 12),
+          Row(
+            children: [
+              Expanded(
+                child: ElevatedButton.icon(
+                  onPressed: () async {
+                    final posted = await showSparksComposerSheet(context, widget.appState);
+                    if (posted == true) await _loadMySparks();
+                  },
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: AppColors.accentViolet,
+                    minimumSize: const Size(0, 42),
+                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+                  ),
+                  icon: const Icon(Icons.add_circle_outline_rounded, size: 17),
+                  label: const Text('Add Vibe', style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w800)),
+                ),
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: OutlinedButton.icon(
+                  onPressed: () async {
+                    await Navigator.of(context).push<void>(
+                      MaterialPageRoute<void>(
+                        builder: (_) => FollowRequestsPage(appState: widget.appState),
+                      ),
+                    );
+                    await _loadMySparks();
+                  },
+                  style: OutlinedButton.styleFrom(
+                    minimumSize: const Size(0, 42),
+                    side: BorderSide(
+                      color: pendingReqs > 0 ? AppColors.coral : AppColors.border,
+                    ),
+                    foregroundColor: pendingReqs > 0 ? AppColors.coral : AppColors.primaryPlum,
+                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+                  ),
+                  icon: const Icon(Icons.person_add_alt_1_rounded, size: 17),
+                  label: Text(
+                    pendingReqs > 0 ? 'Requests ($pendingReqs)' : 'Followers',
+                    style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w800),
+                  ),
+                ),
+              ),
+              const SizedBox(width: 8),
+              IconButton.filledTonal(
+                onPressed: () async {
+                  await Navigator.of(context).push<void>(
+                    MaterialPageRoute<void>(
+                      builder: (_) => UserProfilePage(appState: widget.appState, userId: widget.me.id),
+                    ),
+                  );
+                  await _loadMySparks();
+                },
+                tooltip: 'My Public Profile',
+                icon: const Icon(Icons.account_circle_outlined, size: 20),
+              ),
+            ],
           ),
         ],
       ),

@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:google_sign_in/google_sign_in.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../data/models/call_models.dart';
@@ -542,6 +543,9 @@ class AppState extends ChangeNotifier {
     await SecurityBridge.setSecureScreen(false);
     final prefs = await SharedPreferences.getInstance();
     await prefs.remove('wt_token');
+    try {
+      await GoogleSignIn().signOut();
+    } catch (_) {}
     token = null;
     me = null;
     incomingCall = null;

@@ -77,13 +77,27 @@ async function createCallRecord(params: {
   const now = new Date().toISOString();
 
   const initialStatus = params.matchMode === 'DIRECT' ? 'RINGING' : 'ACTIVE';
+  const initialReveal = params.callType === 'VIDEO' ? 1 : 0;
 
   await db.withTransaction(async (tx) => {
     await tx.execute(
       `INSERT INTO calls (
-        id, caller_id, callee_id, call_type, match_mode, language, room_name, status, started_at
-      ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)`,
-      [callId, params.caller.id, params.callee.id, params.callType, params.matchMode, params.language, roomName, initialStatus, now]
+        id, caller_id, callee_id, call_type, match_mode, language, room_name, status,
+        caller_reveal_consent, callee_reveal_consent, started_at
+      ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)`,
+      [
+        callId,
+        params.caller.id,
+        params.callee.id,
+        params.callType,
+        params.matchMode,
+        params.language,
+        roomName,
+        initialStatus,
+        initialReveal,
+        initialReveal,
+        now,
+      ]
     );
     await tx.execute('UPDATE users SET is_busy = 1 WHERE id IN ($1, $2)', [params.caller.id, params.callee.id]);
   });
@@ -910,10 +924,10 @@ callsRouter.post('/:callId/video-switch', requireUser, async (req: Authenticated
       return;
     }
 
-    // ACCEPT: upgrade call to VIDEO (cameras still remain hidden until mutual reveal consent)
+    // ACCEPT: upgrade call to VIDEO and start video immediately (consent was granted by accepting)
     pendingVideoSwitchRequests.delete(call.id);
     await db.execute(
-      "UPDATE calls SET call_type = 'VIDEO', caller_reveal_consent = 0, callee_reveal_consent = 0 WHERE id = $1",
+      "UPDATE calls SET call_type = 'VIDEO', caller_reveal_consent = 1, callee_reveal_consent = 1 WHERE id = $1",
       [call.id]
     );
 
@@ -923,7 +937,7 @@ callsRouter.post('/:callId/video-switch', requireUser, async (req: Authenticated
       cancelled: false,
       callType: 'VIDEO' as const,
       ratePerMin: settings.videoCoinsPerMin,
-      mutuallyRevealed: false,
+      mutuallyRevealed: true,
       responderId: me.id,
       responderNickname: me.nickname,
     };

@@ -4,6 +4,7 @@ import 'dart:math';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:google_sign_in/google_sign_in.dart';
+import 'package:smart_auth/smart_auth.dart';
 
 import '../../../app/app_state.dart';
 import '../../../app/theme.dart';
@@ -48,9 +49,33 @@ class _AuthScreenState extends State<AuthScreen> with TickerProviderStateMixin {
     _ambientCtrl.dispose();
     _entranceCtrl.dispose();
     _cooldownTimer?.cancel();
+    if (!kIsWeb && defaultTargetPlatform == TargetPlatform.android) {
+      try {
+        SmartAuth.instance.removeUserConsentApiListener();
+      } catch (_) {}
+    }
     _phoneController.dispose();
     _otpController.dispose();
     super.dispose();
+  }
+
+  Future<void> _listenForSmsOtp() async {
+    if (kIsWeb || defaultTargetPlatform != TargetPlatform.android) return;
+    try {
+      await SmartAuth.instance.removeUserConsentApiListener();
+      final res = await SmartAuth.instance.getSmsWithUserConsentApi(matcher: r'\d{6}');
+      if (!mounted || !_otpSent || _submitting) return;
+      final code = res.data?.code?.trim();
+      if (res.hasData && code != null && code.length == 6) {
+        setState(() {
+          _otpController.text = code;
+          _error = null;
+        });
+        await _verifyOtpFirst();
+      }
+    } catch (_) {
+      // Ignore if Google Play Services SMS consent is unavailable on device
+    }
   }
 
   void _startCooldown() {
@@ -92,6 +117,7 @@ class _AuthScreenState extends State<AuthScreen> with TickerProviderStateMixin {
           _devOtpHint = res['devOtp'] as String?;
           _resendsRemaining = (res['resendsRemaining'] as num?)?.toInt() ?? 2;
         });
+        unawaited(_listenForSmsOtp());
       }
     } catch (err) {
       if (mounted) setState(() => _error = err.toString());
@@ -120,6 +146,9 @@ class _AuthScreenState extends State<AuthScreen> with TickerProviderStateMixin {
         clientId: kIsWeb && _googleServerClientId.isNotEmpty ? _googleServerClientId : null,
         serverClientId: !kIsWeb && _googleServerClientId.isNotEmpty ? _googleServerClientId : null,
       );
+      try {
+        await googleSignIn.signOut();
+      } catch (_) {}
       final account = await googleSignIn.signIn().timeout(
         const Duration(seconds: 20),
         onTimeout: () => throw Exception(
@@ -924,10 +953,13 @@ class _AuthScreenState extends State<AuthScreen> with TickerProviderStateMixin {
                                           const SizedBox(height: 8),
                                           InkWell(
                                             borderRadius: BorderRadius.circular(10),
-                                            onTap: () => setState(() {
-                                              _otpController.text = _devOtpHint!;
-                                              _error = null;
-                                            }),
+                                            onTap: () {
+                                              setState(() {
+                                                _otpController.text = _devOtpHint!;
+                                                _error = null;
+                                              });
+                                              if (!_submitting) unawaited(_verifyOtpFirst());
+                                            },
                                             child: Container(
                                               padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
                                               decoration: BoxDecoration(
@@ -965,6 +997,11 @@ class _AuthScreenState extends State<AuthScreen> with TickerProviderStateMixin {
                                         TextField(
                                           controller: _otpController,
                                           keyboardType: TextInputType.number,
+                                          autofillHints: const [AutofillHints.oneTimeCode],
+                                          textInputAction: TextInputAction.done,
+                                          onSubmitted: (_) {
+                                            if (!_submitting) unawaited(_verifyOtpFirst());
+                                          },
                                           maxLength: 6,
                                           autofocus: true,
                                           textAlign: TextAlign.center,
