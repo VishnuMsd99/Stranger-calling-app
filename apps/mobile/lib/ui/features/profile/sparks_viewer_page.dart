@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:math' as math;
 
 import 'package:audioplayers/audioplayers.dart';
 import 'package:flutter/material.dart';
@@ -33,28 +34,37 @@ class SparksViewerPage extends StatefulWidget {
   State<SparksViewerPage> createState() => _SparksViewerPageState();
 }
 
-class _SparksViewerPageState extends State<SparksViewerPage> {
+class _SparksViewerPageState extends State<SparksViewerPage> with SingleTickerProviderStateMixin {
   static const _reactionEmojis = ['❤️', '🔥', '😍', '👏', '😂', '✨'];
 
   late final List<SparkItem> _orderedSparks;
   late int _index;
+  late final AnimationController _storyCtrl;
   AudioPlayer? _audioPlayer;
   StreamSubscription<void>? _completeSub;
-  Timer? _rotateTimer;
   bool _playingAudio = false;
   VideoPlayerController? _videoCtrl;
   String? _videoTempPath;
   bool _playingVideo = false;
   bool _loadingVideo = false;
   bool _deleting = false;
+  bool _pausedByHold = false;
   final Map<String, String?> _myReactions = {};
   final Map<String, int> _reactionTotals = {};
   final Map<String, List<SparkReactionCount>> _reactionBreakdowns = {};
   String? _floatingReaction;
+  final List<({int id, String emoji, double seed})> _reactionBursts = [];
+  int _burstSeq = 0;
 
   @override
   void initState() {
     super.initState();
+    _storyCtrl = AnimationController(vsync: this, duration: const Duration(seconds: 6))
+      ..addStatusListener((status) {
+        if (status == AnimationStatus.completed && mounted && !_deleting && !_pausedByHold) {
+          _next();
+        }
+      });
     _orderedSparks = widget.initialIndex == 0
         ? (List<SparkItem>.of(widget.sparks)..sort((a, b) => b.createdAt.compareTo(a.createdAt)))
         : List<SparkItem>.of(widget.sparks);
@@ -92,10 +102,21 @@ class _SparksViewerPageState extends State<SparksViewerPage> {
       _myReactions[spark.id] = nextMine;
       _reactionTotals[spark.id] = nextTotal;
       _reactionBreakdowns[spark.id] = nextBreakdown;
-      if (nextMine != null) _floatingReaction = nextMine;
+      if (nextMine != null) {
+        _floatingReaction = nextMine;
+        for (var i = 0; i < 6; i++) {
+          final bid = ++_burstSeq;
+          _reactionBursts.add((id: bid, emoji: nextMine, seed: (i - 2.5) * 0.42));
+          Future<void>.delayed(const Duration(milliseconds: 1250), () {
+            if (mounted) {
+              setState(() => _reactionBursts.removeWhere((b) => b.id == bid));
+            }
+          });
+        }
+      }
     });
     if (nextMine != null) {
-      Future<void>.delayed(const Duration(milliseconds: 900), () {
+      Future<void>.delayed(const Duration(milliseconds: 950), () {
         if (mounted && _floatingReaction == nextMine) {
           setState(() => _floatingReaction = null);
         }
@@ -129,11 +150,36 @@ class _SparksViewerPageState extends State<SparksViewerPage> {
 
   @override
   void dispose() {
-    _rotateTimer?.cancel();
+    _storyCtrl.dispose();
     _completeSub?.cancel();
     _audioPlayer?.dispose();
     _disposeVideo();
     super.dispose();
+  }
+
+  void _startStoryTimer(Duration duration) {
+    if (!mounted) return;
+    _storyCtrl.stop();
+    _storyCtrl.duration = duration;
+    _storyCtrl.forward(from: 0.0);
+  }
+
+  void _pauseStoryHold() {
+    if (_pausedByHold) return;
+    setState(() => _pausedByHold = true);
+    _storyCtrl.stop();
+    if (_playingAudio) _audioPlayer?.pause();
+    if (_playingVideo) _videoCtrl?.pause();
+  }
+
+  void _resumeStoryHold() {
+    if (!_pausedByHold) return;
+    setState(() => _pausedByHold = false);
+    if (_storyCtrl.value < 1.0) {
+      _storyCtrl.forward();
+    }
+    if (_playingAudio) _audioPlayer?.resume();
+    if (_playingVideo) _videoCtrl?.play();
   }
 
   void _disposeVideo() {
@@ -149,7 +195,8 @@ class _SparksViewerPageState extends State<SparksViewerPage> {
 
   void _markCurrentViewed() {
     if (_orderedSparks.isEmpty) return;
-    _rotateTimer?.cancel();
+    _storyCtrl.stop();
+    _pausedByHold = false;
     final spark = _orderedSparks[_index];
     widget.appState.markSparkViewed(spark.id);
     _stopAudio();
@@ -158,14 +205,8 @@ class _SparksViewerPageState extends State<SparksViewerPage> {
       _playAudio(spark.mediaUrl!);
     } else if (spark.mediaType == 'VIDEO' && spark.mediaUrl != null && spark.mediaUrl!.isNotEmpty) {
       _initAndPlayVideo(spark.id, spark.mediaUrl!);
-    } else if (_orderedSparks.length > 1) {
-      _rotateTimer = Timer(const Duration(seconds: 6), () {
-        if (!mounted) return;
-        setState(() {
-          _index = (_index + 1) % _orderedSparks.length;
-        });
-        _markCurrentViewed();
-      });
+    } else {
+      _startStoryTimer(const Duration(seconds: 6));
     }
   }
 
@@ -187,18 +228,22 @@ class _SparksViewerPageState extends State<SparksViewerPage> {
         _loadingVideo = false;
         _playingVideo = false;
       });
+      _startStoryTimer(const Duration(seconds: 6));
       return;
     }
     try {
-      await ctrl.setLooping(true);
+      await ctrl.setLooping(false);
       await ctrl.play();
       if (!mounted) return;
+      final vidDur = ctrl.value.duration;
+      final effectiveDur = vidDur.inSeconds >= 2 ? vidDur : const Duration(seconds: 15);
       setState(() {
         _videoCtrl = ctrl;
         _videoTempPath = handle.tempFilePath;
         _loadingVideo = false;
         _playingVideo = true;
       });
+      _startStoryTimer(effectiveDur);
     } catch (_) {
       setState(() {
         _videoCtrl = ctrl;
@@ -206,6 +251,7 @@ class _SparksViewerPageState extends State<SparksViewerPage> {
         _loadingVideo = false;
         _playingVideo = false;
       });
+      _startStoryTimer(const Duration(seconds: 6));
     }
   }
 
@@ -214,9 +260,11 @@ class _SparksViewerPageState extends State<SparksViewerPage> {
     if (ctrl == null) return;
     if (ctrl.value.isPlaying) {
       await ctrl.pause();
+      _storyCtrl.stop();
       if (mounted) setState(() => _playingVideo = false);
     } else {
       await ctrl.play();
+      _storyCtrl.forward();
       if (mounted) setState(() => _playingVideo = true);
     }
   }
@@ -231,10 +279,13 @@ class _SparksViewerPageState extends State<SparksViewerPage> {
       final player = _audioPlayer ??= AudioPlayer();
       _completeSub?.cancel();
       _completeSub = player.onPlayerComplete.listen((_) {
-        if (mounted) setState(() => _playingAudio = false);
+        if (!mounted) return;
+        setState(() => _playingAudio = false);
+        _next();
       });
       if (_playingAudio) {
         await player.stop();
+        _storyCtrl.stop();
         if (mounted) setState(() => _playingAudio = false);
         return;
       }
@@ -244,15 +295,23 @@ class _SparksViewerPageState extends State<SparksViewerPage> {
         if (commaIdx > 0) {
           final bytes = base64Decode(src.substring(commaIdx + 1));
           await player.play(BytesSource(bytes));
+          final d = await player.getDuration();
+          final audioDur = (d != null && d.inSeconds >= 2) ? d : const Duration(seconds: 15);
+          _startStoryTimer(audioDur);
           return;
         }
       } else if (src.startsWith('http')) {
         await player.play(UrlSource(src));
+        final d = await player.getDuration();
+        final audioDur = (d != null && d.inSeconds >= 2) ? d : const Duration(seconds: 15);
+        _startStoryTimer(audioDur);
         return;
       }
       if (mounted) setState(() => _playingAudio = false);
+      _startStoryTimer(const Duration(seconds: 6));
     } catch (_) {
       if (mounted) setState(() => _playingAudio = false);
+      _startStoryTimer(const Duration(seconds: 6));
     }
   }
 
@@ -287,7 +346,7 @@ class _SparksViewerPageState extends State<SparksViewerPage> {
 
   Future<void> _deleteCurrent() async {
     final spark = _orderedSparks[_index];
-    _rotateTimer?.cancel();
+    _storyCtrl.stop();
     setState(() => _deleting = true);
     try {
       await widget.appState.deleteSpark(spark.id);
@@ -342,22 +401,32 @@ class _SparksViewerPageState extends State<SparksViewerPage> {
           ),
           child: Column(
             children: [
-                // Top segment progress bars
+                // Top segment animated progress bars (WhatsApp / Instagram Status style)
                 Padding(
                   padding: const EdgeInsets.fromLTRB(12, 10, 12, 8),
-                  child: Row(
-                    children: List.generate(_orderedSparks.length, (i) {
-                      return Expanded(
-                        child: Container(
-                          height: 3.5,
-                          margin: const EdgeInsets.symmetric(horizontal: 2),
-                          decoration: BoxDecoration(
-                            color: i <= _index ? Colors.white : Colors.white.withValues(alpha: 0.28),
-                            borderRadius: BorderRadius.circular(999),
+                  child: AnimatedBuilder(
+                    animation: _storyCtrl,
+                    builder: (_, _) => Row(
+                      children: List.generate(_orderedSparks.length, (i) {
+                        final fill = i < _index ? 1.0 : (i == _index ? _storyCtrl.value : 0.0);
+                        return Expanded(
+                          child: Container(
+                            height: 3.5,
+                            margin: const EdgeInsets.symmetric(horizontal: 2),
+                            decoration: BoxDecoration(
+                              color: Colors.white.withValues(alpha: 0.28),
+                              borderRadius: BorderRadius.circular(999),
+                            ),
+                            clipBehavior: Clip.antiAlias,
+                            child: FractionallySizedBox(
+                              alignment: Alignment.centerLeft,
+                              widthFactor: fill.clamp(0.0, 1.0),
+                              child: Container(color: Colors.white),
+                            ),
                           ),
-                        ),
-                      );
-                    }),
+                        );
+                      }),
+                    ),
                   ),
                 ),
 
@@ -464,10 +533,12 @@ class _SparksViewerPageState extends State<SparksViewerPage> {
                   ),
                 ),
 
-                // Main Content Stage (tap left/right to navigate Vibes)
+                // Main Content Stage (tap left/right to navigate Vibes, hold to pause)
                 Expanded(
                   child: GestureDetector(
                     behavior: HitTestBehavior.opaque,
+                    onLongPressStart: (_) => _pauseStoryHold(),
+                    onLongPressEnd: (_) => _resumeStoryHold(),
                     onTapUp: (details) {
                       final width = MediaQuery.of(context).size.width;
                       if (details.globalPosition.dx < width * 0.3) {
@@ -607,21 +678,54 @@ class _SparksViewerPageState extends State<SparksViewerPage> {
                             ),
                           ),
                         ),
+                        for (final burst in _reactionBursts)
+                          Positioned(
+                            bottom: 18,
+                            child: IgnorePointer(
+                              child: TweenAnimationBuilder<double>(
+                                key: ValueKey('burst-${burst.id}'),
+                                tween: Tween(begin: 0.0, end: 1.0),
+                                duration: const Duration(milliseconds: 1180),
+                                curve: Curves.easeOutCubic,
+                                builder: (_, t, child) {
+                                  final dy = -t * 240.0;
+                                  final dx = burst.seed * 54.0 * t + math.sin(t * math.pi * 2.5 + burst.seed * 4) * 14.0;
+                                  final opacity = t < 0.2 ? (t / 0.2) : (1.0 - ((t - 0.2) / 0.8)).clamp(0.0, 1.0);
+                                  final scale = 0.75 + math.sin(t * math.pi) * 0.55;
+                                  return Transform.translate(
+                                    offset: Offset(dx, dy),
+                                    child: Opacity(
+                                      opacity: opacity,
+                                      child: Transform.scale(scale: scale, child: child),
+                                    ),
+                                  );
+                                },
+                                child: Text(burst.emoji, style: const TextStyle(fontSize: 32)),
+                              ),
+                            ),
+                          ),
                         if (_floatingReaction != null)
                           IgnorePointer(
                             child: TweenAnimationBuilder<double>(
                               key: ValueKey('pop-${spark.id}-$_floatingReaction'),
-                              tween: Tween(begin: 0.7, end: 1.3),
-                              duration: const Duration(milliseconds: 350),
+                              tween: Tween(begin: 0.55, end: 1.32),
+                              duration: const Duration(milliseconds: 420),
                               curve: Curves.elasticOut,
                               builder: (_, scale, child) => Transform.scale(scale: scale, child: child),
                               child: Container(
-                                padding: const EdgeInsets.all(18),
+                                padding: const EdgeInsets.all(20),
                                 decoration: BoxDecoration(
-                                  color: Colors.black.withValues(alpha: 0.35),
+                                  color: Colors.black.withValues(alpha: 0.38),
                                   shape: BoxShape.circle,
+                                  boxShadow: [
+                                    BoxShadow(
+                                      color: Colors.white.withValues(alpha: 0.28),
+                                      blurRadius: 24,
+                                      spreadRadius: 2,
+                                    ),
+                                  ],
                                 ),
-                                child: Text(_floatingReaction!, style: const TextStyle(fontSize: 56)),
+                                child: Text(_floatingReaction!, style: const TextStyle(fontSize: 58)),
                               ),
                             ),
                           ),

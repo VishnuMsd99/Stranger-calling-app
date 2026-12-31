@@ -3369,4 +3369,65 @@ void main() {
     await tester.pump();
     state.dispose();
   });
+
+  testWidgets('SparksViewerPage auto-advances stories via progress bar and renders floating reaction splash',
+      (tester) async {
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.reset);
+
+    final state = AppState()
+      ..initialized = true
+      ..token = 'preview-demo-token'
+      ..me = _makeSelf(id: 'm-st-1', gender: 'MALE', nickname: 'Arjun_99');
+
+    final host = _makePeer(id: 'f-st-1', gender: 'FEMALE', nickname: 'Diya_K');
+    final now = DateTime.now();
+    final sparks = [
+      SparkItem(
+        id: 'sp-1',
+        mediaType: 'TEXT',
+        caption: 'First Vibe Story',
+        bgTone: 'plum',
+        expiresAt: now.add(const Duration(hours: 20)).toIso8601String(),
+        createdAt: now.toIso8601String(),
+        viewedByMe: false,
+      ),
+      SparkItem(
+        id: 'sp-2',
+        mediaType: 'TEXT',
+        caption: 'Second Vibe Story',
+        bgTone: 'rose',
+        expiresAt: now.add(const Duration(hours: 20)).toIso8601String(),
+        createdAt: now.subtract(const Duration(minutes: 5)).toIso8601String(),
+        viewedByMe: false,
+      ),
+    ];
+
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: buildWebtoolinerTheme(),
+        home: SparksViewerPage(appState: state, host: host, sparks: sparks),
+      ),
+    );
+    await tester.pump();
+    expect(find.text('First Vibe Story'), findsOneWidget);
+    expect(find.byType(FractionallySizedBox), findsNWidgets(2));
+
+    // Tap reaction emoji and verify animated splash + floating bursts render cleanly
+    await tester.tap(find.text('🔥'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 250));
+    expect(find.text('🔥'), findsWidgets);
+
+    // Wait out burst timers & 6s auto-advance to second Vibe
+    await tester.pump(const Duration(milliseconds: 1100));
+    await tester.pump(const Duration(seconds: 5));
+    await tester.pump();
+    expect(find.text('Second Vibe Story'), findsOneWidget);
+
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pump();
+    state.dispose();
+  });
 }
