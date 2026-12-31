@@ -21,8 +21,9 @@ export const ADMIN_COPY = {
     // KPIs
     todayRevenue: "Today's Revenue",
     totalLabel: 'Total',
-    gstCollected: 'GST Collected',
-    taxShare: 'tax share',
+    todayRecharges: "Today's Recharges",
+    rechargesSub: 'tap for details',
+    noRechargesToday: 'No paid recharges recorded today yet.',
     onlineNow: 'Online Now',
     callersHosts: 'Callers / Hosts',
     callsVolume: 'Calls Volume',
@@ -188,8 +189,9 @@ export const ADMIN_COPY = {
     // KPIs
     todayRevenue: 'ഇന്നത്തെ വരുമാനം',
     totalLabel: 'ആകെ',
-    gstCollected: 'പിരിച്ച GST',
-    taxShare: 'ടാക്സ് വിഹിതം',
+    todayRecharges: 'ഇന്നത്തെ റീചാർജുകൾ',
+    rechargesSub: 'വിവരങ്ങൾക്ക് ക്ലിക്ക് ചെയ്യുക',
+    noRechargesToday: 'ഇന്ന് ഇതുവരെ പെയ്ഡ് റീചാർജുകളൊന്നും ഇല്ല.',
     onlineNow: 'ഇപ്പോൾ ഓൺലൈൻ',
     callersHosts: 'ബോയ്സ് / ഹോസ്റ്റുകൾ',
     callsVolume: 'ആകെ കോളുകൾ',

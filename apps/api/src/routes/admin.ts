@@ -190,13 +190,25 @@ adminRouter.get('/overview', requireAdmin, async (_req, res) => {
        LIMIT 60`
     ),
     db.query<{
+      id: string;
+      user_id: string;
+      nickname: string;
+      public_handle: string;
+      pack_title: string | null;
+      provider: string;
       amount_inr_paise: number | string;
       gst_inr_paise: number | string;
       coins_credited: number | string;
       status: string;
       created_at: string;
     }>(
-      'SELECT amount_inr_paise, gst_inr_paise, coins_credited, status, created_at FROM payment_orders WHERE created_at >= $1',
+      `SELECT po.id, po.user_id, po.provider, po.amount_inr_paise, po.gst_inr_paise, po.coins_credited, po.status, po.created_at,
+              u.nickname, u.public_handle, cp.title as pack_title
+       FROM payment_orders po
+       JOIN users u ON u.id = po.user_id
+       LEFT JOIN coin_packs cp ON cp.id = po.pack_id
+       WHERE po.created_at >= $1 AND u.deleted_at IS NULL
+       ORDER BY po.created_at DESC`,
       [weekStartIso]
     ),
     db.query<{
@@ -249,6 +261,7 @@ adminRouter.get('/overview', requireAdmin, async (_req, res) => {
   });
   const todayStats = createEmptyPeriod();
   const weeklyStats = createEmptyPeriod();
+  const todayOrders: typeof weeklyOrders = [];
 
   for (const ord of weeklyOrders) {
     if (ord.status !== 'PAID') continue;
@@ -265,6 +278,7 @@ adminRouter.get('/overview', requireAdmin, async (_req, res) => {
       todayStats.revenuePaise += rev;
       todayStats.gstPaise += gst;
       todayStats.rechargeCount += 1;
+      todayOrders.push(ord);
     }
   }
 
@@ -383,7 +397,8 @@ adminRouter.get('/overview', requireAdmin, async (_req, res) => {
       bannedUsers: Number(usersStats?.banned_users ?? 0),
       activeCallsCount: activeCalls.length,
       totalRevenuePaise: Number(revenueRow?.total_revenue_paise ?? 0),
-      todayRevenuePaise: Number(todayRevenueRow?.today_revenue_paise ?? 0),
+      todayRevenuePaise: todayStats.revenuePaise || Number(todayRevenueRow?.today_revenue_paise ?? 0),
+      todayRechargeCount: todayStats.rechargeCount,
       totalGstPaise: Number(revenueRow?.total_gst_paise ?? 0),
       totalCallsCount: Number(callsStatsRow?.total_calls ?? 0),
       totalBillableMinutes: Math.floor(Number(callsStatsRow?.total_billable_seconds ?? 0) / 60),
@@ -407,6 +422,7 @@ adminRouter.get('/overview', requireAdmin, async (_req, res) => {
     appeals: openAppeals,
     payouts: pendingPayouts,
     recentOrders,
+    todayOrders,
     coinPacks,
     promoCodes,
     supportTickets,

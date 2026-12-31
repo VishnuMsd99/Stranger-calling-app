@@ -23,8 +23,8 @@ function getIstDayStartIso(istDate: string): string {
   return new Date(`${istDate}T00:00:00.000+05:30`).toISOString();
 }
 
-const DAILY_STREAK_TARGET_MINS = 30;
-const DAILY_STREAK_BONUS_PAISE = 5000; // ₹50 bonus for 30 paid mins/day
+const DAILY_STREAK_TARGET_MINS = 240; // 4 hours paid talk time/day
+const DAILY_STREAK_BONUS_PAISE = 5000; // ₹50 bonus for 4 hrs (240 paid mins)/day
 
 async function getCheckinState(userId: string) {
   const today = getIstDateKey(0);
@@ -250,7 +250,7 @@ walletRouter.post('/streak/claim', requireUser, async (req: AuthenticatedRequest
         user.id,
         DAILY_STREAK_BONUS_PAISE,
         today,
-        `Daily 30-min talk streak bonus`,
+        `Daily 4-hour (${DAILY_STREAK_TARGET_MINS}-min) talk streak bonus`,
         now,
       ]
     );

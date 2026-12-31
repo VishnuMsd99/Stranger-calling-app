@@ -961,9 +961,9 @@ class _WalletStudioTabState extends State<WalletStudioTab> {
                 final todayTalkMins = summary?.hostStats?.todayMinutes ?? (summary?.dailyStreak?.todayMinutes ?? 0);
                 final weekTalkMins = summary?.hostStats?.weeklyMinutes ?? todayTalkMins;
                 final streakToday = summary?.dailyStreak?.todayMinutes ?? 0;
-                final streakTarget = summary?.dailyStreak?.targetMinutes ?? 30;
+                final streakTarget = summary?.dailyStreak?.targetMinutes ?? 240;
                 final streakBonusInr = ((summary?.dailyStreak?.bonusPaise ?? 5000) / 100).toStringAsFixed(0);
-                final streakRatio = (streakToday / (streakTarget > 0 ? streakTarget : 30)).clamp(0.0, 1.0);
+                final streakRatio = (streakToday / (streakTarget > 0 ? streakTarget : 240)).clamp(0.0, 1.0);
                 final estRatePerMinInr = _estimatorVideo ? 16.0 : 4.0;
                 final estDailyInr = _calcMins * estRatePerMinInr;
                 final payouts = summary?.payouts ?? const <PayoutRequestItem>[];
@@ -1330,7 +1330,7 @@ class _WalletStudioTabState extends State<WalletStudioTab> {
                           ),
                           const SizedBox(height: 6),
                           Text(
-                            'Talk $streakTarget paid mins today to earn +₹$streakBonusInr streak bonus',
+                            'Talk 4 hrs ($streakTarget paid mins) today to earn +₹$streakBonusInr streak bonus',
                             style: const TextStyle(fontSize: 11.5, color: AppColors.textMuted),
                           ),
                           const SizedBox(height: 10),

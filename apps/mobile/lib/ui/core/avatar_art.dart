@@ -23,10 +23,19 @@ class AvatarArt extends StatelessWidget {
     [Color(0xFFBE185D), Color(0xFFF43F5E)],
   ];
 
+  static final Map<String, Uint8List> _decodedCache = <String, Uint8List>{};
+
   Uint8List? _tryDecodeDataUri(String raw) {
     if (!raw.startsWith('data:image/')) return null;
+    final cached = _decodedCache[raw];
+    if (cached != null) return cached;
     try {
-      return UriData.parse(raw).contentAsBytes();
+      final bytes = UriData.parse(raw).contentAsBytes();
+      if (_decodedCache.length >= 120) {
+        _decodedCache.remove(_decodedCache.keys.first);
+      }
+      _decodedCache[raw] = bytes;
+      return bytes;
     } catch (_) {
       return null;
     }
@@ -74,6 +83,7 @@ class AvatarArt extends StatelessWidget {
           width: size,
           height: size,
           fit: BoxFit.cover,
+          gaplessPlayback: true,
           errorBuilder: (_, _, _) => fallback(),
         ),
       );
@@ -84,6 +94,7 @@ class AvatarArt extends StatelessWidget {
           width: size,
           height: size,
           fit: BoxFit.cover,
+          gaplessPlayback: true,
           errorBuilder: (_, _, _) => fallback(),
         ),
       );

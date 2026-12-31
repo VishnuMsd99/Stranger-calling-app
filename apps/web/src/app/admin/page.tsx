@@ -90,6 +90,7 @@ interface AdminOverview {
     activeCallsCount: number;
     totalRevenuePaise: number;
     todayRevenuePaise: number;
+    todayRechargeCount?: number;
     totalGstPaise: number;
     totalCallsCount: number;
     totalBillableMinutes: number;
@@ -184,6 +185,19 @@ interface AdminOverview {
     nickname: string;
     public_handle: string;
     phone?: string;
+    pack_title: string | null;
+    provider: string;
+    amount_inr_paise: number;
+    gst_inr_paise: number;
+    coins_credited: number;
+    status: string;
+    created_at: string;
+  }>;
+  todayOrders?: Array<{
+    id: string;
+    user_id?: string;
+    nickname: string;
+    public_handle: string;
     pack_title: string | null;
     provider: string;
     amount_inr_paise: number;
@@ -291,6 +305,7 @@ export default function AdminDashboardPage() {
   const [userFilter, setUserFilter] = useState<UserFilter>('all');
   const [supportFilter, setSupportFilter] = useState<SupportFilter>('all');
   const [directoryUsers, setDirectoryUsers] = useState<AdminUserRow[]>([]);
+  const [showTodayRecharges, setShowTodayRecharges] = useState(false);
   const [coinInputs, setCoinInputs] = useState<Record<string, string>>({});
   const [modalCoinInput, setModalCoinInput] = useState('');
   const [editUserForm, setEditUserForm] = useState<{
@@ -833,14 +848,14 @@ export default function AdminDashboardPage() {
               value: formatInr(data.kpis.todayRevenuePaise),
               sub: `${t.totalLabel} ${formatInr(data.kpis.totalRevenuePaise)}`,
               accent: 'border-l-4 border-l-[#6d28d9]',
-              onClick: () => setTab('payouts'),
+              onClick: () => setShowTodayRecharges(true),
             },
             {
-              label: t.gstCollected,
-              value: formatInr(data.kpis.totalGstPaise),
-              sub: `${data.settings.gstPercent}% ${t.taxShare}`,
+              label: t.todayRecharges,
+              value: String(data.kpis.todayRechargeCount ?? data.todayOrders?.length ?? 0),
+              sub: `${formatInr(data.kpis.todayRevenuePaise)} · ${t.rechargesSub}`,
               accent: 'border-l-4 border-l-[#10b981]',
-              onClick: () => setTab('payouts'),
+              onClick: () => setShowTodayRecharges(true),
             },
             {
               label: t.onlineNow,
@@ -3448,6 +3463,64 @@ export default function AdminDashboardPage() {
                 </div>
               </div>
             ) : null}
+          </div>
+        </div>
+      )}
+
+      {showTodayRecharges && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#161224]/50 p-4 backdrop-blur-sm">
+          <div className="animate-modal-pop max-h-[88vh] w-full max-w-2xl overflow-y-auto rounded-[24px] border border-[#e9e5f2] bg-white p-6 shadow-2xl">
+            <div className="mb-4 flex items-center justify-between gap-3 border-b border-[#e9e5f2] pb-3">
+              <div>
+                <h3 className="text-base font-extrabold text-[#161224]">{t.todayRecharges}</h3>
+                <p className="text-xs font-semibold text-[#6b657d]">
+                  {(data.todayOrders ?? []).length} paid · {formatInr(data.kpis.todayRevenuePaise)}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowTodayRecharges(false)}
+                className="flex h-8 w-8 items-center justify-center rounded-full border border-[#e9e5f2] text-[#6b657d] hover:bg-[#f8f9fc]"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+
+            {(data.todayOrders ?? []).length === 0 ? (
+              <p className="rounded-xl bg-[#f8f9fc] p-4 text-center text-xs font-semibold text-[#6b657d]">
+                {t.noRechargesToday}
+              </p>
+            ) : (
+              <div className="space-y-2 text-xs">
+                {(data.todayOrders ?? []).map((ord) => (
+                  <div
+                    key={ord.id}
+                    className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#e9e5f2] bg-[#f8f9fc] px-3.5 py-2.5"
+                  >
+                    <div>
+                      <p className="font-extrabold text-[#161224]">
+                        {ord.nickname}{' '}
+                        <span className="font-mono text-[11px] font-semibold text-[#6b657d]">
+                          ({ord.public_handle})
+                        </span>
+                      </p>
+                      <p className="mt-0.5 text-[11px] text-[#6b657d]">
+                        {ord.pack_title || 'Coin Pack'} · +{ord.coins_credited} ❤️ · {ord.provider} ·{' '}
+                        {new Date(ord.created_at).toLocaleTimeString('en-IN', {
+                          timeZone: 'Asia/Kolkata',
+                          hour: '2-digit',
+                          minute: '2-digit',
+                        })}{' '}
+                        IST
+                      </p>
+                    </div>
+                    <span className="rounded-lg bg-[#ecfdf5] px-2.5 py-1 text-sm font-extrabold text-[#047857] tabular-nums">
+                      {formatInr(ord.amount_inr_paise)}
+                    </span>
+                  </div>
+                ))}
+              </div>
+            )}
           </div>
         </div>
       )}

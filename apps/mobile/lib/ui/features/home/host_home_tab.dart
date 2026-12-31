@@ -45,8 +45,8 @@ class HostHomeTab extends StatelessWidget {
     final isVerified = me.isVerifiedHost;
     final isLive = isVerified && me.isOnline && !me.isBusy;
     final todayMins = summary?.dailyStreak?.todayMinutes ?? 0;
-    final targetMins = summary?.dailyStreak?.targetMinutes ?? 30;
-    final streakRatio = (todayMins / (targetMins > 0 ? targetMins : 30)).clamp(0.0, 1.0);
+    final targetMins = summary?.dailyStreak?.targetMinutes ?? 240;
+    final streakRatio = (todayMins / (targetMins > 0 ? targetMins : 240)).clamp(0.0, 1.0);
 
     return RefreshIndicator(
       onRefresh: () => appState.refreshAll(),

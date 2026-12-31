@@ -133,7 +133,7 @@ export const ADMIN_NOTIFICATION_TEMPLATES: NotificationTemplateDef[] = [
     label: 'Daily +₹50 Streak Reminder (Girls)',
     audience: 'FEMALE',
     title: 'Unlock +₹50 Daily Streak Bonus',
-    body: 'Complete 30 paid talk mins today and claim your extra ₹50 reward in Earnings.',
+    body: 'Complete 4 hours (240 paid mins) today and claim your extra ₹50 reward in Earnings.',
   },
 ];
 

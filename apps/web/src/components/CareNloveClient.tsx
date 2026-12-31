@@ -5120,7 +5120,7 @@ export default function CareNloveClient({ seoLanding }: { seoLanding?: React.Rea
                   )}
                 </div>
 
-                {/* Daily Talk Streak Target (+₹50 Bonus for 30 Paid Mins/Day) */}
+                {/* Daily Talk Streak Target (+₹50 Bonus for 4 Hrs / 240 Paid Mins/Day) */}
                 {walletSummary?.dailyStreak && (
                   <div className="space-y-3 rounded-[21px] border border-[#e7e4ed] bg-white p-5">
                     <div className="flex items-center justify-between gap-2">

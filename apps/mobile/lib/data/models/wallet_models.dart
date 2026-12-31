@@ -152,7 +152,7 @@ class HostStreakState {
   factory HostStreakState.fromJson(Map<String, dynamic> json) {
     return HostStreakState(
       todayMinutes: (json['todayMinutes'] as num?)?.toInt() ?? 0,
-      targetMinutes: (json['targetMinutes'] as num?)?.toInt() ?? 15,
+      targetMinutes: (json['targetMinutes'] as num?)?.toInt() ?? 240,
       bonusPaise: (json['bonusPaise'] as num?)?.toInt() ?? 5000,
       claimedToday: json['claimedToday'] as bool? ?? false,
       canClaim: json['canClaim'] as bool? ?? false,
