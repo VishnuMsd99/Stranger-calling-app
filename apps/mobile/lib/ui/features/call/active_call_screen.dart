@@ -1319,6 +1319,7 @@ class _ActiveCallScreenState extends State<ActiveCallScreen>
           ? (verified['coinBalance'] as num).toInt()
           : _remainingCoins + pack.totalCoins;
       _applyRechargedBalance(newBal, pack.totalCoins);
+      widget.appState.markFirstRechargeUsedLocally();
       if (mounted && Navigator.of(context).canPop()) Navigator.of(context).pop();
     } catch (e) {
       if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(e.toString())));
@@ -1339,7 +1340,10 @@ class _ActiveCallScreenState extends State<ActiveCallScreen>
       await _loadRechargePacks();
     }
     if (!mounted) return;
-    final packsToShow = _rechargePacks.isNotEmpty ? _rechargePacks : widget.appState.packs;
+    final isFirstRecharge = widget.appState.walletSummary?.isFirstRechargeAvailable ?? true;
+    final packsToShow = (_rechargePacks.isNotEmpty ? _rechargePacks : widget.appState.packs)
+        .where((p) => p.id != 'pack-welcome' || isFirstRecharge)
+        .toList();
 
     await showModalBottomSheet<void>(
       context: context,

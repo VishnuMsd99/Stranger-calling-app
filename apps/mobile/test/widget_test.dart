@@ -3226,4 +3226,70 @@ void main() {
     await tester.pump();
     boyState.dispose();
   });
+
+  testWidgets('Welcome Offer pack shows only before first recharge and hides permanently afterward', (tester) async {
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.reset);
+
+    const welcomePack = CoinPack(
+      id: 'pack-welcome',
+      title: 'Welcome Offer',
+      coins: 150,
+      bonusCoins: 150,
+      totalCoins: 300,
+      priceInrPaise: 1900,
+      priceInr: 19,
+      originalPriceInrPaise: 3900,
+      originalPriceInr: 39,
+      playSku: 'stranger_coins_welcome',
+    );
+    const starterPack = CoinPack(
+      id: 'pack-starter',
+      title: 'Starter Pack',
+      coins: 450,
+      bonusCoins: 0,
+      totalCoins: 450,
+      priceInrPaise: 4900,
+      priceInr: 49,
+      originalPriceInrPaise: 6900,
+      originalPriceInr: 69,
+      playSku: 'stranger_coins_450',
+    );
+
+    final state = AppState()
+      ..initialized = true
+      ..token = 'preview-demo-token'
+      ..me = _makeSelf(id: 'm-welc-1', gender: 'MALE', nickname: 'Arjun_99')
+      ..walletSummary = const WalletSummary(
+        coinBalance: 30,
+        hostEarningsPaise: 0,
+        minPayoutPaise: 120000,
+        isFirstRechargeAvailable: true,
+        transactions: [],
+        payouts: [],
+      )
+      ..packs = const [welcomePack, starterPack];
+
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: buildWebtoolinerTheme(),
+        home: Scaffold(body: WalletStudioTab(appState: state)),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('Welcome Offer'), findsOneWidget);
+    expect(find.text('Starter Pack'), findsOneWidget);
+
+    state.markFirstRechargeUsedLocally();
+    await tester.pumpAndSettle();
+
+    expect(find.text('Welcome Offer'), findsNothing);
+    expect(find.text('Starter Pack'), findsOneWidget);
+
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pump();
+    state.dispose();
+  });
 }

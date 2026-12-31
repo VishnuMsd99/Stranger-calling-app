@@ -261,6 +261,16 @@ export async function recordGooglePlayPurchase(
   ]);
   if (!pack) throw new Error('Coin pack not found');
 
+  if (pack.id === 'pack-welcome') {
+    const paidRow = await database.queryOne<{ cnt: number | string }>(
+      "SELECT COUNT(*) AS cnt FROM payment_orders WHERE user_id = $1 AND status = 'PAID'",
+      [params.userId]
+    );
+    if (Number(paidRow?.cnt ?? 0) > 0) {
+      throw new Error('Welcome Offer is only available on your first recharge');
+    }
+  }
+
   const existingDuplicate = await database.queryOne<{ id: string }>(
     "SELECT id FROM payment_orders WHERE provider = 'GOOGLE_PLAY' AND provider_payment_id = $1",
     [params.purchaseToken]

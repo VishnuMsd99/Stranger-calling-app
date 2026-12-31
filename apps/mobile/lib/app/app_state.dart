@@ -1590,6 +1590,34 @@ class AppState extends ChangeNotifier {
     notifyListeners();
   }
 
+  void markFirstRechargeUsedLocally() {
+    if (walletSummary != null) {
+      final prev = walletSummary!;
+      if (!prev.isFirstRechargeAvailable) return;
+      walletSummary = WalletSummary(
+        coinBalance: me?.coinBalance ?? prev.coinBalance,
+        hostEarningsPaise: prev.hostEarningsPaise,
+        minPayoutPaise: prev.minPayoutPaise,
+        isFirstRechargeAvailable: false,
+        dailyCheckin: prev.dailyCheckin,
+        dailyStreak: prev.dailyStreak,
+        hostStats: prev.hostStats,
+        transactions: prev.transactions,
+        payouts: prev.payouts,
+      );
+    } else if (me != null) {
+      walletSummary = WalletSummary(
+        coinBalance: me!.coinBalance,
+        hostEarningsPaise: me!.hostEarningsPaise,
+        minPayoutPaise: 120000,
+        isFirstRechargeAvailable: false,
+        transactions: const [],
+        payouts: const [],
+      );
+    }
+    notifyListeners();
+  }
+
   void markDailyCheckinClaimedLocally({int? coinBalance, int? streakDays}) {
     if (coinBalance != null && me != null) {
       me = me!.copyWith(coinBalance: coinBalance.clamp(0, 99999999));

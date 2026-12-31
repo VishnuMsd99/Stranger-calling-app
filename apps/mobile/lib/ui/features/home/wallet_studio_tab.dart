@@ -36,10 +36,12 @@ class _WalletStudioTabState extends State<WalletStudioTab> {
   void initState() {
     super.initState();
     _hoursCtrl.text = widget.appState.me?.availabilityHours ?? '';
-    if (widget.appState.packs.isNotEmpty) {
-      _selectedPackId = widget.appState.packs.length > 1
-          ? widget.appState.packs[1].id
-          : widget.appState.packs.first.id;
+    final isFirst = widget.appState.walletSummary?.isFirstRechargeAvailable ?? true;
+    final visiblePacks = widget.appState.packs
+        .where((p) => p.id != 'pack-welcome' || isFirst)
+        .toList();
+    if (visiblePacks.isNotEmpty) {
+      _selectedPackId = visiblePacks.length > 1 ? visiblePacks[1].id : visiblePacks.first.id;
     }
     if (!kIsWeb && (defaultTargetPlatform == TargetPlatform.android || defaultTargetPlatform == TargetPlatform.iOS)) {
       try {
@@ -102,6 +104,7 @@ class _WalletStudioTabState extends State<WalletStudioTab> {
             } else {
               widget.appState.addCoinsLocally(matchingPack.totalCoins);
             }
+            widget.appState.markFirstRechargeUsedLocally();
             await widget.appState.refreshAll();
             if (mounted) {
               ScaffoldMessenger.of(context).showSnackBar(
@@ -180,6 +183,7 @@ class _WalletStudioTabState extends State<WalletStudioTab> {
     try {
       if (t == 'preview-demo-token') {
         widget.appState.addCoinsLocally(pack.totalCoins);
+        widget.appState.markFirstRechargeUsedLocally();
         if (mounted) {
           ScaffoldMessenger.of(context).showSnackBar(
             SnackBar(
@@ -263,6 +267,7 @@ class _WalletStudioTabState extends State<WalletStudioTab> {
       } else {
         widget.appState.addCoinsLocally(pack.totalCoins);
       }
+      widget.appState.markFirstRechargeUsedLocally();
       await widget.appState.refreshAll();
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('${pack.totalCoins} hearts added!')));
@@ -362,13 +367,19 @@ class _WalletStudioTabState extends State<WalletStudioTab> {
 
   @override
   Widget build(BuildContext context) {
-    final appState = widget.appState;
-    final me = appState.me!;
-    final summary = appState.walletSummary;
-    final packs = appState.packs;
-    final selectedPack = packs.isEmpty
-        ? null
-        : packs.firstWhere((p) => p.id == _selectedPackId, orElse: () => packs.first);
+    return ListenableBuilder(
+      listenable: widget.appState,
+      builder: (context, _) {
+        final appState = widget.appState;
+        final me = appState.me!;
+        final summary = appState.walletSummary;
+        final isFirstRecharge = summary?.isFirstRechargeAvailable ?? true;
+        final packs = appState.packs
+            .where((p) => p.id != 'pack-welcome' || isFirstRecharge)
+            .toList();
+        final selectedPack = packs.isEmpty
+            ? null
+            : packs.firstWhere((p) => p.id == _selectedPackId, orElse: () => packs.first);
 
     final audioPerMin = appState.rates.audioCoinsPerMin > 0 ? appState.rates.audioCoinsPerMin : 60;
     final videoPerMin = appState.rates.videoCoinsPerMin > 0 ? appState.rates.videoCoinsPerMin : 300;
@@ -1965,6 +1976,8 @@ class _WalletStudioTabState extends State<WalletStudioTab> {
           ),
         ),
       ],
+    );
+      },
     );
   }
 }
