@@ -35,6 +35,7 @@ import 'package:webtooliner_mobile/ui/features/home/notifications_page.dart';
 import 'package:webtooliner_mobile/ui/features/home/pin_favorites_tab.dart';
 import 'package:webtooliner_mobile/ui/features/home/profile_tab.dart';
 import 'package:webtooliner_mobile/ui/features/home/wallet_studio_tab.dart';
+import 'package:webtooliner_mobile/ui/features/profile/sparks_composer_sheet.dart';
 import 'package:webtooliner_mobile/ui/features/profile/sparks_viewer_page.dart';
 import 'package:webtooliner_mobile/ui/features/profile/user_profile_page.dart';
 
@@ -3050,6 +3051,107 @@ void main() {
 
     await tester.pumpWidget(const SizedBox.shrink());
     await tester.pump(const Duration(milliseconds: 100));
+    state.dispose();
+  });
+
+  testWidgets('Redesigned Post a Private Vibe composer supports 60s Video, Live Camera Photo, and Background Theme',
+      (tester) async {
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.reset);
+
+    final girlState = AppState()
+      ..initialized = true
+      ..token = 'preview-demo-token'
+      ..me = _makeSelf(id: 'f-vibe-1', gender: 'FEMALE', nickname: 'Diya_K');
+
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: buildWebtoolinerTheme(),
+        home: Scaffold(
+          body: Builder(
+            builder: (ctx) => Center(
+              child: ElevatedButton(
+                onPressed: () => showSparksComposerSheet(ctx, girlState),
+                child: const Text('Open Vibe Composer'),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+
+    await tester.tap(find.text('Open Vibe Composer'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Post a Private Vibe'), findsOneWidget);
+    expect(find.text('Mood'), findsOneWidget);
+    expect(find.text('Voice'), findsOneWidget);
+    expect(find.text('Photo'), findsOneWidget);
+    expect(find.text('60s Video'), findsOneWidget);
+    expect(find.text('Background Theme'), findsOneWidget);
+    expect(find.text('24h Private Vibe'), findsOneWidget);
+    expect(find.text('Card Vibe:'), findsNothing);
+
+    await tester.tap(find.text('Photo'));
+    await tester.pumpAndSettle();
+    expect(find.text('Live Camera'), findsOneWidget);
+    expect(find.text('Gallery'), findsOneWidget);
+
+    await tester.tap(find.text('60s Video'));
+    await tester.pumpAndSettle();
+    expect(find.text('Record Video'), findsOneWidget);
+    expect(find.text('Upload Video'), findsOneWidget);
+    expect(find.text('Live camera · max 60s'), findsOneWidget);
+
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pump();
+    girlState.dispose();
+  });
+
+  testWidgets('SparksViewerPage renders 60s Video Vibe safely without plugin crash or overflow', (tester) async {
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.reset);
+
+    final state = AppState()
+      ..initialized = true
+      ..token = 'preview-demo-token'
+      ..me = _makeSelf(id: 'm-vw-1', gender: 'MALE', nickname: 'Arjun_99');
+
+    final host = _makePeer(id: 'f-vw-1', gender: 'FEMALE', nickname: 'Diya_K');
+    final videoSpark = SparkItem(
+      id: 'spark-vid-1',
+      mediaType: 'VIDEO',
+      caption: 'Evening coffee vlog!',
+      mediaUrl: 'data:video/mp4;base64,AAAA',
+      bgTone: 'rose',
+      expiresAt: DateTime.now().add(const Duration(hours: 20)).toIso8601String(),
+      createdAt: DateTime.now().toIso8601String(),
+      viewedByMe: false,
+    );
+
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: buildWebtoolinerTheme(),
+        home: SparksViewerPage(
+          appState: state,
+          host: host,
+          sparks: [videoSpark],
+        ),
+      ),
+    );
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 50));
+
+    expect(find.textContaining('60s Video Vibe'), findsOneWidget);
+    expect(find.text('Evening coffee vlog!'), findsOneWidget);
+    expect(find.text('View Profile'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pump();
     state.dispose();
   });
 }

@@ -18,7 +18,7 @@ export function createApp() {
       credentials: true,
     })
   );
-  app.use(express.json({ limit: '2mb' }));
+  app.use(express.json({ limit: '16mb' }));
 
   app.get('/health', (_req, res) => {
     res.json({ ok: true, app: config.appName, env: config.nodeEnv });

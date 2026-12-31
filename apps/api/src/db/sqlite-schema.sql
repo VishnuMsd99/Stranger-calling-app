@@ -293,7 +293,7 @@ CREATE TABLE IF NOT EXISTS user_follows (
 CREATE TABLE IF NOT EXISTS host_sparks (
   id TEXT PRIMARY KEY,
   host_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-  media_type TEXT NOT NULL DEFAULT 'TEXT' CHECK (media_type IN ('TEXT', 'AUDIO', 'IMAGE')),
+  media_type TEXT NOT NULL DEFAULT 'TEXT' CHECK (media_type IN ('TEXT', 'AUDIO', 'IMAGE', 'VIDEO')),
   caption TEXT NOT NULL DEFAULT '',
   media_url TEXT,
   bg_tone TEXT NOT NULL DEFAULT 'plum',

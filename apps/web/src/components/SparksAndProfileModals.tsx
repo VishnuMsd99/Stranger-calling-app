@@ -3,6 +3,7 @@
 import React, { useEffect, useState } from 'react';
 import {
   BadgeCheck,
+  Camera,
   Check,
   ChevronLeft,
   ChevronRight,
@@ -38,7 +39,7 @@ export interface SparkFeedEntry {
 
 export interface SparkItem {
   id: string;
-  mediaType: 'TEXT' | 'AUDIO' | 'IMAGE';
+  mediaType: 'TEXT' | 'AUDIO' | 'IMAGE' | 'VIDEO';
   caption: string;
   mediaUrl: string | null;
   bgTone: string;
@@ -625,7 +626,14 @@ export function UserProfileModal({
                           {isSelf && typeof sp.viewCount === 'number' && <span>👁 {sp.viewCount}</span>}
                         </div>
                         <p className="line-clamp-2 text-xs font-bold">
-                          {sp.caption || (sp.mediaType === 'AUDIO' ? 'Voice Vibe' : 'Photo Vibe')}
+                          {sp.caption ||
+                            (sp.mediaType === 'AUDIO'
+                              ? 'Voice Vibe'
+                              : sp.mediaType === 'VIDEO'
+                                ? '60s Video Vibe'
+                                : sp.mediaType === 'IMAGE'
+                                  ? 'Photo Vibe'
+                                  : 'Mood Vibe')}
                         </p>
                       </button>
                     ))}
@@ -964,20 +972,56 @@ export function SparkComposerModal({
   onPosted: () => void;
   notify: (msg: string) => void;
 }) {
-  const [mediaType, setMediaType] = useState<'TEXT' | 'AUDIO' | 'IMAGE'>('TEXT');
+  const [mediaType, setMediaType] = useState<'TEXT' | 'AUDIO' | 'IMAGE' | 'VIDEO'>('TEXT');
   const [caption, setCaption] = useState('');
   const [mediaUrl, setMediaUrl] = useState('');
+  const [videoMeta, setVideoMeta] = useState('');
   const [bgTone, setBgTone] = useState<'plum' | 'rose' | 'emerald' | 'night'>('plum');
   const [submitting, setSubmitting] = useState(false);
 
   const handlePhoto = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
+    e.target.value = '';
     if (!file) return;
     try {
       const dataUrl = await resizeProfilePhoto(file);
       setMediaUrl(dataUrl);
     } catch (err) {
       notify(err instanceof Error ? err.message : 'Unable to resize photo');
+    }
+  };
+
+  const handleVideo = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    if (file.size > 10 * 1024 * 1024) {
+      notify('Video exceeds 10 MB limit. Please upload a clip under 60s.');
+      return;
+    }
+    try {
+      const dataUrl = await new Promise<string>((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => resolve(String(reader.result || ''));
+        reader.onerror = () => reject(new Error('Failed to read video file'));
+        reader.readAsDataURL(file);
+      });
+      const durationSecs = await new Promise<number>((resolve) => {
+        const v = document.createElement('video');
+        v.preload = 'metadata';
+        v.onloadedmetadata = () => resolve(Number.isFinite(v.duration) ? v.duration : 0);
+        v.onerror = () => resolve(0);
+        v.src = dataUrl;
+      });
+      if (durationSecs > 62) {
+        notify('Please choose a video up to 60 seconds long.');
+        return;
+      }
+      setMediaUrl(dataUrl);
+      const mb = (file.size / (1024 * 1024)).toFixed(1);
+      setVideoMeta(durationSecs > 0 ? `${Math.round(durationSecs)}s · ${mb} MB` : `${mb} MB`);
+    } catch (err) {
+      notify(err instanceof Error ? err.message : 'Could not load video');
     }
   };
 
@@ -1009,13 +1053,27 @@ export function SparkComposerModal({
     }
   };
 
+  const themeGradient =
+    bgTone === 'rose'
+      ? 'from-[#881337] to-[#e11d48]'
+      : bgTone === 'emerald'
+        ? 'from-[#064e3b] to-[#059669]'
+        : bgTone === 'night'
+          ? 'from-[#0f0a1e] to-[#312e81]'
+          : 'from-[#281a52] to-[#6d28d9]';
+
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#161224]/55 p-4 backdrop-blur-sm">
-      <div className="animate-modal-pop w-full max-w-md rounded-[26px] border border-[#e9e5f2] bg-white p-6 shadow-2xl">
+      <div className="animate-modal-pop max-h-[90vh] w-full max-w-md overflow-y-auto rounded-[28px] border border-[#e9e5f2] bg-white p-6 shadow-2xl">
         <div className="mb-4 flex items-center justify-between">
-          <div>
-            <h3 className="text-base font-extrabold text-[#161224]">Post a Private Vibe</h3>
-            <p className="text-[11px] text-[#6b657d]">Locked for 24h · Visible only to approved followers</p>
+          <div className="flex items-center gap-2.5">
+            <div className={`flex h-9 w-9 items-center justify-center rounded-xl bg-gradient-to-br ${themeGradient} text-white`}>
+              <Sparkles className="h-4 w-4" />
+            </div>
+            <div>
+              <h3 className="text-base font-extrabold text-[#161224]">Post a Private Vibe</h3>
+              <p className="text-[11px] text-[#6b657d]">24h private status · Approved followers only</p>
+            </div>
           </div>
           <button
             type="button"
@@ -1027,12 +1085,13 @@ export function SparkComposerModal({
         </div>
 
         <form onSubmit={handleSubmit} className="space-y-4">
-          <div className="grid grid-cols-3 gap-1.5 rounded-2xl bg-[#f3eeff] p-1">
+          <div className="grid grid-cols-4 gap-1.5 rounded-2xl bg-[#f3eeff] p-1">
             {(
               [
                 { id: 'TEXT', label: 'Mood', icon: <Sparkles className="h-3.5 w-3.5" /> },
                 { id: 'AUDIO', label: 'Voice', icon: <Mic className="h-3.5 w-3.5" /> },
-                { id: 'IMAGE', label: 'Photo', icon: <ImageIcon className="h-3.5 w-3.5" /> },
+                { id: 'IMAGE', label: 'Photo', icon: <Camera className="h-3.5 w-3.5" /> },
+                { id: 'VIDEO', label: '60s Video', icon: <Video className="h-3.5 w-3.5" /> },
               ] as const
             ).map((m) => (
               <button
@@ -1041,8 +1100,9 @@ export function SparkComposerModal({
                 onClick={() => {
                   setMediaType(m.id);
                   setMediaUrl('');
+                  setVideoMeta('');
                 }}
-                className={`flex items-center justify-center gap-1.5 rounded-xl py-2 text-xs font-extrabold ${
+                className={`flex flex-col items-center justify-center gap-1 rounded-xl py-2 text-[11px] font-extrabold transition ${
                   mediaType === m.id ? 'bg-white text-[#6d28d9] shadow-sm' : 'text-[#6b657d]'
                 }`}
               >
@@ -1050,6 +1110,17 @@ export function SparkComposerModal({
               </button>
             ))}
           </div>
+
+          {mediaType === 'TEXT' && (
+            <div className={`rounded-2xl bg-gradient-to-br ${themeGradient} p-4 text-center text-white shadow-md`}>
+              <span className="inline-flex items-center gap-1 rounded-full bg-white/15 px-2.5 py-0.5 text-[10px] font-bold">
+                <Lock className="h-2.5 w-2.5" /> 24h Private Vibe Preview
+              </span>
+              <p className="mt-3 line-clamp-3 text-sm font-extrabold">
+                {caption.trim() || 'Your Vibe story preview appears here...'}
+              </p>
+            </div>
+          )}
 
           {mediaType === 'AUDIO' && (
             <div className="rounded-2xl border border-[#e9e5f2] bg-[#f8f9fc] p-3">
@@ -1061,22 +1132,76 @@ export function SparkComposerModal({
           )}
 
           {mediaType === 'IMAGE' && (
-            <label className="flex cursor-pointer flex-col items-center justify-center rounded-2xl border border-dashed border-[#6d28d9]/40 bg-[#f8f9fc] p-4 text-xs font-bold text-[#5b21b6]">
-              {mediaUrl ? (
-                /* eslint-disable-next-line @next/next/no-img-element */
-                <img src={mediaUrl} alt="Spark preview" className="h-36 w-full rounded-xl object-cover" />
-              ) : (
-                <>
-                  <ImageIcon className="mb-1 h-6 w-6" />
-                  Choose Photo for Vibe
-                </>
-              )}
-              <input type="file" accept="image/*" onChange={handlePhoto} className="hidden" />
-            </label>
+            mediaUrl ? (
+              <div className="relative overflow-hidden rounded-2xl border border-[#e9e5f2]">
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img src={mediaUrl} alt="Vibe preview" className="h-44 w-full object-cover" />
+                <button
+                  type="button"
+                  onClick={() => setMediaUrl('')}
+                  className="absolute right-2.5 top-2.5 rounded-full bg-black/65 p-1.5 text-white"
+                >
+                  <X className="h-3.5 w-3.5" />
+                </button>
+              </div>
+            ) : (
+              <div className="grid grid-cols-2 gap-2.5">
+                <label className="flex cursor-pointer flex-col items-center justify-center rounded-2xl border border-[#6d28d9]/30 bg-[#f3eeff]/60 p-4 text-center text-xs font-extrabold text-[#5b21b6]">
+                  <Camera className="mb-1.5 h-5 w-5" />
+                  Live Camera
+                  <span className="mt-0.5 text-[10px] font-semibold text-[#6b657d]">Snap photo now</span>
+                  <input type="file" accept="image/*" capture="environment" onChange={handlePhoto} className="hidden" />
+                </label>
+                <label className="flex cursor-pointer flex-col items-center justify-center rounded-2xl border border-[#e9e5f2] bg-[#f8f9fc] p-4 text-center text-xs font-extrabold text-[#161224]">
+                  <ImageIcon className="mb-1.5 h-5 w-5 text-[#6d28d9]" />
+                  Gallery
+                  <span className="mt-0.5 text-[10px] font-semibold text-[#6b657d]">Choose saved</span>
+                  <input type="file" accept="image/*" onChange={handlePhoto} className="hidden" />
+                </label>
+              </div>
+            )
+          )}
+
+          {mediaType === 'VIDEO' && (
+            mediaUrl ? (
+              <div className="relative overflow-hidden rounded-2xl bg-[#140d24]">
+                <video controls src={mediaUrl} className="max-h-48 w-full object-contain" />
+                {videoMeta && (
+                  <span className="absolute left-2.5 top-2.5 rounded-full bg-black/65 px-2.5 py-0.5 text-[10px] font-bold text-white">
+                    60s Video · {videoMeta}
+                  </span>
+                )}
+                <button
+                  type="button"
+                  onClick={() => {
+                    setMediaUrl('');
+                    setVideoMeta('');
+                  }}
+                  className="absolute right-2.5 top-2.5 rounded-full bg-black/65 p-1.5 text-white"
+                >
+                  <X className="h-3.5 w-3.5" />
+                </button>
+              </div>
+            ) : (
+              <div className="grid grid-cols-2 gap-2.5">
+                <label className="flex cursor-pointer flex-col items-center justify-center rounded-2xl border border-[#6d28d9]/30 bg-[#f3eeff]/60 p-4 text-center text-xs font-extrabold text-[#5b21b6]">
+                  <Video className="mb-1.5 h-5 w-5" />
+                  Record Video
+                  <span className="mt-0.5 text-[10px] font-semibold text-[#6b657d]">Live cam · max 60s</span>
+                  <input type="file" accept="video/mp4,video/webm,video/quicktime" capture="camcorder" onChange={handleVideo} className="hidden" />
+                </label>
+                <label className="flex cursor-pointer flex-col items-center justify-center rounded-2xl border border-[#e9e5f2] bg-[#f8f9fc] p-4 text-center text-xs font-extrabold text-[#161224]">
+                  <Video className="mb-1.5 h-5 w-5 text-[#6d28d9]" />
+                  Upload Video
+                  <span className="mt-0.5 text-[10px] font-semibold text-[#6b657d]">Up to 60s · 10 MB</span>
+                  <input type="file" accept="video/mp4,video/webm,video/quicktime" onChange={handleVideo} className="hidden" />
+                </label>
+              </div>
+            )
           )}
 
           <textarea
-            rows={3}
+            rows={mediaType === 'TEXT' ? 3 : 2}
             maxLength={220}
             value={caption}
             onChange={(e) => setCaption(e.target.value)}
@@ -1084,24 +1209,29 @@ export function SparkComposerModal({
             className="w-full rounded-2xl border border-[#e9e5f2] bg-[#f8f9fc] p-3 text-xs font-semibold text-[#161224] outline-none focus:border-[#6d28d9] focus:bg-white"
           />
 
-          <div className="flex items-center gap-2">
-            <span className="text-[11px] font-bold text-[#6b657d]">Tone:</span>
-            {(['plum', 'rose', 'emerald', 'night'] as const).map((t) => (
-              <button
-                key={t}
-                type="button"
-                onClick={() => setBgTone(t)}
-                className={`h-6 w-6 rounded-full ring-offset-2 ${
-                  t === 'plum'
-                    ? 'bg-[#6d28d9]'
-                    : t === 'rose'
-                      ? 'bg-[#e11d48]'
-                      : t === 'emerald'
-                        ? 'bg-[#059669]'
-                        : 'bg-[#161224]'
-                } ${bgTone === t ? 'ring-2 ring-[#161224]' : ''}`}
-              />
-            ))}
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-[11px] font-bold text-[#6b657d]">Background Theme</span>
+            <div className="flex items-center gap-2">
+              {(['plum', 'rose', 'emerald', 'night'] as const).map((t) => (
+                <button
+                  key={t}
+                  type="button"
+                  aria-label={`Background theme ${t}`}
+                  onClick={() => setBgTone(t)}
+                  className={`flex h-7 w-7 items-center justify-center rounded-full text-white ring-offset-2 transition ${
+                    t === 'plum'
+                      ? 'bg-[#6d28d9]'
+                      : t === 'rose'
+                        ? 'bg-[#e11d48]'
+                        : t === 'emerald'
+                          ? 'bg-[#059669]'
+                          : 'bg-[#161224]'
+                  } ${bgTone === t ? 'ring-2 ring-[#161224]' : ''}`}
+                >
+                  {bgTone === t && <Check className="h-3.5 w-3.5" />}
+                </button>
+              ))}
+            </div>
           </div>
 
           <button
@@ -1239,6 +1369,9 @@ export function SparksViewerModal({
           {spark.mediaType === 'IMAGE' && spark.mediaUrl && (
             /* eslint-disable-next-line @next/next/no-img-element */
             <img src={spark.mediaUrl} alt="Spark" className="max-h-72 rounded-2xl object-contain" />
+          )}
+          {spark.mediaType === 'VIDEO' && spark.mediaUrl && (
+            <video controls autoPlay playsInline src={spark.mediaUrl} className="max-h-72 w-full rounded-2xl bg-black" />
           )}
           {spark.mediaType === 'AUDIO' && spark.mediaUrl && (
             <audio controls autoPlay src={spark.mediaUrl} className="w-full max-w-xs" />

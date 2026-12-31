@@ -8,14 +8,18 @@ import { toPublicProfile, UserRow } from '../types';
 
 export const profilesRouter = Router();
 
-function isValidSparkMedia(value: string, kind: 'image' | 'audio'): boolean {
+function isValidSparkMedia(value: string, kind: 'image' | 'audio' | 'video'): boolean {
   const trimmed = value.trim();
-  if (!trimmed || trimmed.length > 350000) return false;
+  const maxLen = kind === 'video' ? 14_000_000 : 350000;
+  if (!trimmed || trimmed.length > maxLen) return false;
   if (trimmed.startsWith('https://')) {
     return !trimmed.includes('example.invalid');
   }
   if (kind === 'image') {
     return /^data:image\/(jpeg|jpg|png|webp);base64,[A-Za-z0-9+/=]+$/i.test(trimmed);
+  }
+  if (kind === 'video') {
+    return /^data:video\/(mp4|webm|quicktime|3gpp|x-matroska);base64,[A-Za-z0-9+/=]+$/i.test(trimmed);
   }
   return /^data:audio\/[a-z0-9.+-]+;base64,[A-Za-z0-9+/=]+$/i.test(trimmed);
 }
@@ -145,9 +149,9 @@ profilesRouter.post('/sparks', requireUser, async (req: AuthenticatedRequest, re
 
     const body = z
       .object({
-        mediaType: z.enum(['TEXT', 'AUDIO', 'IMAGE']).default('TEXT'),
+        mediaType: z.enum(['TEXT', 'AUDIO', 'IMAGE', 'VIDEO']).default('TEXT'),
         caption: z.string().max(220).optional(),
-        mediaUrl: z.string().max(350000).optional(),
+        mediaUrl: z.string().max(14_000_000).optional(),
         bgTone: z.enum(['plum', 'rose', 'emerald', 'night']).default('plum'),
       })
       .parse(req.body);
@@ -156,7 +160,7 @@ profilesRouter.post('/sparks', requireUser, async (req: AuthenticatedRequest, re
     const mediaUrl = (body.mediaUrl ?? '').trim();
 
     if (body.mediaType === 'TEXT' && caption.length < 2) {
-      res.status(400).json({ error: 'Write a short mood note for your Spark.' });
+      res.status(400).json({ error: 'Write a short mood note for your Vibe.' });
       return;
     }
     if (body.mediaType === 'IMAGE' && !isValidSparkMedia(mediaUrl, 'image')) {
@@ -165,6 +169,10 @@ profilesRouter.post('/sparks', requireUser, async (req: AuthenticatedRequest, re
     }
     if (body.mediaType === 'AUDIO' && !isValidSparkMedia(mediaUrl, 'audio')) {
       res.status(400).json({ error: 'Record or attach a valid voice Spark under 250KB.' });
+      return;
+    }
+    if (body.mediaType === 'VIDEO' && !isValidSparkMedia(mediaUrl, 'video')) {
+      res.status(400).json({ error: 'Upload a valid 60s video clip (MP4/WebM under 10 MB).' });
       return;
     }
 

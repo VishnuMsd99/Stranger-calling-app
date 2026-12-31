@@ -764,9 +764,11 @@ class _UserProfilePageState extends State<UserProfilePage> {
                                                       Icon(
                                                         s.mediaType == 'AUDIO'
                                                             ? Icons.graphic_eq_rounded
-                                                            : s.mediaType == 'IMAGE'
-                                                                ? Icons.photo_rounded
-                                                                : Icons.auto_awesome_rounded,
+                                                            : s.mediaType == 'VIDEO'
+                                                                ? Icons.videocam_rounded
+                                                                : s.mediaType == 'IMAGE'
+                                                                    ? Icons.photo_rounded
+                                                                    : Icons.auto_awesome_rounded,
                                                         color: Colors.white,
                                                         size: 16,
                                                       ),
@@ -774,7 +776,13 @@ class _UserProfilePageState extends State<UserProfilePage> {
                                                       Text(
                                                         s.caption.isNotEmpty
                                                             ? s.caption
-                                                            : (s.mediaType == 'AUDIO' ? 'Voice' : 'Photo'),
+                                                            : (s.mediaType == 'AUDIO'
+                                                                ? 'Voice'
+                                                                : s.mediaType == 'VIDEO'
+                                                                    ? '60s Video'
+                                                                    : s.mediaType == 'IMAGE'
+                                                                        ? 'Photo'
+                                                                        : 'Mood'),
                                                         maxLines: 3,
                                                         overflow: TextOverflow.ellipsis,
                                                         style: const TextStyle(

@@ -185,9 +185,11 @@ class _FollowRequestsPageState extends State<FollowRequestsPage> {
                                           Icon(
                                             sp.mediaType == 'AUDIO'
                                                 ? Icons.mic_rounded
-                                                : sp.mediaType == 'IMAGE'
-                                                    ? Icons.photo_rounded
-                                                    : Icons.auto_awesome_rounded,
+                                                : sp.mediaType == 'VIDEO'
+                                                    ? Icons.videocam_rounded
+                                                    : sp.mediaType == 'IMAGE'
+                                                        ? Icons.photo_rounded
+                                                        : Icons.auto_awesome_rounded,
                                             size: 18,
                                             color: AppColors.accentViolet,
                                           ),

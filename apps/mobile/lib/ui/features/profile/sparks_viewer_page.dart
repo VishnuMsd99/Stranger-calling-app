@@ -3,6 +3,7 @@ import 'dart:convert';
 
 import 'package:audioplayers/audioplayers.dart';
 import 'package:flutter/material.dart';
+import 'package:video_player/video_player.dart';
 
 import '../../../app/app_state.dart';
 import '../../../app/theme.dart';
@@ -10,6 +11,7 @@ import '../../../data/models/profile_social_models.dart';
 import '../../../data/models/user_profile.dart';
 import '../../core/avatar_art.dart';
 import 'user_profile_page.dart';
+import 'vibe_video_controller.dart';
 
 class SparksViewerPage extends StatefulWidget {
   const SparksViewerPage({
@@ -40,6 +42,10 @@ class _SparksViewerPageState extends State<SparksViewerPage> {
   StreamSubscription<void>? _completeSub;
   Timer? _rotateTimer;
   bool _playingAudio = false;
+  VideoPlayerController? _videoCtrl;
+  String? _videoTempPath;
+  bool _playingVideo = false;
+  bool _loadingVideo = false;
   bool _deleting = false;
   final Map<String, String?> _myReactions = {};
   final Map<String, int> _reactionTotals = {};
@@ -126,7 +132,19 @@ class _SparksViewerPageState extends State<SparksViewerPage> {
     _rotateTimer?.cancel();
     _completeSub?.cancel();
     _audioPlayer?.dispose();
+    _disposeVideo();
     super.dispose();
+  }
+
+  void _disposeVideo() {
+    try {
+      _videoCtrl?.dispose();
+    } catch (_) {}
+    _videoCtrl = null;
+    _playingVideo = false;
+    _loadingVideo = false;
+    cleanupVibeTempFile(_videoTempPath);
+    _videoTempPath = null;
   }
 
   void _markCurrentViewed() {
@@ -135,8 +153,11 @@ class _SparksViewerPageState extends State<SparksViewerPage> {
     final spark = _orderedSparks[_index];
     widget.appState.markSparkViewed(spark.id);
     _stopAudio();
+    _disposeVideo();
     if (spark.mediaType == 'AUDIO' && spark.mediaUrl != null && spark.mediaUrl!.isNotEmpty) {
       _playAudio(spark.mediaUrl!);
+    } else if (spark.mediaType == 'VIDEO' && spark.mediaUrl != null && spark.mediaUrl!.isNotEmpty) {
+      _initAndPlayVideo(spark.id, spark.mediaUrl!);
     } else if (_orderedSparks.length > 1) {
       _rotateTimer = Timer(const Duration(seconds: 6), () {
         if (!mounted) return;
@@ -145,6 +166,58 @@ class _SparksViewerPageState extends State<SparksViewerPage> {
         });
         _markCurrentViewed();
       });
+    }
+  }
+
+  Future<void> _initAndPlayVideo(String sparkId, String src) async {
+    if (mounted) setState(() => _loadingVideo = true);
+    final handle = await createVibeVideoController(src);
+    if (!mounted ||
+        _orderedSparks.isEmpty ||
+        _orderedSparks[_index].id != sparkId) {
+      try {
+        await handle.controller?.dispose();
+      } catch (_) {}
+      cleanupVibeTempFile(handle.tempFilePath);
+      return;
+    }
+    final ctrl = handle.controller;
+    if (ctrl == null) {
+      setState(() {
+        _loadingVideo = false;
+        _playingVideo = false;
+      });
+      return;
+    }
+    try {
+      await ctrl.setLooping(true);
+      await ctrl.play();
+      if (!mounted) return;
+      setState(() {
+        _videoCtrl = ctrl;
+        _videoTempPath = handle.tempFilePath;
+        _loadingVideo = false;
+        _playingVideo = true;
+      });
+    } catch (_) {
+      setState(() {
+        _videoCtrl = ctrl;
+        _videoTempPath = handle.tempFilePath;
+        _loadingVideo = false;
+        _playingVideo = false;
+      });
+    }
+  }
+
+  Future<void> _toggleVideoPlayback() async {
+    final ctrl = _videoCtrl;
+    if (ctrl == null) return;
+    if (ctrl.value.isPlaying) {
+      await ctrl.pause();
+      if (mounted) setState(() => _playingVideo = false);
+    } else {
+      await ctrl.play();
+      if (mounted) setState(() => _playingVideo = true);
     }
   }
 
@@ -425,6 +498,64 @@ class _SparksViewerPageState extends State<SparksViewerPage> {
                                               fit: BoxFit.contain,
                                             )
                                           : Image.network(spark.mediaUrl!, fit: BoxFit.contain),
+                                    ),
+                                  ),
+                                  if (spark.caption.isNotEmpty) const SizedBox(height: 16),
+                                ],
+                                if (spark.mediaType == 'VIDEO' && spark.mediaUrl != null && spark.mediaUrl!.isNotEmpty) ...[
+                                  GestureDetector(
+                                    onTap: _toggleVideoPlayback,
+                                    child: ClipRRect(
+                                      borderRadius: BorderRadius.circular(24),
+                                      child: ConstrainedBox(
+                                        constraints: BoxConstraints(
+                                          maxHeight: MediaQuery.of(context).size.height * 0.52,
+                                        ),
+                                        child: Container(
+                                          color: Colors.black.withValues(alpha: 0.35),
+                                          child: _videoCtrl != null && _videoCtrl!.value.isInitialized
+                                              ? Stack(
+                                                  alignment: Alignment.center,
+                                                  children: [
+                                                    AspectRatio(
+                                                      aspectRatio: _videoCtrl!.value.aspectRatio,
+                                                      child: VideoPlayer(_videoCtrl!),
+                                                    ),
+                                                    if (!_playingVideo)
+                                                      Container(
+                                                        padding: const EdgeInsets.all(14),
+                                                        decoration: BoxDecoration(
+                                                          color: Colors.black.withValues(alpha: 0.55),
+                                                          shape: BoxShape.circle,
+                                                        ),
+                                                        child: const Icon(Icons.play_arrow_rounded, size: 42, color: Colors.white),
+                                                      ),
+                                                  ],
+                                                )
+                                              : Padding(
+                                                  padding: const EdgeInsets.symmetric(horizontal: 28, vertical: 24),
+                                                  child: Column(
+                                                    mainAxisSize: MainAxisSize.min,
+                                                    children: [
+                                                      Icon(
+                                                        _loadingVideo ? Icons.hourglass_top_rounded : Icons.videocam_rounded,
+                                                        size: 54,
+                                                        color: Colors.white,
+                                                      ),
+                                                      const SizedBox(height: 10),
+                                                      Text(
+                                                        _loadingVideo ? 'Loading 60s Video Vibe...' : '60s Video Vibe',
+                                                        style: const TextStyle(
+                                                          color: Colors.white,
+                                                          fontSize: 15,
+                                                          fontWeight: FontWeight.w800,
+                                                        ),
+                                                      ),
+                                                    ],
+                                                  ),
+                                                ),
+                                        ),
+                                      ),
                                     ),
                                   ),
                                   if (spark.caption.isNotEmpty) const SizedBox(height: 16),

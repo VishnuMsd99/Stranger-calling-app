@@ -80,7 +80,7 @@ class SparkReactionCount {
 
 class SparkItem {
   final String id;
-  final String mediaType; // 'TEXT' | 'AUDIO' | 'IMAGE'
+  final String mediaType; // 'TEXT' | 'AUDIO' | 'IMAGE' | 'VIDEO'
   final String caption;
   final String? mediaUrl;
   final String bgTone;

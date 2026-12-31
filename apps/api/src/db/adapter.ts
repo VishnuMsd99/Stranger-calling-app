@@ -117,6 +117,10 @@ export class AppDatabase implements DbRunner {
           PRIMARY KEY (spark_id, reactor_id)
         )`
       );
+      await this.pgPool.query('ALTER TABLE host_sparks DROP CONSTRAINT IF EXISTS host_sparks_media_type_check');
+      await this.pgPool.query(
+        "ALTER TABLE host_sparks ADD CONSTRAINT host_sparks_media_type_check CHECK (media_type IN ('TEXT', 'AUDIO', 'IMAGE', 'VIDEO'))"
+      );
       this.runner = new PostgresRunner(this.pgPool);
       return;
     }
@@ -182,6 +186,25 @@ export class AppDatabase implements DbRunner {
         PRIMARY KEY (spark_id, reactor_id)
       )`
     );
+    const sparksTable = this.sqliteDb
+      .prepare("SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'host_sparks'")
+      .get() as { sql?: string } | undefined;
+    if (sparksTable?.sql && !sparksTable.sql.includes("'VIDEO'")) {
+      const upgradedSparksSql = sparksTable.sql
+        .replace(/CREATE TABLE(?:\s+IF NOT EXISTS)?\s+host_sparks\b/i, 'CREATE TABLE host_sparks_migrated')
+        .replace("'IMAGE')", "'IMAGE', 'VIDEO')");
+      this.sqliteDb.exec('BEGIN IMMEDIATE');
+      try {
+        this.sqliteDb.exec(upgradedSparksSql);
+        this.sqliteDb.exec('INSERT INTO host_sparks_migrated SELECT * FROM host_sparks');
+        this.sqliteDb.exec('DROP TABLE host_sparks');
+        this.sqliteDb.exec('ALTER TABLE host_sparks_migrated RENAME TO host_sparks');
+        this.sqliteDb.exec('COMMIT');
+      } catch (err) {
+        this.sqliteDb.exec('ROLLBACK');
+        throw err;
+      }
+    }
     this.runner = new SqliteRunner(this.sqliteDb);
   }
 
