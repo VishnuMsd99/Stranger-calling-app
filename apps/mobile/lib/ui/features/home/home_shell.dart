@@ -289,7 +289,7 @@ class _HomeShellState extends State<HomeShell> {
 
         return Scaffold(
           backgroundColor: AppColors.background,
-          floatingActionButton: isFemale && _tabIndex == 0
+          floatingActionButton: isFemale && me.isVerifiedHost && _tabIndex == 0
               ? FloatingActionButton.extended(
                   onPressed: () => showSparksComposerSheet(context, appState),
                   backgroundColor: AppColors.accentViolet,
@@ -306,16 +306,16 @@ class _HomeShellState extends State<HomeShell> {
           appBar: AppBar(
             backgroundColor: Colors.white,
             surfaceTintColor: Colors.transparent,
-            titleSpacing: 14,
+            titleSpacing: 10,
             bottom: const PreferredSize(
               preferredSize: Size.fromHeight(1),
               child: Divider(height: 1, color: AppColors.border),
             ),
-            title: const CareNloveBrandHeader(iconSize: 34, fontSize: 18),
+            title: const CareNloveBrandHeader(iconSize: 28, fontSize: 15.5),
             actions: [
               if (isFemale)
                 Padding(
-                  padding: const EdgeInsets.only(right: 6),
+                  padding: const EdgeInsets.only(right: 4),
                   child: InkWell(
                     borderRadius: BorderRadius.circular(999),
                     onTap: () {
@@ -330,7 +330,7 @@ class _HomeShellState extends State<HomeShell> {
                       appState.toggleOnlinePresence();
                     },
                     child: Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
                       decoration: BoxDecoration(
                         color: !me.isVerifiedHost
                             ? Colors.white
@@ -361,7 +361,7 @@ class _HomeShellState extends State<HomeShell> {
                               shape: BoxShape.circle,
                             ),
                           ),
-                          const SizedBox(width: 5),
+                          const SizedBox(width: 4),
                           Text(
                             !me.isVerifiedHost
                                 ? 'KYC Pending'
@@ -369,7 +369,7 @@ class _HomeShellState extends State<HomeShell> {
                                     ? 'Online'
                                     : 'Offline',
                             style: TextStyle(
-                              fontSize: 11.5,
+                              fontSize: 10.5,
                               fontWeight: FontWeight.w800,
                               color: !me.isVerifiedHost
                                   ? AppColors.accentVioletDark
@@ -439,9 +439,11 @@ class _HomeShellState extends State<HomeShell> {
                 ),
               ),
               Padding(
-                padding: const EdgeInsets.only(right: 4),
+                padding: const EdgeInsets.only(right: 2),
                 child: IconButton(
                   tooltip: 'Alerts & Activity',
+                  padding: EdgeInsets.zero,
+                  constraints: const BoxConstraints(minWidth: 34, minHeight: 34),
                   onPressed: () {
                     Navigator.of(context).push<void>(
                       MaterialPageRoute<void>(
@@ -459,13 +461,13 @@ class _HomeShellState extends State<HomeShell> {
                     child: const Icon(
                       Icons.notifications_none_rounded,
                       color: AppColors.primaryPlum,
-                      size: 23,
+                      size: 21,
                     ),
                   ),
                 ),
               ),
               Padding(
-                padding: const EdgeInsets.only(right: 12),
+                padding: const EdgeInsets.only(right: 10),
                 child: InkWell(
                   customBorder: const CircleBorder(),
                   onTap: () => setState(() => _tabIndex = 4),
@@ -475,7 +477,7 @@ class _HomeShellState extends State<HomeShell> {
                       shape: BoxShape.circle,
                       border: Border.all(color: AppColors.accentViolet.withValues(alpha: 0.35), width: 1.5),
                     ),
-                    child: AvatarArt(avatarId: me.avatarId, nickname: me.nickname, size: 30),
+                    child: AvatarArt(avatarId: me.avatarId, nickname: me.nickname, size: 28),
                   ),
                 ),
               ),

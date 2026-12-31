@@ -39,7 +39,19 @@ ThemeData buildWebtoolinerTheme() {
   return ThemeData(
     useMaterial3: true,
     fontFamily: 'DMSans',
-    fontFamilyFallback: const ['NotoSansMalayalam', 'Roboto', 'sans-serif'],
+    fontFamilyFallback: const [
+      'NotoSansMalayalam',
+      'Noto Sans Devanagari',
+      'Noto Sans Tamil',
+      'Noto Sans Telugu',
+      'Noto Sans Kannada',
+      'Noto Sans Bengali',
+      'Noto Sans Gujarati',
+      'Noto Sans Gurmukhi',
+      'Noto Sans',
+      'Roboto',
+      'sans-serif',
+    ],
     colorScheme: scheme,
     scaffoldBackgroundColor: AppColors.background,
     appBarTheme: const AppBarTheme(

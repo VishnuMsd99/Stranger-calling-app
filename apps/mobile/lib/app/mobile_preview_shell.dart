@@ -879,13 +879,31 @@ class _MobilePhoneFrameShellState extends State<MobilePhoneFrameShell> {
                             // Android Gesture Pill
                             Container(
                               height: 20,
-                              color: const Color(0xFFFBFAF8),
+                              color: const {
+                                'boy_precall',
+                                'boy_vibe_viewer',
+                                'girl_vibe_viewer',
+                                'girl_incoming',
+                                'boy_call',
+                                'girl_call',
+                              }.contains(_mode)
+                                  ? const Color(0xFF0A0614)
+                                  : const Color(0xFFFBFAF8),
                               alignment: Alignment.center,
                               child: Container(
                                 width: 108,
                                 height: 4,
                                 decoration: BoxDecoration(
-                                  color: Colors.black26,
+                                  color: const {
+                                    'boy_precall',
+                                    'boy_vibe_viewer',
+                                    'girl_vibe_viewer',
+                                    'girl_incoming',
+                                    'boy_call',
+                                    'girl_call',
+                                  }.contains(_mode)
+                                      ? Colors.white30
+                                      : Colors.black26,
                                   borderRadius: BorderRadius.circular(999),
                                 ),
                               ),

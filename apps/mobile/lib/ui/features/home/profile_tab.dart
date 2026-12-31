@@ -790,7 +790,7 @@ class _ProfileTabState extends State<ProfileTab> {
                   )
                 else
                   SizedBox(
-                    height: 82,
+                    height: 84,
                     child: ListView.separated(
                       scrollDirection: Axis.horizontal,
                       itemCount: favs.length,
@@ -811,7 +811,7 @@ class _ProfileTabState extends State<ProfileTab> {
                             }
                           },
                           child: Container(
-                            width: 78,
+                            width: 88,
                             padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 8),
                             decoration: BoxDecoration(
                               color: AppColors.background,
@@ -879,7 +879,7 @@ class _ProfileTabState extends State<ProfileTab> {
                   iconBg: AppColors.softViolet,
                   iconColor: AppColors.accentViolet,
                   title: 'My Profile, Reviews & Call Stats',
-                  subtitle: 'View followers, ratings, audio & video talk seconds',
+                  subtitle: 'View followers, ratings & talk stats',
                   onTap: () {
                     Navigator.of(context).push<void>(
                       MaterialPageRoute<void>(

@@ -107,7 +107,7 @@ class AppState extends ChangeNotifier {
   List<SparkFeedEntry> sparksFeed = const [];
   int pendingFollowRequestsCount = 0;
 
-  final Map<String, String> _previewFollowMap = {'h-2': 'PENDING'};
+  final Map<String, String> _previewFollowMap = {'demo-girl-1': 'ACCEPTED', 'h-2': 'PENDING'};
   final Map<String, String> _previewIncomingReqMap = {'demo-boy-1': 'PENDING', 'm-prev-2': 'PENDING'};
   final List<SparkItem> _previewSelfSparks = [
     SparkItem(
@@ -867,8 +867,12 @@ class AppState extends ChangeNotifier {
           );
 
     final isFemTarget = target.gender == 'FEMALE';
-    final fStatus = _previewFollowMap[target.id] ?? 'NONE';
-    final unlocked = fStatus == 'ACCEPTED';
+    final feedMatch = sparksFeed.cast<SparkFeedEntry?>().firstWhere(
+          (e) => e?.host.id == target.id,
+          orElse: () => null,
+        );
+    final fStatus = _previewFollowMap[target.id] ?? feedMatch?.followStatus ?? 'NONE';
+    final unlocked = fStatus == 'ACCEPTED' || (feedMatch?.isUnlocked ?? false);
     return UserFullProfile(
       profile: target,
       followStatus: fStatus,

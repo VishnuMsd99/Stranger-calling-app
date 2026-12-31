@@ -87,16 +87,13 @@ class _IncomingCallScreenState extends State<IncomingCallScreen> with SingleTick
                         color: isVideo ? AppColors.coral : AppColors.onlineGreen,
                       ),
                       const SizedBox(width: 7),
-                      Flexible(
-                        child: Text(
-                          'Incoming ${isVideo ? "Video" : "Voice"} Call$dotSuffix',
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(
-                            color: Colors.white,
-                            fontSize: 12.5,
-                            fontWeight: FontWeight.w800,
-                          ),
+                      Text(
+                        'Incoming ${isVideo ? "Video" : "Voice"} Call$dotSuffix',
+                        maxLines: 1,
+                        style: const TextStyle(
+                          color: Colors.white,
+                          fontSize: 12.5,
+                          fontWeight: FontWeight.w800,
                         ),
                       ),
                     ],

@@ -44,7 +44,7 @@ class HostHomeTab extends StatelessWidget {
     return RefreshIndicator(
       onRefresh: () => appState.refreshAll(),
       child: ListView(
-        padding: const EdgeInsets.fromLTRB(16, 16, 16, 28),
+        padding: const EdgeInsets.fromLTRB(16, 16, 16, 98),
         children: [
           // Header
           Row(
@@ -180,15 +180,15 @@ class HostHomeTab extends StatelessWidget {
                   const Row(
                     children: [
                       Expanded(
-                        child: _KycStepChip(numLabel: '1', text: '5–15s Voice'),
+                        child: _KycStepChip(numLabel: '1', text: 'Voice'),
                       ),
                       SizedBox(width: 6),
                       Expanded(
-                        child: _KycStepChip(numLabel: '2', text: 'Quick Review'),
+                        child: _KycStepChip(numLabel: '2', text: 'Review'),
                       ),
                       SizedBox(width: 6),
                       Expanded(
-                        child: _KycStepChip(numLabel: '3', text: 'Go Live & Earn'),
+                        child: _KycStepChip(numLabel: '3', text: 'Go Live'),
                       ),
                     ],
                   ),

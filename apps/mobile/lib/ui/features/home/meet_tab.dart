@@ -28,7 +28,6 @@ class _MeetTabState extends State<MeetTab> {
   String? _playingIntroId;
   AudioPlayer? _introPlayer;
   StreamSubscription<void>? _introCompleteSub;
-  bool _hideOfferBanner = false;
   bool _reminderSet = false;
   final Set<String> _watchingBusy = {};
   final PageController _promoSliderCtrl = PageController();
@@ -434,7 +433,7 @@ class _MeetTabState extends State<MeetTab> {
       child: Stack(
         children: [
           ListView(
-            padding: const EdgeInsets.fromLTRB(16, 12, 16, 88),
+            padding: const EdgeInsets.fromLTRB(16, 12, 16, 108),
             children: [
               // Large Total Remaining Coins & Indian Rupees Balance Card on Home
               if (me.isMale) ...[
@@ -1156,78 +1155,6 @@ class _MeetTabState extends State<MeetTab> {
                 }),
             ],
           ),
-
-          // Dismissible Bottom Starter Pack Offer for Boys (leaves right space for Random Audio/Video buttons)
-          if (me.isMale && !_hideOfferBanner && appState.packs.isNotEmpty)
-            Positioned(
-              left: 12,
-              right: 132,
-              bottom: 10,
-              child: Container(
-                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-                decoration: BoxDecoration(
-                  color: AppColors.darkCallBg,
-                  borderRadius: BorderRadius.circular(18),
-                  boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.22), blurRadius: 12)],
-                ),
-                child: Row(
-                  children: [
-                    Container(
-                      width: 28,
-                      height: 28,
-                      decoration: BoxDecoration(
-                        color: AppColors.coral.withValues(alpha: 0.18),
-                        shape: BoxShape.circle,
-                      ),
-                      child: const Icon(Icons.favorite_rounded, color: AppColors.coral, size: 15),
-                    ),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Text(
-                            '${appState.packs.first.title} · ₹${appState.packs.first.priceInr}',
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: const TextStyle(
-                              color: Colors.white,
-                              fontWeight: FontWeight.w800,
-                              fontSize: 11,
-                              fontFeatures: AppColors.tabularFigures,
-                            ),
-                          ),
-                          Text(
-                            '${appState.packs.first.totalCoins} hearts',
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: const TextStyle(color: Color(0xFFD6CEEB), fontSize: 10),
-                          ),
-                        ],
-                      ),
-                    ),
-                    TextButton(
-                      onPressed: widget.onOpenWalletTab,
-                      style: TextButton.styleFrom(
-                        foregroundColor: Colors.white,
-                        minimumSize: Size.zero,
-                        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
-                        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                      ),
-                      child: const Text('Top up', style: TextStyle(fontSize: 11, fontWeight: FontWeight.w800)),
-                    ),
-                    InkWell(
-                      onTap: () => setState(() => _hideOfferBanner = true),
-                      child: const Padding(
-                        padding: EdgeInsets.all(4),
-                        child: Icon(Icons.close, color: Colors.white70, size: 16),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ),
 
           // Bottom-Right Floating Random Audio & Video Quick-Call Dock (just above bottom navbar)
           Positioned(

@@ -95,9 +95,10 @@ class _FollowRequestsPageState extends State<FollowRequestsPage> {
       appBar: AppBar(
         backgroundColor: Colors.white,
         surfaceTintColor: Colors.transparent,
+        titleSpacing: 4,
         title: Text(
-          isFemale ? 'Vibes & Follow Requests' : 'Following Hosts',
-          style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w800, color: AppColors.primaryPlum),
+          isFemale ? 'Vibes & Requests' : 'Following Hosts',
+          style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w800, color: AppColors.primaryPlum),
         ),
         actions: [
           if (isFemale)
