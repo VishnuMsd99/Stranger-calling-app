@@ -6,8 +6,8 @@ import '../../app/app_state.dart';
 import '../../app/theme.dart';
 
 /// Fast, non-blocking branded launch splash overlay:
-/// - First open after install (`isFirstLaunch = true`): smooth ~1.35s logo + glow + wordmark intro animation.
-/// - Subsequent opens (`isFirstLaunch = false`): crisp ~500ms centered app logo before entering the app.
+/// - First open after install (`isFirstLaunch = true`): smooth ~1.35s logo + glow + wordmark + tagline intro animation.
+/// - Subsequent opens (`isFirstLaunch = false`): quick ~620ms animated logo + "CareNlove" wordmark before entering the app.
 class CareNloveSplashGate extends StatefulWidget {
   const CareNloveSplashGate({
     super.key,
@@ -44,24 +44,24 @@ class _CareNloveSplashGateState extends State<CareNloveSplashGate> with SingleTi
 
     final animDuration = widget.isFirstLaunch
         ? const Duration(milliseconds: 1150)
-        : const Duration(milliseconds: 420);
+        : const Duration(milliseconds: 480);
     final minHoldDuration = widget.isFirstLaunch
         ? const Duration(milliseconds: 1350)
-        : const Duration(milliseconds: 520);
+        : const Duration(milliseconds: 620);
 
     _introCtrl = AnimationController(vsync: this, duration: animDuration);
     _logoScale = Tween<double>(
-      begin: widget.isFirstLaunch ? 0.72 : 0.92,
+      begin: widget.isFirstLaunch ? 0.72 : 0.84,
       end: 1.0,
     ).animate(
       CurvedAnimation(
         parent: _introCtrl,
-        curve: const Interval(0.0, 0.7, curve: Curves.easeOutBack),
+        curve: const Interval(0.0, 0.72, curve: Curves.easeOutBack),
       ),
     );
     _logoFade = CurvedAnimation(
       parent: _introCtrl,
-      curve: const Interval(0.0, 0.45, curve: Curves.easeOut),
+      curve: Interval(0.0, widget.isFirstLaunch ? 0.45 : 0.42, curve: Curves.easeOut),
     );
     _ringScale = Tween<double>(begin: 0.75, end: 1.28).animate(
       CurvedAnimation(
@@ -71,15 +71,23 @@ class _CareNloveSplashGateState extends State<CareNloveSplashGate> with SingleTi
     );
     _textFade = CurvedAnimation(
       parent: _introCtrl,
-      curve: const Interval(0.35, 0.85, curve: Curves.easeOut),
+      curve: Interval(
+        widget.isFirstLaunch ? 0.35 : 0.12,
+        widget.isFirstLaunch ? 0.85 : 0.75,
+        curve: Curves.easeOut,
+      ),
     );
     _textSlide = Tween<Offset>(
-      begin: const Offset(0, 0.22),
+      begin: Offset(0, widget.isFirstLaunch ? 0.22 : 0.16),
       end: Offset.zero,
     ).animate(
       CurvedAnimation(
         parent: _introCtrl,
-        curve: const Interval(0.35, 0.85, curve: Curves.easeOutCubic),
+        curve: Interval(
+          widget.isFirstLaunch ? 0.35 : 0.12,
+          widget.isFirstLaunch ? 0.85 : 0.75,
+          curve: Curves.easeOutCubic,
+        ),
       ),
     );
 
@@ -211,36 +219,36 @@ class _CareNloveSplashGateState extends State<CareNloveSplashGate> with SingleTi
                                   ),
                                 ],
                               ),
-                              if (widget.isFirstLaunch) ...[
-                                const SizedBox(height: 18),
-                                SlideTransition(
-                                  position: _textSlide,
-                                  child: FadeTransition(
-                                    opacity: _textFade,
-                                    child: const Column(
-                                      children: [
-                                        Text.rich(
-                                          TextSpan(
-                                            style: TextStyle(
-                                              fontFamily: 'BricolageGrotesque',
-                                              fontSize: 28,
-                                              fontWeight: FontWeight.w800,
-                                              letterSpacing: -0.6,
-                                            ),
-                                            children: [
-                                              TextSpan(
-                                                text: 'Care',
-                                                style: TextStyle(color: AppColors.primaryPlum),
-                                              ),
-                                              TextSpan(
-                                                text: 'Nlove',
-                                                style: TextStyle(color: AppColors.coral),
-                                              ),
-                                            ],
+                              SizedBox(height: widget.isFirstLaunch ? 18 : 14),
+                              SlideTransition(
+                                position: _textSlide,
+                                child: FadeTransition(
+                                  opacity: _textFade,
+                                  child: Column(
+                                    children: [
+                                      Text.rich(
+                                        TextSpan(
+                                          style: TextStyle(
+                                            fontFamily: 'BricolageGrotesque',
+                                            fontSize: widget.isFirstLaunch ? 28 : 26,
+                                            fontWeight: FontWeight.w800,
+                                            letterSpacing: -0.6,
                                           ),
+                                          children: const [
+                                            TextSpan(
+                                              text: 'Care',
+                                              style: TextStyle(color: AppColors.primaryPlum),
+                                            ),
+                                            TextSpan(
+                                              text: 'Nlove',
+                                              style: TextStyle(color: AppColors.coral),
+                                            ),
+                                          ],
                                         ),
-                                        SizedBox(height: 4),
-                                        Text(
+                                      ),
+                                      if (widget.isFirstLaunch) ...[
+                                        const SizedBox(height: 4),
+                                        const Text(
                                           'Private voice & video talks',
                                           style: TextStyle(
                                             fontSize: 13,
@@ -249,10 +257,10 @@ class _CareNloveSplashGateState extends State<CareNloveSplashGate> with SingleTi
                                           ),
                                         ),
                                       ],
-                                    ),
+                                    ],
                                   ),
                                 ),
-                              ],
+                              ),
                             ],
                           );
                         },

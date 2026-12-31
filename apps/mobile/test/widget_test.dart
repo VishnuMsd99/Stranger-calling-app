@@ -2263,7 +2263,8 @@ void main() {
     girlState.dispose();
   });
 
-  testWidgets('CareNloveSplashGate shows animated intro on first launch and fast logo-only on reopen', (tester) async {
+  testWidgets('CareNloveSplashGate shows full intro on first launch and quick animated logo + CareNlove on reopen',
+      (tester) async {
     final firstState = AppState()..initialized = true;
     await tester.pumpWidget(
       MaterialApp(
@@ -2295,13 +2296,15 @@ void main() {
         ),
       ),
     );
-    await tester.pump(const Duration(milliseconds: 200));
+    await tester.pump(const Duration(milliseconds: 220));
     expect(find.byType(Image), findsOneWidget);
+    expect(find.text('CareNlove'), findsOneWidget);
     expect(find.text('Private voice & video talks'), findsNothing);
 
     await tester.pump(const Duration(milliseconds: 650));
     await tester.pump(const Duration(milliseconds: 250));
     expect(find.byType(Image), findsNothing);
+    expect(find.text('CareNlove'), findsNothing);
     expect(find.text('AppReady'), findsOneWidget);
     firstState.dispose();
     reopenState.dispose();
