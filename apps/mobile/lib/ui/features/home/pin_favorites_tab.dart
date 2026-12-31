@@ -70,13 +70,13 @@ class _PinFavoritesTabState extends State<PinFavoritesTab> {
               ),
             ],
           ),
-          const SizedBox(height: 4),
-          Text(
-            isFemale
-                ? 'Pin callers from any call or Calls tab. Online pinned callers always rise to the top with instant alerts.'
-                : 'Online favorite hosts always rise to the top for quick calling.',
-            style: const TextStyle(fontSize: 12.5, color: AppColors.textMuted),
-          ),
+          if (isFemale) ...[
+            const SizedBox(height: 4),
+            const Text(
+              'Pin callers from any call or Calls tab. Online pinned callers always rise to the top with instant alerts.',
+              style: TextStyle(fontSize: 12.5, color: AppColors.textMuted),
+            ),
+          ],
           const SizedBox(height: 16),
 
           if (items.isEmpty)

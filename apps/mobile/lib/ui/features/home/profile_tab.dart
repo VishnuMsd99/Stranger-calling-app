@@ -1454,11 +1454,22 @@ class _EditProfilePageState extends State<EditProfilePage> {
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 22),
+                    padding: const EdgeInsets.fromLTRB(20, 22, 20, 20),
                     decoration: BoxDecoration(
-                      color: Colors.white,
-                      borderRadius: BorderRadius.circular(24),
+                      gradient: const LinearGradient(
+                        colors: [Color(0xFFF5F0FF), Color(0xFFFFFFFF)],
+                        begin: Alignment.topCenter,
+                        end: Alignment.bottomCenter,
+                      ),
+                      borderRadius: BorderRadius.circular(26),
                       border: Border.all(color: AppColors.border),
+                      boxShadow: [
+                        BoxShadow(
+                          color: AppColors.primaryPlum.withValues(alpha: 0.05),
+                          blurRadius: 16,
+                          offset: const Offset(0, 6),
+                        ),
+                      ],
                     ),
                     child: Column(
                       children: [
@@ -1468,18 +1479,30 @@ class _EditProfilePageState extends State<EditProfilePage> {
                             clipBehavior: Clip.none,
                             children: [
                               Container(
-                                padding: const EdgeInsets.all(3),
+                                padding: const EdgeInsets.all(4),
                                 decoration: BoxDecoration(
                                   shape: BoxShape.circle,
-                                  border: Border.all(
-                                    color: AppColors.accentViolet.withValues(alpha: 0.35),
-                                    width: 2,
+                                  gradient: const LinearGradient(
+                                    colors: [AppColors.accentViolet, AppColors.coral],
+                                    begin: Alignment.topLeft,
+                                    end: Alignment.bottomRight,
                                   ),
+                                  boxShadow: [
+                                    BoxShadow(
+                                      color: AppColors.accentViolet.withValues(alpha: 0.2),
+                                      blurRadius: 14,
+                                      offset: const Offset(0, 5),
+                                    ),
+                                  ],
                                 ),
-                                child: AvatarArt(
-                                  avatarId: _pendingAvatarId ?? me.avatarId,
-                                  nickname: _nameCtrl.text.trim().isEmpty ? me.nickname : _nameCtrl.text.trim(),
-                                  size: 92,
+                                child: Container(
+                                  padding: const EdgeInsets.all(2.5),
+                                  decoration: const BoxDecoration(color: Colors.white, shape: BoxShape.circle),
+                                  child: AvatarArt(
+                                    avatarId: _pendingAvatarId ?? me.avatarId,
+                                    nickname: _nameCtrl.text.trim().isEmpty ? me.nickname : _nameCtrl.text.trim(),
+                                    size: 92,
+                                  ),
                                 ),
                               ),
                               Positioned(
@@ -1489,11 +1512,11 @@ class _EditProfilePageState extends State<EditProfilePage> {
                                   width: 34,
                                   height: 34,
                                   decoration: BoxDecoration(
-                                    color: AppColors.accentViolet,
+                                    color: AppColors.primaryPlum,
                                     shape: BoxShape.circle,
                                     border: Border.all(color: Colors.white, width: 2.5),
                                   ),
-                                  child: const Icon(Icons.camera_alt_rounded, size: 17, color: Colors.white),
+                                  child: const Icon(Icons.camera_alt_rounded, size: 16, color: Colors.white),
                                 ),
                               ),
                             ],
@@ -1511,8 +1534,11 @@ class _EditProfilePageState extends State<EditProfilePage> {
                               icon: const Icon(Icons.upload_rounded, size: 17),
                               label: Text(hasUploadedPhoto ? 'Change Photo' : 'Upload Photo'),
                               style: ElevatedButton.styleFrom(
-                                minimumSize: const Size(148, 42),
+                                backgroundColor: AppColors.accentViolet,
+                                foregroundColor: Colors.white,
+                                minimumSize: const Size(152, 42),
                                 padding: const EdgeInsets.symmetric(horizontal: 18),
+                                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
                               ),
                             ),
                             if (hasUploadedPhoto)
@@ -1521,18 +1547,26 @@ class _EditProfilePageState extends State<EditProfilePage> {
                                 style: OutlinedButton.styleFrom(
                                   minimumSize: const Size(88, 42),
                                   padding: const EdgeInsets.symmetric(horizontal: 14),
+                                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
                                 ),
                                 child: const Text('Remove'),
                               ),
                           ],
                         ),
-                        const SizedBox(height: 8),
-                        Text(
-                          isFemale
-                              ? '${me.publicHandle} · Shown on your Profile & Host Live cards'
-                              : '${me.publicHandle} · Shown on your Profile & avatar badge',
-                          textAlign: TextAlign.center,
-                          style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w600, color: AppColors.textMuted),
+                        const SizedBox(height: 10),
+                        Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 5),
+                          decoration: BoxDecoration(
+                            color: AppColors.softViolet,
+                            borderRadius: BorderRadius.circular(999),
+                          ),
+                          child: Text(
+                            isFemale
+                                ? '${me.publicHandle} · Host Live Profile'
+                                : '${me.publicHandle} · Private Caller Alias',
+                            textAlign: TextAlign.center,
+                            style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w800, color: AppColors.accentVioletDark),
+                          ),
                         ),
                       ],
                     ),
@@ -1543,25 +1577,55 @@ class _EditProfilePageState extends State<EditProfilePage> {
                     padding: const EdgeInsets.all(20),
                     decoration: BoxDecoration(
                       color: Colors.white,
-                      borderRadius: BorderRadius.circular(24),
+                      borderRadius: BorderRadius.circular(26),
                       border: Border.all(color: AppColors.border),
+                      boxShadow: [
+                        BoxShadow(
+                          color: AppColors.primaryPlum.withValues(alpha: 0.04),
+                          blurRadius: 12,
+                          offset: const Offset(0, 4),
+                        ),
+                      ],
                     ),
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
-                        const Text(
-                          'Profile Details',
-                          style: TextStyle(fontSize: 15, fontWeight: FontWeight.w800, color: AppColors.primaryPlum),
+                        Row(
+                          children: [
+                            Container(
+                              padding: const EdgeInsets.all(8),
+                              decoration: BoxDecoration(
+                                color: AppColors.softViolet,
+                                borderRadius: BorderRadius.circular(11),
+                              ),
+                              child: const Icon(Icons.badge_outlined, size: 18, color: AppColors.accentViolet),
+                            ),
+                            const SizedBox(width: 10),
+                            const Text(
+                              'Profile Details',
+                              style: TextStyle(fontSize: 15.5, fontWeight: FontWeight.w800, color: AppColors.primaryPlum),
+                            ),
+                          ],
                         ),
-                        const SizedBox(height: 14),
+                        const SizedBox(height: 16),
                         TextField(
                           controller: _nameCtrl,
                           maxLength: 24,
-                          decoration: const InputDecoration(
+                          decoration: InputDecoration(
                             labelText: 'Full Name / Username',
                             hintText: 'Enter your display name',
-                            prefixIcon: Icon(Icons.person_outline_rounded, size: 19, color: AppColors.accentViolet),
+                            filled: true,
+                            fillColor: AppColors.background,
+                            prefixIcon: const Icon(Icons.person_outline_rounded, size: 19, color: AppColors.accentViolet),
                             counterText: '',
+                            border: OutlineInputBorder(
+                              borderRadius: BorderRadius.circular(16),
+                              borderSide: const BorderSide(color: AppColors.border),
+                            ),
+                            enabledBorder: OutlineInputBorder(
+                              borderRadius: BorderRadius.circular(16),
+                              borderSide: const BorderSide(color: AppColors.border),
+                            ),
                           ),
                         ),
                         const SizedBox(height: 14),
@@ -1571,24 +1635,79 @@ class _EditProfilePageState extends State<EditProfilePage> {
                           decoration: InputDecoration(
                             labelText: 'Date of Birth (18+ required)',
                             hintText: 'DD/MM/YYYY',
+                            filled: true,
+                            fillColor: AppColors.background,
                             prefixIcon: const Icon(Icons.cake_outlined, size: 19, color: AppColors.accentViolet),
                             suffixIcon: IconButton(
                               tooltip: 'Pick Date of Birth',
                               onPressed: _pickDob,
                               icon: const Icon(Icons.calendar_today_rounded, size: 18, color: AppColors.accentViolet),
                             ),
+                            border: OutlineInputBorder(
+                              borderRadius: BorderRadius.circular(16),
+                              borderSide: const BorderSide(color: AppColors.border),
+                            ),
+                            enabledBorder: OutlineInputBorder(
+                              borderRadius: BorderRadius.circular(16),
+                              borderSide: const BorderSide(color: AppColors.border),
+                            ),
                           ),
                         ),
                         const SizedBox(height: 14),
-                        TextFormField(
-                          initialValue: (me.phone ?? '').startsWith('google:')
-                              ? 'Google Account (Verified)'
-                              : (me.phone ?? 'Verified via OTP (Private)'),
-                          readOnly: true,
-                          decoration: const InputDecoration(
-                            labelText: 'Phone Number (Private)',
-                            prefixIcon: Icon(Icons.phone_android_rounded, size: 19, color: AppColors.textMuted),
-                            suffixIcon: Icon(Icons.verified_user_rounded, size: 18, color: AppColors.mint),
+                        Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 13),
+                          decoration: BoxDecoration(
+                            color: AppColors.background,
+                            borderRadius: BorderRadius.circular(16),
+                            border: Border.all(color: AppColors.border),
+                          ),
+                          child: Row(
+                            children: [
+                              const Icon(Icons.phone_android_rounded, size: 19, color: AppColors.textMuted),
+                              const SizedBox(width: 12),
+                              Expanded(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    const Text(
+                                      'Private Account Login',
+                                      style: TextStyle(fontSize: 10.5, fontWeight: FontWeight.w700, color: AppColors.textMuted),
+                                    ),
+                                    const SizedBox(height: 2),
+                                    Text(
+                                      (me.phone ?? '').startsWith('google:')
+                                          ? 'Google Account (Private)'
+                                          : (me.phone ?? 'Verified via OTP (Private)'),
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: const TextStyle(
+                                        fontSize: 13.5,
+                                        fontWeight: FontWeight.w700,
+                                        color: AppColors.primaryPlum,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                              Container(
+                                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                                decoration: BoxDecoration(
+                                  color: AppColors.mintBg,
+                                  borderRadius: BorderRadius.circular(999),
+                                ),
+                                child: const Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    Icon(Icons.verified_user_rounded, size: 13, color: AppColors.mintDark),
+                                    SizedBox(width: 4),
+                                    Text(
+                                      'Verified',
+                                      style: TextStyle(fontSize: 10, fontWeight: FontWeight.w800, color: AppColors.mintDark),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ],
                           ),
                         ),
                         const SizedBox(height: 14),
@@ -1596,15 +1715,25 @@ class _EditProfilePageState extends State<EditProfilePage> {
                           controller: _bioCtrl,
                           maxLength: 160,
                           maxLines: 3,
-                          decoration: const InputDecoration(
+                          decoration: InputDecoration(
                             labelText: 'Short Bio',
                             hintText: 'Interests, languages or topics...',
                             alignLabelWithHint: true,
-                            prefixIcon: Padding(
+                            filled: true,
+                            fillColor: AppColors.background,
+                            prefixIcon: const Padding(
                               padding: EdgeInsets.only(bottom: 36),
                               child: Icon(Icons.notes_rounded, size: 19, color: AppColors.accentViolet),
                             ),
                             counterText: '',
+                            border: OutlineInputBorder(
+                              borderRadius: BorderRadius.circular(16),
+                              borderSide: const BorderSide(color: AppColors.border),
+                            ),
+                            enabledBorder: OutlineInputBorder(
+                              borderRadius: BorderRadius.circular(16),
+                              borderSide: const BorderSide(color: AppColors.border),
+                            ),
                           ),
                         ),
                         if (isFemale) ...[
@@ -1796,28 +1925,46 @@ class _AccountSettingsPageState extends State<_AccountSettingsPage> {
                       padding: const EdgeInsets.all(18),
                       decoration: BoxDecoration(
                         color: Colors.white,
-                        borderRadius: BorderRadius.circular(22),
+                        borderRadius: BorderRadius.circular(24),
                         border: Border.all(color: AppColors.border),
+                        boxShadow: [
+                          BoxShadow(
+                            color: AppColors.primaryPlum.withValues(alpha: 0.04),
+                            blurRadius: 12,
+                            offset: const Offset(0, 4),
+                          ),
+                        ],
                       ),
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: [
-                          const Row(
+                          Row(
                             children: [
-                              Icon(Icons.translate_rounded, size: 20, color: AppColors.accentViolet),
-                              SizedBox(width: 8),
-                              Expanded(
-                                child: Text(
-                                  'App Interface Language',
-                                  style: TextStyle(fontSize: 15, fontWeight: FontWeight.w800, color: AppColors.primaryPlum),
+                              Container(
+                                padding: const EdgeInsets.all(8),
+                                decoration: BoxDecoration(
+                                  color: AppColors.softViolet,
+                                  borderRadius: BorderRadius.circular(11),
+                                ),
+                                child: const Icon(Icons.translate_rounded, size: 18, color: AppColors.accentViolet),
+                              ),
+                              const SizedBox(width: 10),
+                              const Expanded(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text(
+                                      'App Interface Language',
+                                      style: TextStyle(fontSize: 15, fontWeight: FontWeight.w800, color: AppColors.primaryPlum),
+                                    ),
+                                    Text(
+                                      'Choose English or Malayalam across navigation & labels.',
+                                      style: TextStyle(fontSize: 11.5, color: AppColors.textMuted),
+                                    ),
+                                  ],
                                 ),
                               ),
                             ],
-                          ),
-                          const SizedBox(height: 4),
-                          const Text(
-                            'Choose English or Malayalam across navigation & labels.',
-                            style: TextStyle(fontSize: 12, color: AppColors.textMuted),
                           ),
                           const SizedBox(height: 14),
                           SegmentedButton<String>(
@@ -1831,13 +1978,13 @@ class _AccountSettingsPageState extends State<_AccountSettingsPage> {
                         ],
                       ),
                     ),
-                    const SizedBox(height: 16),
+                    const SizedBox(height: 14),
 
                     Container(
                       padding: const EdgeInsets.all(18),
                       decoration: BoxDecoration(
                         color: Colors.white,
-                        borderRadius: BorderRadius.circular(22),
+                        borderRadius: BorderRadius.circular(24),
                         border: Border.all(color: AppColors.border),
                       ),
                       child: Column(
@@ -1846,6 +1993,15 @@ class _AccountSettingsPageState extends State<_AccountSettingsPage> {
                           Row(
                             mainAxisAlignment: MainAxisAlignment.spaceBetween,
                             children: [
+                              Container(
+                                padding: const EdgeInsets.all(8),
+                                decoration: BoxDecoration(
+                                  color: AppColors.coral.withValues(alpha: 0.12),
+                                  borderRadius: BorderRadius.circular(11),
+                                ),
+                                child: const Icon(Icons.block_rounded, size: 18, color: AppColors.coral),
+                              ),
+                              const SizedBox(width: 10),
                               const Expanded(
                                 child: Text(
                                   'Blocked Accounts',
@@ -1856,14 +2012,14 @@ class _AccountSettingsPageState extends State<_AccountSettingsPage> {
                               ),
                               const SizedBox(width: 8),
                               Container(
-                                padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 3),
+                                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 3),
                                 decoration: BoxDecoration(
-                                  color: AppColors.background,
+                                  color: AppColors.softViolet,
                                   borderRadius: BorderRadius.circular(999),
                                 ),
                                 child: Text(
                                   '${appState.safetyBlocks.length}',
-                                  style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w800, color: AppColors.textMuted),
+                                  style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w800, color: AppColors.accentVioletDark),
                                 ),
                               ),
                             ],
@@ -1939,52 +2095,63 @@ class _AccountSettingsPageState extends State<_AccountSettingsPage> {
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: [
-                          const Text(
-                            'Privacy, Terms & Child Safety (18+)',
-                            style: TextStyle(fontSize: 15, fontWeight: FontWeight.w800, color: AppColors.primaryPlum),
+                          Row(
+                            children: [
+                              Container(
+                                padding: const EdgeInsets.all(8),
+                                decoration: BoxDecoration(
+                                  color: AppColors.mintBg,
+                                  borderRadius: BorderRadius.circular(11),
+                                ),
+                                child: const Icon(Icons.shield_outlined, size: 18, color: AppColors.mintDark),
+                              ),
+                              const SizedBox(width: 10),
+                              const Expanded(
+                                child: Text(
+                                  'Privacy, Terms & Child Safety (18+)',
+                                  style: TextStyle(fontSize: 15, fontWeight: FontWeight.w800, color: AppColors.primaryPlum),
+                                ),
+                              ),
+                            ],
                           ),
-                          const SizedBox(height: 6),
+                          const SizedBox(height: 8),
                           const Text(
                             'CareNlove is strictly 18+. Real phone numbers and UPI/PAN details are never shown to other users. Zero tolerance for nudity, harassment, or CSAE.',
                             style: TextStyle(fontSize: 12, color: AppColors.textMuted, height: 1.4),
                           ),
                           const SizedBox(height: 12),
-                          Wrap(
-                            spacing: 8,
-                            runSpacing: 8,
-                            children: [
-                              OutlinedButton(
-                                onPressed: () {
-                                  Navigator.of(context).push<void>(
-                                    MaterialPageRoute<void>(
-                                      builder: (_) => const LegalSafetyPage(initialTab: LegalSafetyTab.privacy),
-                                    ),
-                                  );
-                                },
-                                child: const Text('Privacy Policy', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700)),
+                          for (final item in const [
+                            (label: 'Privacy Policy', tab: LegalSafetyTab.privacy, icon: Icons.privacy_tip_outlined),
+                            (label: 'Terms of Use', tab: LegalSafetyTab.terms, icon: Icons.description_outlined),
+                            (label: '18+ Child Safety', tab: LegalSafetyTab.childSafety, icon: Icons.verified_user_outlined),
+                          ])
+                            Padding(
+                              padding: const EdgeInsets.only(top: 8),
+                              child: Material(
+                                color: AppColors.background,
+                                shape: RoundedRectangleBorder(
+                                  borderRadius: BorderRadius.circular(14),
+                                  side: const BorderSide(color: AppColors.border),
+                                ),
+                                clipBehavior: Clip.antiAlias,
+                                child: ListTile(
+                                  dense: true,
+                                  leading: Icon(item.icon, size: 18, color: AppColors.accentViolet),
+                                  title: Text(
+                                    item.label,
+                                    style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: AppColors.primaryPlum),
+                                  ),
+                                  trailing: const Icon(Icons.chevron_right_rounded, size: 18, color: AppColors.textMuted),
+                                  onTap: () {
+                                    Navigator.of(context).push<void>(
+                                      MaterialPageRoute<void>(
+                                        builder: (_) => LegalSafetyPage(initialTab: item.tab),
+                                      ),
+                                    );
+                                  },
+                                ),
                               ),
-                              OutlinedButton(
-                                onPressed: () {
-                                  Navigator.of(context).push<void>(
-                                    MaterialPageRoute<void>(
-                                      builder: (_) => const LegalSafetyPage(initialTab: LegalSafetyTab.terms),
-                                    ),
-                                  );
-                                },
-                                child: const Text('Terms of Use', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700)),
-                              ),
-                              OutlinedButton(
-                                onPressed: () {
-                                  Navigator.of(context).push<void>(
-                                    MaterialPageRoute<void>(
-                                      builder: (_) => const LegalSafetyPage(initialTab: LegalSafetyTab.childSafety),
-                                    ),
-                                  );
-                                },
-                                child: const Text('18+ Child Safety', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700)),
-                              ),
-                            ],
-                          ),
+                            ),
                         ],
                       ),
                     ),

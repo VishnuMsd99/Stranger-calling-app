@@ -2066,7 +2066,7 @@ class _HostAutoPayoutScheduleCard extends StatelessWidget {
           ),
           const SizedBox(height: 8),
           Text(
-            'Automatic bank & UPI settlements run on Mon / Thu cycles once your KYC is verified, minimum ₹$minPayoutInr balance is reached, and payout gateway rails are active.',
+            'Twice-weekly payouts run every Monday & Thursday once your KYC is verified and minimum ₹$minPayoutInr balance is reached.',
             style: const TextStyle(fontSize: 11.5, color: AppColors.textMuted, height: 1.4),
           ),
           const SizedBox(height: 10),
