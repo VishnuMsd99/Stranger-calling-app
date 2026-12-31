@@ -120,6 +120,7 @@ adminRouter.get('/overview', requireAdmin, async (_req, res) => {
       `SELECT hv.*, u.nickname, u.public_handle, u.languages, u.phone
        FROM host_verifications hv
        JOIN users u ON u.id = hv.user_id
+       WHERE u.deleted_at IS NULL
        ORDER BY CASE WHEN hv.status = 'PENDING' THEN 0 ELSE 1 END, hv.created_at DESC
        LIMIT 50`
     ),
@@ -130,6 +131,7 @@ adminRouter.get('/overview', requireAdmin, async (_req, res) => {
        FROM reports r
        JOIN users u1 ON u1.id = r.reporter_id
        JOIN users u2 ON u2.id = r.reported_user_id
+       WHERE u1.deleted_at IS NULL AND u2.deleted_at IS NULL
        ORDER BY CASE WHEN r.status = 'OPEN' THEN 0 ELSE 1 END, r.created_at DESC
        LIMIT 50`
     ),
@@ -137,6 +139,7 @@ adminRouter.get('/overview', requireAdmin, async (_req, res) => {
       `SELECT a.*, u.nickname, u.public_handle, u.phone, u.is_banned, u.trust_score
        FROM appeals a
        JOIN users u ON u.id = a.user_id
+       WHERE u.deleted_at IS NULL
        ORDER BY CASE WHEN a.status = 'OPEN' THEN 0 ELSE 1 END, a.created_at DESC
        LIMIT 50`
     ),
@@ -144,6 +147,7 @@ adminRouter.get('/overview', requireAdmin, async (_req, res) => {
       `SELECT p.*, u.nickname, u.public_handle, u.phone
        FROM payout_requests p
        JOIN users u ON u.id = p.host_id
+       WHERE u.deleted_at IS NULL
        ORDER BY CASE WHEN p.status = 'PENDING' THEN 0 ELSE 1 END, p.created_at DESC
        LIMIT 50`
     ),
@@ -152,6 +156,7 @@ adminRouter.get('/overview', requireAdmin, async (_req, res) => {
        FROM payment_orders po
        JOIN users u ON u.id = po.user_id
        LEFT JOIN coin_packs cp ON cp.id = po.pack_id
+       WHERE u.deleted_at IS NULL
        ORDER BY po.created_at DESC
        LIMIT 50`
     ),
@@ -161,6 +166,7 @@ adminRouter.get('/overview', requireAdmin, async (_req, res) => {
       `SELECT st.*, u.nickname, u.public_handle, u.phone
        FROM support_tickets st
        JOIN users u ON u.id = st.user_id
+       WHERE u.deleted_at IS NULL
        ORDER BY CASE WHEN st.status = 'OPEN' THEN 0 ELSE 1 END, st.created_at DESC
        LIMIT 50`
     ),

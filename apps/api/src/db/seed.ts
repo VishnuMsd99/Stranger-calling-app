@@ -245,6 +245,7 @@ const DEMO_USER_IDS = [
 export async function cleanupSeededDemoAccounts(database: AppDatabase): Promise<void> {
   const now = new Date().toISOString();
   for (const id of DEMO_USER_IDS) {
+    await database.execute('DELETE FROM host_verifications WHERE user_id = $1', [id]);
     await database.execute(
       `UPDATE users
        SET is_online = 0,
@@ -255,10 +256,10 @@ export async function cleanupSeededDemoAccounts(database: AppDatabase): Promise<
        WHERE id = $2`,
       [now, id]
     );
+    try {
+      await database.execute('DELETE FROM users WHERE id = $1', [id]);
+    } catch {
+      // Retain soft-deleted row if referenced by historical call/ledger records
+    }
   }
-  await database.execute(
-    `UPDATE host_verifications
-     SET status = 'REJECTED'
-     WHERE user_id = 'user-host-pending-1' AND status = 'PENDING'`
-  );
 }
