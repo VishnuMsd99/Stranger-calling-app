@@ -1188,7 +1188,7 @@ export function SparkComposerModal({
                   <Video className="mb-1.5 h-5 w-5" />
                   Record Video
                   <span className="mt-0.5 text-[10px] font-semibold text-[#6b657d]">Live cam · max 60s</span>
-                  <input type="file" accept="video/mp4,video/webm,video/quicktime" capture="camcorder" onChange={handleVideo} className="hidden" />
+                  <input type="file" accept="video/mp4,video/webm,video/quicktime" capture="environment" onChange={handleVideo} className="hidden" />
                 </label>
                 <label className="flex cursor-pointer flex-col items-center justify-center rounded-2xl border border-[#e9e5f2] bg-[#f8f9fc] p-4 text-center text-xs font-extrabold text-[#161224]">
                   <Video className="mb-1.5 h-5 w-5 text-[#6d28d9]" />
