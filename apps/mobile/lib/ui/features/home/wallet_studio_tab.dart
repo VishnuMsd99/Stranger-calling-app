@@ -829,7 +829,7 @@ class _WalletStudioTabState extends State<WalletStudioTab> {
                                     mainAxisSize: MainAxisSize.min,
                                     children: [
                                       Text(
-                                        '${pack.totalCoins} Hearts',
+                                        '${pack.coins} Hearts',
                                         style: const TextStyle(
                                           fontSize: 19,
                                           fontWeight: FontWeight.w900,
@@ -1922,7 +1922,9 @@ class _WalletStudioTabState extends State<WalletStudioTab> {
                         const SizedBox(width: 5),
                         Flexible(
                           child: Text(
-                            '${selectedPack.totalCoins} Hearts',
+                            selectedPack.bonusCoins > 0
+                                ? '${selectedPack.coins} + ${selectedPack.bonusCoins} Hearts'
+                                : '${selectedPack.coins} Hearts',
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
                             style: const TextStyle(

@@ -5048,11 +5048,11 @@ export default function CareNloveClient({ seoLanding }: { seoLanding?: React.Rea
                               </span>
                               <div>
                                 <p className="text-xl font-black tracking-tight text-[#242035] tabular-nums">
-                                  {p.totalCoins} Hearts
+                                  {p.coins} Hearts
                                 </p>
                                 {p.bonusCoins > 0 && (
                                   <p className="text-[11px] font-bold text-[#107758] tabular-nums">
-                                    {p.coins} + {p.bonusCoins} bonus
+                                    +{p.bonusCoins} free bonus
                                   </p>
                                 )}
                               </div>
@@ -5924,7 +5924,7 @@ export default function CareNloveClient({ seoLanding }: { seoLanding?: React.Rea
                                 )}
                               </div>
                               <p className="truncate text-[11px] font-bold text-[#6845d7] tabular-nums">
-                                {p.totalCoins} coins{' '}
+                                {p.coins} coins{' '}
                                 <span className="font-medium text-[#6e6782]">· ~{mins.toFixed(1)} mins</span>
                               </p>
                             </div>

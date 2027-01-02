@@ -1430,7 +1430,7 @@ class _ActiveCallScreenState extends State<ActiveCallScreen>
                                         const Icon(Icons.favorite_rounded, color: AppColors.coral, size: 17),
                                         const SizedBox(width: 5),
                                         Text(
-                                          '${pack.totalCoins} Hearts',
+                                          '${pack.coins} Hearts',
                                           style: const TextStyle(
                                             fontWeight: FontWeight.w900,
                                             fontSize: 15,
@@ -1440,7 +1440,7 @@ class _ActiveCallScreenState extends State<ActiveCallScreen>
                                         if (pack.bonusCoins > 0) ...[
                                           const SizedBox(width: 6),
                                           Text(
-                                            '+${pack.bonusCoins} bonus',
+                                            '+${pack.bonusCoins} free bonus',
                                             style: const TextStyle(
                                               fontSize: 10.5,
                                               fontWeight: FontWeight.w700,

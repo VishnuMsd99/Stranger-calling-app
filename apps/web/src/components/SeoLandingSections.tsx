@@ -46,11 +46,11 @@ const VIBES = [
 ];
 
 const PUBLIC_PACKS = [
-  { title: 'Welcome Offer', hearts: '300 Hearts', price: '₹19', tag: 'First recharge 2x' },
+  { title: 'Welcome Offer', hearts: '150 Hearts', price: '₹19', tag: '+150 Bonus' },
   { title: 'Starter Pack', hearts: '450 Hearts', price: '₹49', tag: 'Popular' },
   { title: 'Popular Pack', hearts: '900 Hearts', price: '₹99', tag: 'Value' },
-  { title: 'Super Talker', hearts: '2,400 Hearts', price: '₹249', tag: '+150 Bonus' },
-  { title: 'Royal Club', hearts: '5,000 Hearts', price: '₹499', tag: '+500 Bonus' },
+  { title: 'Super Talker', hearts: '2,250 Hearts', price: '₹249', tag: '+150 Bonus' },
+  { title: 'Royal Club', hearts: '4,500 Hearts', price: '₹499', tag: '+500 Bonus' },
 ];
 
 const FAQS = [
