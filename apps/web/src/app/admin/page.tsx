@@ -263,6 +263,9 @@ interface AdminOverview {
     freeVibeCheckSeconds: number;
     trialBonusCoins: number;
     hostSharePercent: number;
+    audioHostDayPaisePerMin: number;
+    audioHostNightPaisePerMin: number;
+    videoHostPaisePerMin: number;
     coinToPaiseRate: number;
     minPayoutPaise: number;
     gstPercent: number;
@@ -339,13 +342,16 @@ export default function AdminDashboardPage() {
   const [newPackOriginalInr, setNewPackOriginalInr] = useState('199');
   const [newPackSku, setNewPackSku] = useState('stranger_coins_1000');
 
-  // Platform Settings (all 9 keys + announcement)
-  const [audioRate, setAudioRate] = useState('120');
+  // Platform Settings (all keys + announcement)
+  const [audioRate, setAudioRate] = useState('60');
   const [videoRate, setVideoRate] = useState('300');
   const [genderFilterCoins, setGenderFilterCoins] = useState('5');
   const [vibeSec, setVibeSec] = useState('15');
   const [trialBonusCoins, setTrialBonusCoins] = useState('30');
-  const [hostShare, setHostShare] = useState('45');
+  const [hostShare, setHostShare] = useState('0');
+  const [audioHostDayInr, setAudioHostDayInr] = useState('4');
+  const [audioHostNightInr, setAudioHostNightInr] = useState('5');
+  const [videoHostInr, setVideoHostInr] = useState('16');
   const [coinToPaiseRate, setCoinToPaiseRate] = useState('11');
   const [minPayoutInr, setMinPayoutInr] = useState('1200');
   const [gstPercent, setGstPercent] = useState('18');
@@ -407,6 +413,9 @@ export default function AdminDashboardPage() {
     setVibeSec(String(res.settings.freeVibeCheckSeconds));
     setTrialBonusCoins(String(res.settings.trialBonusCoins));
     setHostShare(String(res.settings.hostSharePercent));
+    setAudioHostDayInr(String((res.settings.audioHostDayPaisePerMin ?? 400) / 100));
+    setAudioHostNightInr(String((res.settings.audioHostNightPaisePerMin ?? 500) / 100));
+    setVideoHostInr(String((res.settings.videoHostPaisePerMin ?? 1600) / 100));
     setCoinToPaiseRate(String(res.settings.coinToPaiseRate));
     setMinPayoutInr(String(Math.round(res.settings.minPayoutPaise / 100)));
     setGstPercent(String(res.settings.gstPercent));
@@ -2858,6 +2867,9 @@ export default function AdminDashboardPage() {
                               free_vibe_check_seconds: vibeSec,
                               trial_bonus_coins: trialBonusCoins,
                               host_share_percent: hostShare,
+                              audio_host_day_paise_per_min: String(Math.max(0, Math.round(Number(audioHostDayInr) * 100))),
+                              audio_host_night_paise_per_min: String(Math.max(0, Math.round(Number(audioHostNightInr) * 100))),
+                              video_host_paise_per_min: String(Math.max(0, Math.round(Number(videoHostInr) * 100))),
                               coin_to_paise_rate: coinToPaiseRate,
                               min_payout_paise: String(Math.round(Number(minPayoutInr) * 100)),
                               gst_percent: gstPercent,
@@ -2879,6 +2891,9 @@ export default function AdminDashboardPage() {
                     { label: t.genderFeeLabel, val: genderFilterCoins, set: setGenderFilterCoins },
                     { label: t.vibeSecLabel, val: vibeSec, set: setVibeSec },
                     { label: t.welcomeCoinsLabel, val: trialBonusCoins, set: setTrialBonusCoins },
+                    { label: t.audioHostDayLabel, val: audioHostDayInr, set: setAudioHostDayInr, step: '0.5' },
+                    { label: t.audioHostNightLabel, val: audioHostNightInr, set: setAudioHostNightInr, step: '0.5' },
+                    { label: t.videoHostRateLabel, val: videoHostInr, set: setVideoHostInr, step: '0.5' },
                     { label: t.hostShareLabel, val: hostShare, set: setHostShare },
                     { label: t.paisePerCoinLabel, val: coinToPaiseRate, set: setCoinToPaiseRate },
                     { label: t.minPayoutLabel, val: minPayoutInr, set: setMinPayoutInr },
@@ -2888,6 +2903,7 @@ export default function AdminDashboardPage() {
                       <label className="font-semibold text-[#6b657d]">{field.label}</label>
                       <input
                         type="number"
+                        step={'step' in field && field.step ? field.step : '1'}
                         value={field.val}
                         onChange={(e) => field.set(e.target.value)}
                         className="mt-1.5 w-full rounded-xl border border-[#dcd6ea] bg-[#f8f9fc] px-3 py-2.5 font-semibold text-[#161224] tabular-nums outline-none focus:border-[#6d28d9] focus:bg-white"
@@ -2963,7 +2979,7 @@ export default function AdminDashboardPage() {
                         label: '+₹50 Streak Reminder (Girls)',
                         audience: 'FEMALE' as const,
                         title: 'Unlock +₹50 Daily Streak Bonus',
-                        body: 'Complete 30 paid talk mins today and claim your extra ₹50 reward in Earnings.',
+                        body: 'Complete 4 hours (240 paid mins) today and claim your extra ₹50 reward in Earnings.',
                       },
                     ].map((tpl) => (
                       <button

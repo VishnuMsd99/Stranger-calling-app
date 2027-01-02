@@ -8,6 +8,9 @@ export interface PlatformSettings {
   freeVibeCheckSeconds: number;
   trialBonusCoins: number;
   hostSharePercent: number;
+  audioHostDayPaisePerMin: number;
+  audioHostNightPaisePerMin: number;
+  videoHostPaisePerMin: number;
   coinToPaiseRate: number;
   minPayoutPaise: number;
   gstPercent: number;
@@ -29,6 +32,9 @@ export async function getPlatformSettings(database: AppDatabase = db): Promise<P
     freeVibeCheckSeconds: Number(map.free_vibe_check_seconds),
     trialBonusCoins: Number(map.trial_bonus_coins),
     hostSharePercent: Number(map.host_share_percent),
+    audioHostDayPaisePerMin: Number(map.audio_host_day_paise_per_min),
+    audioHostNightPaisePerMin: Number(map.audio_host_night_paise_per_min),
+    videoHostPaisePerMin: Number(map.video_host_paise_per_min),
     coinToPaiseRate: Number(map.coin_to_paise_rate),
     minPayoutPaise: Number(map.min_payout_paise),
     gstPercent: Number(map.gst_percent),

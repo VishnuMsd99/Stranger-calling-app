@@ -7,7 +7,10 @@ export const DEFAULT_SETTINGS: Record<string, string> = {
   gender_filter_coins: '5',
   free_vibe_check_seconds: '15',
   trial_bonus_coins: '30',
-  host_share_percent: '45',
+  host_share_percent: '0',
+  audio_host_day_paise_per_min: '400', // ₹4/min (06:00–23:59 IST)
+  audio_host_night_paise_per_min: '500', // ₹5/min (00:00–05:59 IST)
+  video_host_paise_per_min: '1600', // ₹16/min (24h)
   coin_to_paise_rate: '11', // ₹98 / 900 coins ≈ ₹0.11 per coin
   min_payout_paise: '120000', // ₹1,200
   gst_percent: '18',
@@ -46,6 +49,10 @@ export async function seedDatabase(
   );
   await database.execute(
     "UPDATE app_settings SET value = '120000', updated_at = $1 WHERE key = 'min_payout_paise' AND value IN ('50000', '100000')",
+    [now]
+  );
+  await database.execute(
+    "UPDATE app_settings SET value = '0', updated_at = $1 WHERE key = 'host_share_percent' AND value = '45'",
     [now]
   );
 

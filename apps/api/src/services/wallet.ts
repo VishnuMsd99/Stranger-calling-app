@@ -43,15 +43,26 @@ export interface HeartbeatBillingResult {
 
 /**
  * Verified female host payout rate in integer paise per billed minute:
- * - Video call: ₹16/min (1600 paise/min) across all 24 hours (including night).
- * - Audio call: ₹5/min (500 paise/min) during 00:00–05:59 IST; ₹4/min (400 paise/min) otherwise.
+ * - Video call: configurable (default ₹16/min = 1600 paise/min) across all 24 hours.
+ * - Audio call: configurable (default ₹5/min = 500 paise/min) during 00:00–05:59 IST;
+ *   default ₹4/min (400 paise/min) otherwise.
  */
-export function getHostPayoutPaisePerMin(callType: string, nowMs: number = Date.now()): number {
+export function getHostPayoutPaisePerMin(
+  callType: string,
+  nowMs: number = Date.now(),
+  rates?: {
+    audioHostDayPaisePerMin?: number;
+    audioHostNightPaisePerMin?: number;
+    videoHostPaisePerMin?: number;
+  }
+): number {
   if (callType === 'VIDEO') {
-    return 1600;
+    return rates?.videoHostPaisePerMin ?? 1600;
   }
   const istHour = new Date(nowMs + 330 * 60_000).getUTCHours();
-  return istHour >= 0 && istHour < 6 ? 500 : 400;
+  return istHour >= 0 && istHour < 6
+    ? (rates?.audioHostNightPaisePerMin ?? 500)
+    : (rates?.audioHostDayPaisePerMin ?? 400);
 }
 
 /**
@@ -164,7 +175,7 @@ export async function processCallHeartbeat(
             Math.floor((prevBillableSeconds * ratePerMin) / 60)
         )
       : 0;
-    const hostPaisePerMin = getHostPayoutPaisePerMin(call.call_type, effectiveNowMs);
+    const hostPaisePerMin = getHostPayoutPaisePerMin(call.call_type, effectiveNowMs, settings);
 
     let coinsChargedThisTick = 0;
     let hostPaiseThisTick = 0;
@@ -361,15 +372,17 @@ export async function sendVirtualGift(
     let hostEarnedPaise = 0;
     if (receiver.gender === 'FEMALE' && receiver.is_verified_host) {
       hostEarnedPaise = Math.round((coins * settings.coinToPaiseRate * settings.hostSharePercent) / 100);
-      await tx.execute('UPDATE users SET host_earnings_paise = host_earnings_paise + $1 WHERE id = $2', [
-        hostEarnedPaise,
-        receiver.id,
-      ]);
-      await tx.execute(
-        `INSERT INTO wallet_transactions (id, user_id, ledger_type, tx_type, amount, reference_id, description, created_at)
-         VALUES ($1, $2, 'HOST_EARNING', 'HOST_GIFT_CREDIT', $3, $4, $5, $6)`,
-        [crypto.randomUUID(), receiver.id, hostEarnedPaise, params.callId ?? sender.id, `Gift reward: ${params.giftName}`, now]
-      );
+      if (hostEarnedPaise > 0) {
+        await tx.execute('UPDATE users SET host_earnings_paise = host_earnings_paise + $1 WHERE id = $2', [
+          hostEarnedPaise,
+          receiver.id,
+        ]);
+        await tx.execute(
+          `INSERT INTO wallet_transactions (id, user_id, ledger_type, tx_type, amount, reference_id, description, created_at)
+           VALUES ($1, $2, 'HOST_EARNING', 'HOST_GIFT_CREDIT', $3, $4, $5, $6)`,
+          [crypto.randomUUID(), receiver.id, hostEarnedPaise, params.callId ?? sender.id, `Gift reward: ${params.giftName}`, now]
+        );
+      }
     }
 
     return { senderBalance: newBalance, hostEarnedPaise };
