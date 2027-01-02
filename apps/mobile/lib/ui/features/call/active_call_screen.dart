@@ -138,8 +138,8 @@ class _ActiveCallScreenState extends State<ActiveCallScreen>
   )..repeat();
 
   Future<void> _applyAudioOutputRouting() async {
+    await AudioManager.instance.setSpeakerOutputPreferred(_speakerOn, force: _speakerOn).catchError((_) {});
     await SecurityBridge.setSpeakerphone(_speakerOn);
-    await AudioManager.instance.setSpeakerOutputPreferred(_speakerOn, force: true).catchError((_) {});
   }
 
   void _toggleSpeakerMode() {
@@ -269,9 +269,21 @@ class _ActiveCallScreenState extends State<ActiveCallScreen>
           widget.appState.callRepo.setRevealConsent(token, widget.session.callId, false).catchError((_) => false);
         }
       }
+      if (!_ended && (state == AppLifecycleState.paused || state == AppLifecycleState.hidden)) {
+        SecurityBridge.startOngoingCallService(
+          peerName: widget.session.peer.nickname,
+          callType: _activeCallType,
+        );
+        if (!_muted) {
+          unawaited(_room?.localParticipant?.setMicrophoneEnabled(true).catchError((_) => null));
+        }
+        unawaited(_applyAudioOutputRouting());
+      }
     } else if (state == AppLifecycleState.resumed) {
+      WakelockPlus.enable().catchError((_) {});
       SecurityBridge.setSecureScreen(true);
       _room?.localParticipant?.setMicrophoneEnabled(!_muted).catchError((_) => null);
+      unawaited(_applyAudioOutputRouting());
     }
   }
 
@@ -381,6 +393,10 @@ class _ActiveCallScreenState extends State<ActiveCallScreen>
 
       await room.connect(url, lkToken);
       await room.localParticipant?.setMicrophoneEnabled(true);
+      SecurityBridge.startOngoingCallService(
+        peerName: widget.session.peer.nickname,
+        callType: _activeCallType,
+      );
       await room.localParticipant?.setCameraEnabled(_callAccepted && _activeCallType == 'VIDEO' && _mutuallyRevealed && !_camOff);
       await _applyAudioOutputRouting();
 

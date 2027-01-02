@@ -55,8 +55,10 @@ class MainActivity : FlutterActivity() {
                     val on = call.argument<Boolean>("on") ?: false
                     val am = getSystemService(Context.AUDIO_SERVICE) as AudioManager
                     am.mode = AudioManager.MODE_IN_COMMUNICATION
-                    @Suppress("DEPRECATION")
-                    am.isSpeakerphoneOn = on
+                    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) {
+                        @Suppress("DEPRECATION")
+                        am.isSpeakerphoneOn = on
+                    }
                     result.success(true)
                 }
                 "startCallService" -> {

@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:go_router/go_router.dart';
+import 'package:livekit_client/livekit_client.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'app/app_router.dart';
@@ -17,6 +18,9 @@ import 'ui/features/call/incoming_call_screen.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  if (!kIsWeb) {
+    await LiveKitClient.initialize().catchError((_) {});
+  }
   final prefs = await SharedPreferences.getInstance();
   final isFirstLaunch = !(prefs.getBool('cn_seen_intro_splash') ?? false);
   if (isFirstLaunch) {
