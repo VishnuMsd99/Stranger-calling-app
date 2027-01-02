@@ -56,38 +56,36 @@ export async function seedDatabase(
     [now]
   );
 
-  const packs = [
-    { id: 'pack-welcome', title: 'Welcome Offer', coins: 150, bonus_coins: 150, price_inr_paise: 1900, original_price_inr_paise: 3900, play_sku: 'stranger_coins_welcome' },
-    { id: 'pack-starter', title: 'Starter Pack', coins: 450, bonus_coins: 0, price_inr_paise: 4900, original_price_inr_paise: 6900, play_sku: 'stranger_coins_450' },
-    { id: 'pack-popular', title: 'Popular Pack', coins: 900, bonus_coins: 0, price_inr_paise: 9900, original_price_inr_paise: 12900, play_sku: 'stranger_coins_900' },
-    { id: 'pack-value', title: 'Super Talker', coins: 2250, bonus_coins: 150, price_inr_paise: 24900, original_price_inr_paise: 29900, play_sku: 'stranger_coins_2400' },
-    { id: 'pack-vip', title: 'Royal Club', coins: 4500, bonus_coins: 500, price_inr_paise: 49900, original_price_inr_paise: 59900, play_sku: 'stranger_coins_5000' },
-  ];
-
-  for (const pack of packs) {
-    await database.execute(
-      `INSERT INTO coin_packs (id, title, coins, bonus_coins, price_inr_paise, original_price_inr_paise, play_sku, is_active)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, 1)
-       ON CONFLICT (id) DO UPDATE SET
-         title = EXCLUDED.title,
-         coins = EXCLUDED.coins,
-         bonus_coins = EXCLUDED.bonus_coins,
-         price_inr_paise = EXCLUDED.price_inr_paise,
-         original_price_inr_paise = CASE
-           WHEN COALESCE(coin_packs.original_price_inr_paise, 0) <= 0 THEN EXCLUDED.original_price_inr_paise
-           ELSE coin_packs.original_price_inr_paise
-         END,
-         play_sku = EXCLUDED.play_sku`,
-      [
-        pack.id,
-        pack.title,
-        pack.coins,
-        pack.bonus_coins,
-        pack.price_inr_paise,
-        pack.original_price_inr_paise,
-        pack.play_sku,
-      ]
+  if (includeDemoUsers) {
+    const existingPackRow = await database.queryOne<{ count: number | string }>(
+      'SELECT COUNT(*) as count FROM coin_packs'
     );
+    if (Number(existingPackRow?.count ?? 0) === 0) {
+      const packs = [
+        { id: 'pack-welcome', title: 'Welcome Offer', coins: 150, bonus_coins: 150, price_inr_paise: 1900, original_price_inr_paise: 3900, play_sku: 'stranger_coins_welcome' },
+        { id: 'pack-starter', title: 'Starter Pack', coins: 450, bonus_coins: 0, price_inr_paise: 4900, original_price_inr_paise: 6900, play_sku: 'stranger_coins_450' },
+        { id: 'pack-popular', title: 'Popular Pack', coins: 900, bonus_coins: 0, price_inr_paise: 9900, original_price_inr_paise: 12900, play_sku: 'stranger_coins_900' },
+        { id: 'pack-value', title: 'Super Talker', coins: 2250, bonus_coins: 150, price_inr_paise: 24900, original_price_inr_paise: 29900, play_sku: 'stranger_coins_2400' },
+        { id: 'pack-vip', title: 'Royal Club', coins: 4500, bonus_coins: 500, price_inr_paise: 49900, original_price_inr_paise: 59900, play_sku: 'stranger_coins_5000' },
+      ];
+
+      for (const pack of packs) {
+        await database.execute(
+          `INSERT INTO coin_packs (id, title, coins, bonus_coins, price_inr_paise, original_price_inr_paise, play_sku, is_active)
+           VALUES ($1, $2, $3, $4, $5, $6, $7, 1)
+           ON CONFLICT (id) DO NOTHING`,
+          [
+            pack.id,
+            pack.title,
+            pack.coins,
+            pack.bonus_coins,
+            pack.price_inr_paise,
+            pack.original_price_inr_paise,
+            pack.play_sku,
+          ]
+        );
+      }
+    }
   }
 
   await database.execute(
@@ -248,6 +246,28 @@ const DEMO_USER_IDS = [
   'user-caller-1',
   'user-host-pending-1',
 ];
+
+export const LEGACY_SEEDED_PACK_IDS = [
+  'pack-welcome',
+  'pack-starter',
+  'pack-popular',
+  'pack-value',
+  'pack-vip',
+];
+
+export async function cleanupLegacySeededCoinPacks(database: AppDatabase): Promise<void> {
+  for (const packId of LEGACY_SEEDED_PACK_IDS) {
+    const ref = await database.queryOne<{ cnt: number | string }>(
+      'SELECT COUNT(*) AS cnt FROM payment_orders WHERE pack_id = $1',
+      [packId]
+    );
+    if (Number(ref?.cnt ?? 0) === 0) {
+      await database.execute('DELETE FROM coin_packs WHERE id = $1', [packId]);
+    } else {
+      await database.execute('UPDATE coin_packs SET is_active = 0 WHERE id = $1', [packId]);
+    }
+  }
+}
 
 export async function cleanupSeededDemoAccounts(database: AppDatabase): Promise<void> {
   const now = new Date().toISOString();

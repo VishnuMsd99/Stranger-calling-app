@@ -2626,12 +2626,29 @@ export default function AdminDashboardPage() {
                             </div>
                           </div>
 
-                          <button
-                            type="submit"
-                            className="btn-press w-full rounded-xl bg-[#6d28d9] py-2 font-bold text-white hover:brightness-110"
-                          >
-                            {t.savePack}
-                          </button>
+                          <div className="flex gap-2">
+                            <button
+                              type="submit"
+                              className="btn-press flex-1 rounded-xl bg-[#6d28d9] py-2 font-bold text-white hover:brightness-110"
+                            >
+                              {t.savePack}
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                if (!window.confirm(`Delete pack "${edit.title}"?`)) return;
+                                runAction(
+                                  () =>
+                                    apiFetch(`/api/admin/packs/${p.id}`, { method: 'DELETE' }, adminToken),
+                                  `Removed pack "${edit.title}"`,
+                                  true
+                                );
+                              }}
+                              className="btn-press rounded-xl border border-[#fecaca] bg-[#fef2f2] px-3.5 py-2 font-bold text-[#dc2626] hover:bg-[#fee2e2]"
+                            >
+                              Delete
+                            </button>
+                          </div>
                         </form>
                       );
                     })}

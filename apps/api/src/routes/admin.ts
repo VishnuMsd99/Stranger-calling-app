@@ -160,7 +160,11 @@ adminRouter.get('/overview', requireAdmin, async (_req, res) => {
        ORDER BY po.created_at DESC
        LIMIT 50`
     ),
-    db.query('SELECT * FROM coin_packs ORDER BY price_inr_paise ASC'),
+    db.query(
+      `SELECT * FROM coin_packs
+       WHERE NOT (id IN ('pack-welcome', 'pack-starter', 'pack-popular', 'pack-value', 'pack-vip') AND is_active = 0)
+       ORDER BY price_inr_paise ASC`
+    ),
     db.query('SELECT * FROM promo_codes ORDER BY created_at DESC LIMIT 50'),
     db.query(
       `SELECT st.*, u.nickname, u.public_handle, u.phone
@@ -1094,6 +1098,25 @@ adminRouter.put('/packs/:packId', requireAdmin, async (req, res) => {
     res.json({ updated: true });
   } catch (err) {
     res.status(400).json({ error: err instanceof Error ? err.message : 'Failed to update pack' });
+  }
+});
+
+adminRouter.delete('/packs/:packId', requireAdmin, async (req, res) => {
+  try {
+    const packId = String(req.params.packId);
+    const ref = await db.queryOne<{ cnt: number | string }>(
+      'SELECT COUNT(*) AS cnt FROM payment_orders WHERE pack_id = $1',
+      [packId]
+    );
+    if (Number(ref?.cnt ?? 0) === 0) {
+      await db.execute('DELETE FROM coin_packs WHERE id = $1', [packId]);
+      res.json({ deleted: true, archived: false });
+    } else {
+      await db.execute('UPDATE coin_packs SET is_active = 0 WHERE id = $1', [packId]);
+      res.json({ deleted: false, archived: true });
+    }
+  } catch (err) {
+    res.status(400).json({ error: err instanceof Error ? err.message : 'Failed to delete pack' });
   }
 });
 
